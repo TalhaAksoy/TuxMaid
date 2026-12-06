@@ -96,7 +96,7 @@ for kind in $kinds; do
             if [ "$KIND" = btrfs ]; then
                 as_tester "$FS_BINARY" --include-ignored --test-threads=1 --nocapture 2>&1 | grep -A1 -E "^test |test result|^PROBE|panicked|^[a-z_ ]*error|must|refused"
             else
-                as_tester "$FS_BINARY" --include-ignored --test-threads=1 --nocapture --skip nested_btrfs 2>&1 | grep -A1 -E "^test |test result|^PROBE|panicked|^[a-z_ ]*error|must|refused"
+                as_tester "$FS_BINARY" --include-ignored --test-threads=1 --nocapture --skip nested_btrfs --skip a_btrfs_subvolume 2>&1 | grep -A1 -E "^test |test result|^PROBE|panicked|^[a-z_ ]*error|must|refused"
             fi
             echo "-- whole suite with fixtures on $KIND"
             failed=0

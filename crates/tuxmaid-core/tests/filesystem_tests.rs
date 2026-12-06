@@ -340,3 +340,30 @@ fn permanent_deletion_is_refused_where_identity_is_weak() {
     assert!(error.contains("cannot tell a replaced file"), "{error}");
     assert!(target.join("blob").exists());
 }
+
+#[test]
+#[ignore = "needs a Btrfs subvolume; run scripts/test-filesystems.sh"]
+fn a_btrfs_subvolume_shares_one_free_space_measurement_with_its_parent() {
+    // Subvolumes have their own st_dev but one free-space pool; counting each would multiply
+    // the observed change. A second filesystem is still measured on its own.
+    let home = home();
+    let subvolume = PathBuf::from(std::env::var_os("TUXMAID_FS_SUBVOLUME").expect("subvolume"));
+    assert_ne!(device(&subvolume), device(&home));
+    let a = home.join("probe-a");
+    let b = subvolume.join("probe-b");
+    let probe =
+        tuxmaid_core::reporting::FreeSpaceProbe::capture([Some(a.as_path()), Some(b.as_path())]);
+    assert_eq!(
+        probe.filesystems(),
+        1,
+        "one Btrfs filesystem, one measurement"
+    );
+    let c = home.join("data/probe-c");
+    let probe =
+        tuxmaid_core::reporting::FreeSpaceProbe::capture([Some(a.as_path()), Some(c.as_path())]);
+    assert_eq!(
+        probe.filesystems(),
+        2,
+        "a second filesystem is measured separately"
+    );
+}

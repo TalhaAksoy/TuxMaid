@@ -93,7 +93,12 @@ pub fn size_of(path: &Path, cancellation: Option<&CancellationToken>) -> u64 {
         return 0;
     }
     if root_meta.is_file() {
-        return allocated_or_len(&root_meta);
+        // Another name keeps the data alive; deleting this one frees nothing.
+        return if root_meta.nlink() > 1 {
+            0
+        } else {
+            allocated_or_len(&root_meta)
+        };
     }
     if !root_meta.is_dir() {
         return 0;
@@ -101,6 +106,10 @@ pub fn size_of(path: &Path, cancellation: Option<&CancellationToken>) -> u64 {
 
     let mut total = 0u64;
     let mut seen_files = HashSet::new();
+    // Hard-linked files: names seen inside the tree, their link count and size. Their data is
+    // freed only when every name is inside the target.
+    let mut linked: std::collections::HashMap<(u64, u64), (u64, u64, u64)> =
+        std::collections::HashMap::new();
     for entry in walkdir::WalkDir::new(path)
         .follow_links(false)
         .into_iter()
@@ -115,10 +124,24 @@ pub fn size_of(path: &Path, cancellation: Option<&CancellationToken>) -> u64 {
         if meta.file_type().is_symlink() || !meta.is_file() {
             continue;
         }
+        if meta.nlink() > 1 {
+            let entry = linked.entry((meta.dev(), meta.ino())).or_insert((
+                0,
+                meta.nlink(),
+                allocated_or_len(&meta),
+            ));
+            entry.0 += 1;
+            continue;
+        }
         if !seen_files.insert((meta.dev(), meta.ino())) {
             continue;
         }
         total = total.saturating_add(allocated_or_len(&meta));
+    }
+    for (seen, links, bytes) in linked.into_values() {
+        if seen >= links {
+            total = total.saturating_add(bytes);
+        }
     }
     total
 }
@@ -135,6 +158,9 @@ pub(crate) fn allocated_or_length(blocks: u64, len: u64) -> u64 {
     if allocated > 0 {
         allocated
     } else {
-        len
+        // No allocated block: either a tiny file stored inline in metadata (Btrfs, ext4
+        // inline_data), whose length is what it costs, or a sparse file that is all hole, whose
+        // logical length frees nothing. One block bounds both honestly.
+        len.min(4096)
     }
 }

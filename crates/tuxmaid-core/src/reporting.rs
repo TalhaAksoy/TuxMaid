@@ -10,7 +10,21 @@ use crate::safety::{dirs_home, PathSafety, PathSafetyError};
 use crate::system::{human_bytes, statvfs_disk_info};
 
 pub struct FreeSpaceProbe {
-    initial_free: HashMap<PathBuf, u64>,
+    /// Free bytes before the operation, once per filesystem, measured at a directory that still
+    /// exists after the items inside it are removed.
+    initial_free: HashMap<String, (PathBuf, u64)>,
+}
+
+/// One key per filesystem: its block device for disk filesystems (Btrfs subvolumes share the
+/// device and one free-space pool, although each has its own `st_dev`), the mount's device
+/// numbers otherwise.
+fn filesystem_key(mounts: &[tuxmaid_linux::procfs::MountInfo], path: &Path) -> Option<String> {
+    let mount = tuxmaid_linux::procfs::mount_containing(mounts, path)?;
+    Some(if mount.source.starts_with('/') {
+        format!("{}:{}", mount.fs_type, mount.source)
+    } else {
+        format!("{}:{}", mount.major, mount.minor)
+    })
 }
 
 impl FreeSpaceProbe {
@@ -18,35 +32,34 @@ impl FreeSpaceProbe {
     where
         I: IntoIterator<Item = Option<&'a Path>>,
     {
+        let mounts = tuxmaid_linux::procfs::read_mountinfo();
         let mut initial_free = HashMap::new();
         for path in paths.into_iter().flatten() {
-            let anchor = Self::mount_anchor(path);
-            if let std::collections::hash_map::Entry::Vacant(e) = initial_free.entry(anchor.clone())
-            {
+            let anchor = path.parent().unwrap_or(path).to_path_buf();
+            let Some(key) = filesystem_key(&mounts, &anchor) else {
+                continue;
+            };
+            if let std::collections::hash_map::Entry::Vacant(entry) = initial_free.entry(key) {
                 if let Some(stats) = statvfs_disk_info(&anchor) {
-                    e.insert(stats.free_bytes);
+                    entry.insert((anchor, stats.free_bytes));
                 }
             }
         }
         if initial_free.is_empty() {
             if let Some(home) = dirs_home() {
-                if let Some(stats) = statvfs_disk_info(&home) {
-                    initial_free.insert(home, stats.free_bytes);
+                if let (Some(key), Some(stats)) =
+                    (filesystem_key(&mounts, &home), statvfs_disk_info(&home))
+                {
+                    initial_free.insert(key, (home, stats.free_bytes));
                 }
             }
         }
         Self { initial_free }
     }
 
-    fn mount_anchor(path: &Path) -> PathBuf {
-        let mut curr = path;
-        while let Some(parent) = curr.parent() {
-            if parent == Path::new("/") {
-                break;
-            }
-            curr = parent;
-        }
-        curr.to_path_buf()
+    /// How many filesystems are measured.
+    pub fn filesystems(&self) -> usize {
+        self.initial_free.len()
     }
 
     pub fn finish(self) -> (Option<i64>, Vec<String>) {
@@ -54,7 +67,7 @@ impl FreeSpaceProbe {
         let mut total_delta: i64 = 0;
         let mut measured = false;
 
-        for (anchor, before) in self.initial_free {
+        for (anchor, before) in self.initial_free.into_values() {
             if let Some(stats) = statvfs_disk_info(&anchor) {
                 let delta = stats.free_bytes as i64 - before as i64;
                 total_delta += delta;
