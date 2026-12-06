@@ -340,10 +340,55 @@ impl AuditLogger {
     }
 }
 
-/// `device:inode` of a path without following a final symbolic link.
+/// The identity of one object in the Trash, without following a final symbolic link.
+///
+/// `device:inode` alone is not enough: ext4 and other filesystems hand a freed inode number to the
+/// next file immediately, so an unrelated item that later takes the same Trash name can carry the
+/// same pair. The identity therefore also records the inode **generation** (`FS_IOC_GETVERSION`,
+/// which changes whenever an inode number is reused, on ext4, XFS and Btrfs) and the **birth
+/// time** (`statx`), each when the filesystem provides it. Two different objects can only match if
+/// the filesystem offers neither and reuses the number.
 pub fn trash_identity_of(path: &Path) -> Option<String> {
     use std::os::unix::fs::MetadataExt;
-    fs::symlink_metadata(path)
-        .ok()
-        .map(|meta| format!("{}:{}", meta.dev(), meta.ino()))
+    let meta = fs::symlink_metadata(path).ok()?;
+    let mut identity = format!("{}:{}", meta.dev(), meta.ino());
+    if !meta.file_type().is_symlink() {
+        if let Some(generation) = inode_generation(path, meta.is_dir()) {
+            identity.push_str(&format!(":g{generation}"));
+        }
+    }
+    if let Ok(created) = meta.created() {
+        if let Ok(since) = created.duration_since(std::time::UNIX_EPOCH) {
+            identity.push_str(&format!(
+                ":b{}.{:09}",
+                since.as_secs(),
+                since.subsec_nanos()
+            ));
+        }
+    }
+    Some(identity)
+}
+
+/// The inode generation number via `FS_IOC_GETVERSION`, when the filesystem supports it.
+fn inode_generation(path: &Path, is_dir: bool) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::io::{AsRawFd, FromRawFd};
+    // `_IOR('v', 1, long)` on 64-bit Linux.
+    const FS_IOC_GETVERSION: libc::c_ulong = 0x8008_7601;
+    let c_path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK;
+    if is_dir {
+        flags |= libc::O_DIRECTORY;
+    }
+    // SAFETY: valid NUL-terminated path; the descriptor is owned by the File below.
+    let fd = unsafe { libc::open(c_path.as_ptr(), flags) };
+    if fd < 0 {
+        return None;
+    }
+    // SAFETY: `fd` is a fresh descriptor this function owns.
+    let file = unsafe { fs::File::from_raw_fd(fd) };
+    let mut generation: libc::c_long = 0;
+    // SAFETY: the ioctl writes one `long` into `generation`.
+    let result = unsafe { libc::ioctl(file.as_raw_fd(), FS_IOC_GETVERSION, &mut generation) };
+    (result == 0).then_some(generation as u64)
 }
