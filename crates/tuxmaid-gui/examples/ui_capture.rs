@@ -136,6 +136,13 @@ fn main() -> eframe::Result<()> {
     } else {
         ThemeMode::Dark
     };
+    // `TUXMAID_CAPTURE_SERVICE=<unit>` shows that system unit's detail panel (a read, as a click
+    // on the row does).
+    if let Ok(unit) = std::env::var("TUXMAID_CAPTURE_SERVICE") {
+        inner.services_state.details =
+            tuxmaid_linux::systemd::unit_details(tuxmaid_linux::systemd::Scope::System, &unit).ok();
+        inner.services_state.selected = Some(unit);
+    }
     inner.language = if env_or("TUXMAID_CAPTURE_LANGUAGE", "en") == "tr" {
         Language::Turkish
     } else {
