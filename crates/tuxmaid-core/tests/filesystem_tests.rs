@@ -30,9 +30,11 @@ fn home() -> PathBuf {
     let home = PathBuf::from(
         std::env::var_os("TUXMAID_FS_HOME").expect("run through scripts/test-filesystems.sh"),
     );
+    // Only the disposable test VM sets this up: a home on a test image mounted below /mnt.
     assert!(
-        !home.starts_with("/home/alha"),
-        "filesystem tests never run against a real home"
+        std::path::Path::new("/etc/tuxmaid-disposable-test-vm").exists()
+            && home.starts_with("/mnt/"),
+        "filesystem tests never run against a real home; run scripts/test-filesystems.sh"
     );
     std::env::set_var("HOME", &home);
     std::env::set_var("XDG_CONFIG_HOME", home.join(".config"));
