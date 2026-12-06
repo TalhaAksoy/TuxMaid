@@ -27,6 +27,9 @@ depends=(
     'wayland'
 )
 makedepends=('cargo')
+# No split -debug package: its generated build-id link points into the main package, which
+# namcap reports as an error.
+options=('!debug')
 optdepends=(
     'udisks2: SMART drive health'
     'systemd: services, timers and journal'

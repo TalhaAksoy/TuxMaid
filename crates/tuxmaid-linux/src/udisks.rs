@@ -2,8 +2,11 @@
 //!
 //! UDisks2 exposes SMART data to unprivileged users: NVMe health through
 //! `org.freedesktop.UDisks2.NVMe.Controller` (properties and `SmartGetAttributes`) and ATA health
-//! through `org.freedesktop.UDisks2.Drive.Ata`. Reading needs no authorization. Nothing here starts
-//! a self-test or changes a drive.
+//! through `org.freedesktop.UDisks2.Drive.Ata`. Reading needs no authorization.
+//!
+//! The only action is [`start_short_selftest`]: the drive's own short self-test, which reads but
+//! never writes user data. UDisks2 asks polkit (`org.freedesktop.udisks2.nvme-smart-selftest` /
+//! `…ata-smart-selftest`, administrator authentication by default) before it starts one.
 //!
 //! The NVMe path is verified against captured output of real drives. The ATA path follows the
 //! documented UDisks2 property names but has not been run against real SATA hardware yet.
@@ -266,6 +269,97 @@ fn get_all(path: &str, interface: &str) -> Option<Map<String, Value>> {
     .and_then(|json| parse_dictionary(&json))
 }
 
+/// The UDisks2 interface that carries a drive's SMART methods.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SmartInterface {
+    Nvme,
+    Ata,
+}
+
+impl SmartInterface {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Nvme => "org.freedesktop.UDisks2.NVMe.Controller",
+            Self::Ata => "org.freedesktop.UDisks2.Drive.Ata",
+        }
+    }
+}
+
+/// A drive object path as UDisks2 names it: the drives prefix and one component of
+/// `[A-Za-z0-9_]`. Anything else is never passed to busctl.
+pub fn valid_drive_path(path: &str) -> bool {
+    path.strip_prefix(DRIVES_PREFIX).is_some_and(|rest| {
+        !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
+}
+
+/// Self-test state as the drive reports it: UDisks2's status word and, while a test runs, the
+/// percentage left (`None` when the drive does not report one).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SelftestState {
+    pub status: String,
+    pub percent_remaining: Option<i32>,
+}
+
+impl SelftestState {
+    pub fn running(&self) -> bool {
+        self.status == "inprogress"
+    }
+}
+
+pub fn parse_selftest_state(properties: &Map<String, Value>) -> Option<SelftestState> {
+    Some(SelftestState {
+        status: string(properties, "SmartSelftestStatus")?,
+        percent_remaining: properties
+            .get("SmartSelftestPercentRemaining")
+            .and_then(|v| v.get("data"))
+            .and_then(Value::as_i64)
+            .and_then(|v| i32::try_from(v).ok())
+            .filter(|v| *v >= 0),
+    })
+}
+
+/// The current self-test state of a drive.
+pub fn selftest_state(path: &str, interface: SmartInterface) -> Result<SelftestState, String> {
+    if !valid_drive_path(path) {
+        return Err(format!("not a UDisks2 drive path: {path}"));
+    }
+    get_all(path, interface.name())
+        .and_then(|properties| parse_selftest_state(&properties))
+        .ok_or_else(|| "the drive reports no self-test state".to_string())
+}
+
+/// Ask the drive to run its short self-test. UDisks2 checks polkit first; with no authorization
+/// agent, or when the user cancels, nothing starts and the call fails.
+pub fn start_short_selftest(path: &str, interface: SmartInterface) -> Result<(), String> {
+    if !valid_drive_path(path) {
+        return Err(format!("not a UDisks2 drive path: {path}"));
+    }
+    let spec = CommandSpec::system("busctl")
+        .ok_or_else(|| "busctl is not installed".to_string())?
+        .args([
+            "--system",
+            "--allow-interactive-authorization=yes",
+            "--timeout=120",
+            "call",
+            SERVICE,
+            path,
+            interface.name(),
+            "SmartSelftestStart",
+            "sa{sv}",
+            "short",
+            "0",
+        ])
+        .timeout(Duration::from_secs(130))
+        .output_limit(64 * 1024);
+    let output = run(&spec).map_err(|error| error.to_string())?;
+    if output.success() {
+        Ok(())
+    } else {
+        Err(output.stderr.trim().to_string())
+    }
+}
+
 /// Read every drive UDisks2 knows, with its SMART health. Errors when UDisks2 or busctl is
 /// unavailable, so the caller can say so instead of showing an empty list.
 pub fn read_drives() -> Result<Vec<DriveHealth>, String> {
@@ -317,6 +411,41 @@ mod tests {
 
     fn fixture(name: &str) -> String {
         std::fs::read_to_string(format!("{FIXTURES}{name}")).expect("fixture")
+    }
+
+    #[test]
+    fn only_well_formed_drive_paths_reach_busctl() {
+        assert!(valid_drive_path(
+            "/org/freedesktop/UDisks2/drives/KIOXIA_EXCERIA_G2_SSD_REDACTED"
+        ));
+        for bad in [
+            "/org/freedesktop/UDisks2/drives/",
+            "/org/freedesktop/UDisks2/block_devices/nvme0n1",
+            "/org/freedesktop/UDisks2/drives/a/b",
+            "/org/freedesktop/UDisks2/drives/x y",
+            "--help",
+        ] {
+            assert!(!valid_drive_path(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn selftest_state_parses_and_hides_the_unset_percentage() {
+        let idle = parse_dictionary(
+            r#"{"type":"(a{sv})","data":[{"SmartSelftestStatus":{"type":"s","data":"success"},"SmartSelftestPercentRemaining":{"type":"i","data":-1}}]}"#,
+        )
+        .unwrap();
+        let state = parse_selftest_state(&idle).unwrap();
+        assert_eq!(state.status, "success");
+        assert_eq!(state.percent_remaining, None);
+        assert!(!state.running());
+        let running = parse_dictionary(
+            r#"{"type":"(a{sv})","data":[{"SmartSelftestStatus":{"type":"s","data":"inprogress"},"SmartSelftestPercentRemaining":{"type":"i","data":70}}]}"#,
+        )
+        .unwrap();
+        let state = parse_selftest_state(&running).unwrap();
+        assert!(state.running());
+        assert_eq!(state.percent_remaining, Some(70));
     }
 
     #[test]

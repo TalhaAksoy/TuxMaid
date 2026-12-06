@@ -1509,6 +1509,7 @@ impl TuxMaidGuiApp {
             }
             ("browser", NavTab::BrowserPrivacy) => self.start_browser_scan(ctx),
             ("restore", NavTab::History) => self.start_history_load(ctx),
+            ("smart", NavTab::Hardware) => self.start_hardware_load(ctx),
             ("startup", NavTab::Startup) => {
                 self.startup_state.new_name.clear();
                 self.startup_state.new_exec.clear();
@@ -1968,13 +1969,25 @@ impl TuxMaidGuiApp {
                         }
                     }
                     NavTab::Hardware => {
-                        if let HardwareAction::Refresh = render_hardware_view(
+                        match render_hardware_view(
                             ui,
                             &self.theme_mode,
                             &self.monitor_state,
                             self.language,
                         ) {
-                            self.start_hardware_load(ctx);
+                            HardwareAction::None => {}
+                            HardwareAction::Refresh => self.start_hardware_load(ctx),
+                            HardwareAction::StartSelftest(path) => {
+                                // Staging asks UDisks2 for the drive's state, so it runs on a
+                                // worker like service staging.
+                                self.spawn(ctx, move |tx| {
+                                    let staged = std::panic::catch_unwind(|| {
+                                        OperationService::default().stage_smart_selftest(&path)
+                                    })
+                                    .unwrap_or_else(|_| Err("self-test staging panicked".into()));
+                                    let _ = tx.send(WorkerMessage::ReviewStaged(Box::new(staged)));
+                                });
+                            }
                         }
                     }
                     NavTab::SmartClean => {

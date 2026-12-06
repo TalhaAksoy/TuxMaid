@@ -70,6 +70,11 @@ enum OperationKind {
     BrowserCaches {
         items: Vec<CleanupItem>,
     },
+    SmartSelftest {
+        object_path: String,
+        interface: tuxmaid_linux::udisks::SmartInterface,
+        model: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -103,7 +108,8 @@ impl ReviewedIdentities {
             OperationKind::Process { .. }
             | OperationKind::Restore { .. }
             | OperationKind::Startup { .. }
-            | OperationKind::Service { .. } => Vec::new(),
+            | OperationKind::Service { .. }
+            | OperationKind::SmartSelftest { .. } => Vec::new(),
         };
         let mut identities = std::collections::HashMap::with_capacity(targets.len());
         for target in targets {
@@ -448,6 +454,24 @@ impl OperationService {
         self.stage(plan, OperationKind::BrowserCaches { items })
     }
 
+    /// Review starting the short SMART self-test of one drive UDisks2 lists now.
+    pub fn stage_smart_selftest(&self, object_path: &str) -> Result<StagedOperation, String> {
+        let (interface, model) = smart_drive(object_path)?;
+        let state = tuxmaid_linux::udisks::selftest_state(object_path, interface)?;
+        if state.running() {
+            return Err(format!("{model} is already running a self-test"));
+        }
+        let plan = crate::review::smart_selftest_plan(&model, object_path);
+        self.stage(
+            plan,
+            OperationKind::SmartSelftest {
+                object_path: object_path.to_string(),
+                interface,
+                model,
+            },
+        )
+    }
+
     fn stage(&self, mut plan: ReviewPlan, kind: OperationKind) -> Result<StagedOperation, String> {
         require_normal_user()?;
         if plan.items.is_empty() {
@@ -754,6 +778,33 @@ impl OperationService {
                         .details
                         .push(format!("Restored: {}", restored.display()));
                 }
+                OperationKind::SmartSelftest {
+                    object_path,
+                    interface,
+                    model,
+                } => {
+                    // The path must still name the same drive through the same interface, and no
+                    // test may have started since the review.
+                    let (current_interface, current_model) = smart_drive(&object_path)?;
+                    if current_interface != interface || current_model != model {
+                        return Err(format!(
+                            "{object_path} is no longer the reviewed drive; nothing was started"
+                        ));
+                    }
+                    if tuxmaid_linux::udisks::selftest_state(&object_path, interface)?.running() {
+                        return Err(format!("{model} is already running a self-test"));
+                    }
+                    tuxmaid_linux::udisks::start_short_selftest(&object_path, interface)?;
+                    let state = tuxmaid_linux::udisks::selftest_state(&object_path, interface)?;
+                    report.details.push(format!(
+                        "{model}: short self-test started (status {}{})",
+                        state.status,
+                        state
+                            .percent_remaining
+                            .map(|p| format!(", {p}% remaining"))
+                            .unwrap_or_default()
+                    ));
+                }
                 OperationKind::BrowserCaches { items } => {
                     let requested_paths = items
                         .iter()
@@ -914,4 +965,27 @@ fn report_from_clean_result(title: String, result: OperationResult) -> Operation
         details: result.details,
         removed_entries: Vec::new(),
     }
+}
+
+/// The SMART interface and model of the drive UDisks2 lists at `object_path` now.
+fn smart_drive(
+    object_path: &str,
+) -> Result<(tuxmaid_linux::udisks::SmartInterface, String), String> {
+    use tuxmaid_linux::udisks::{DriveSmart, SmartInterface};
+    if !tuxmaid_linux::udisks::valid_drive_path(object_path) {
+        return Err(format!("not a UDisks2 drive path: {object_path}"));
+    }
+    let drive = tuxmaid_linux::udisks::read_drives()?
+        .into_iter()
+        .find(|drive| drive.object_path == object_path)
+        .ok_or_else(|| format!("{object_path} is no longer present"))?;
+    let interface = match drive.smart {
+        DriveSmart::Nvme(_) => SmartInterface::Nvme,
+        DriveSmart::Ata(ata) if ata.smart_supported && ata.smart_enabled => SmartInterface::Ata,
+        _ => return Err("this drive offers no SMART self-test through UDisks2".into()),
+    };
+    Ok((
+        interface,
+        drive.model.unwrap_or_else(|| object_path.to_string()),
+    ))
 }

@@ -10,7 +10,31 @@ system and checked the listed behaviour; everything else is **unverified**, not 
 |---|---|---|---|
 | CachyOS (Arch-based), kernel 7.3.7-2-cachyos, KDE Plasma, **Wayland**, Btrfs root, Intel UHD (Raptor Lake) + NVIDIA RTX 4060 Max-Q, x86_64 | 2026-12-06 | 0.1.0-dev | Build; launch; Smart Clean scan with real data; Settings capability detection; process sampler; renderer opens no `/dev/nvidia*`; automated test suites |
 
-## Target matrix (not yet verified)
+## Distribution matrix (2026-12-06, commit 0260eb3)
+
+`scripts/test-distros.sh` ran every row in a clean container of that distribution's image, as an
+unprivileged user, with rustup's stable Rust (1.100.1). Each row ran `cargo build --release`,
+`cargo test --workspace` and the package-inventory test, which reads that distribution's real
+package database. A container proves the build, the tests and the userland (glibc, coreutils,
+`/proc`). It proves nothing about a graphical session, hardware access or polkit dialogs.
+
+| Distribution (image) | glibc | Build | Automated tests | Package inventory (real DB) | GUI on a real session | Privileged (polkit) |
+|---|---|---|---|---|---|---|
+| Ubuntu 24.04 | 2.39 | ✅ | ✅ 434 passed, 0 failed | ✅ dpkg: 164 packages, 33 essential | not tested | not tested |
+| Ubuntu 22.04 | 2.35 | ✅ | ✅ 434 / 0 | ✅ dpkg: 160, 33 essential | not tested | not tested |
+| Debian 12 | 2.36 | ✅ | ✅ 434 / 0 | ✅ dpkg: 159, 32 essential | not tested | not tested |
+| Fedora (latest, fc45) | 2.44 | ✅ | ✅ 434 / 0 | ✅ rpm: 168, 8 essential (DNF protected list + core set) | not tested | not tested |
+| openSUSE Tumbleweed | 2.44 | ✅ | ✅ 434 / 0 | ✅ rpm: 153, 7 essential | not tested | not tested |
+| openSUSE Leap 15.6 | 2.38 | ✅ | ✅ 434 / 0 | ✅ rpm: 167, 6 essential | not tested | not tested |
+| Arch Linux (latest) | 2.44 | ✅ | ✅ 434 / 0 | ✅ pacman: 140, 28 essential | not tested | ✅ systemd + polkit container (no agent / deny / allow) |
+| CachyOS (reference machine) | 2.44 | ✅ | ✅ 443 / 0 (latest commit) | ✅ pacman: 1 472, 9 orphans | ✅ KDE Plasma Wayland | container only |
+
+The first openSUSE runs failed in the script, not in TuxMaid. Tumbleweed's image has no `awk`,
+and Leap's `zypper` waited for a hidden repository-key prompt. Both rows are from the fixed script
+(a7fc71a, e9cdb47) running the same commit. CI also builds and tests every push on GitHub's
+ubuntu-24.04 and ubuntu-22.04 runners.
+
+## Target matrix
 
 | Tier | Distribution | Session | Status |
 |---|---|---|---|

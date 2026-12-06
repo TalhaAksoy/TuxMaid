@@ -77,7 +77,7 @@ for kind in $kinds; do
             done
             install -Dm644 /packaging/deb/copyright "$pkg/usr/share/doc/tuxmaid/copyright"
             gzip -9n -c /packaging/deb/changelog > /tmp/changelog.gz
-            install -Dm644 /tmp/changelog.gz "$pkg/usr/share/doc/tuxmaid/changelog.gz"
+            install -Dm644 /tmp/changelog.gz "$pkg/usr/share/doc/tuxmaid/changelog.Debian.gz"
             strip --strip-unneeded "$pkg/usr/bin/tuxmaid"
             mkdir -p "$pkg/DEBIAN"
             size=$(du -sk --exclude=DEBIAN "$pkg" | cut -f1)

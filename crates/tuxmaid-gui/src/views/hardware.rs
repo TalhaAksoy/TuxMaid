@@ -4,7 +4,7 @@ use crate::icons::{icon, Icon};
 use crate::monitoring::MonitorState;
 use crate::theme::{space, text, ThemeMode};
 use crate::views::charts::usage_bar;
-use crate::views::widgets::{card_frame, page_header};
+use crate::views::widgets::{card_frame, page_header, quiet_button};
 use eframe::egui::{self, RichText};
 use tuxmaid_core::i18n::{translate, Language};
 use tuxmaid_core::system::human_bytes;
@@ -14,6 +14,8 @@ use tuxmaid_linux::storage::DiskTransport;
 pub enum HardwareAction {
     None,
     Refresh,
+    /// Review starting the short SMART self-test of the drive at this UDisks2 object path.
+    StartSelftest(String),
 }
 
 fn section(
@@ -327,9 +329,21 @@ pub fn render_hardware_view(
                         }
                     }
                     rows(ui, theme, &format!("hw_smart_{index}"), &list);
+                    let (testable, running) = match &drive.smart {
+                        tuxmaid_linux::udisks::DriveSmart::Nvme(nvme) => (true, nvme.selftest_status.as_deref() == Some("inprogress")),
+                        tuxmaid_linux::udisks::DriveSmart::Ata(ata) => (ata.smart_supported && ata.smart_enabled, ata.selftest_status.as_deref() == Some("inprogress")),
+                        tuxmaid_linux::udisks::DriveSmart::None => (false, false),
+                    };
+                    if testable {
+                        if running {
+                            ui.label(RichText::new(t("A self-test is running; refresh to see its result.")).size(text::META).color(theme.text_secondary()));
+                        } else if quiet_button(ui, theme, t("Run short self-test"), true).clicked() {
+                            action = HardwareAction::StartSelftest(drive.object_path.clone());
+                        }
+                    }
                     ui.add_space(space::SM);
                 }
-                ui.label(RichText::new(t("No single health percentage is shown: drives do not report one. Self-tests are not started by TuxMaid in this version.")).size(text::META).color(theme.text_secondary()));
+                ui.label(RichText::new(t("No single health percentage is shown: drives do not report one. A short self-test is started only after you review it; it reads but never writes your data.")).size(text::META).color(theme.text_secondary()));
             });
 
             if let Some(live) = &state.live {

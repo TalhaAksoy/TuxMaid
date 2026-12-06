@@ -1107,6 +1107,20 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         }
         // END catalogue block: managed-storage
 
+        // BEGIN catalogue block: smart-selftest
+        for (en, tr) in [
+            ("Run short self-test", "Kısa öz testi çalıştır"),
+            ("A self-test is running; refresh to see its result.", "Bir öz test çalışıyor; sonucunu görmek için yenileyin."),
+            ("No single health percentage is shown: drives do not report one. A short self-test is started only after you review it; it reads but never writes your data.", "Tek bir sağlık yüzdesi gösterilmez: diskler böyle bir değer bildirmez. Kısa öz test ancak siz inceledikten sonra başlatılır; verilerinizi okur ama asla yazmaz."),
+            ("Start short self-test", "Kısa öz testi başlat"),
+            ("The drive tests itself for about two minutes; it reads but never writes your data", "Disk yaklaşık iki dakika kendini sınar; verilerinizi okur ama asla yazmaz"),
+            ("UDisks2 asks for administrator authorization in your desktop's own dialog. The drive stays usable while the test runs; its result appears in Hardware & Health.", "UDisks2, masaüstünüzün kendi penceresinde yönetici yetkisi ister. Test sürerken disk kullanılabilir kalır; sonucu Donanım ve Sağlık sayfasında görünür."),
+            ("Nothing is deleted or changed.", "Hiçbir şey silinmez veya değiştirilmez."),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: smart-selftest
+
         m
     });
 

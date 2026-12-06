@@ -14,24 +14,26 @@ BuildRequires:  rust >= 1.95
 BuildRequires:  gcc
 # Loaded at run time by winit and wgpu (Wayland or X11, Vulkan or EGL); the binary itself links
 # only glibc and libgcc.
+# These are dlopen()ed, so rpm cannot see them; they are required by soname.
 Requires:       hicolor-icon-theme
-Requires:       libwayland-client
-Requires:       libxkbcommon
-Requires:       libX11
-Requires:       libXcursor
-Requires:       libXi
-Requires:       libXrandr
-Requires:       vulkan-loader
-Requires:       libglvnd-egl
+Requires:       libwayland-client.so.0()(64bit)
+Requires:       libxkbcommon.so.0()(64bit)
+Requires:       libX11.so.6()(64bit)
+Requires:       libXcursor.so.1()(64bit)
+Requires:       libXi.so.6()(64bit)
+Requires:       libXrandr.so.2()(64bit)
+Requires:       libvulkan.so.1()(64bit)
+Requires:       libEGL.so.1()(64bit)
 Recommends:     udisks2
 Recommends:     fontconfig
 Suggests:       xdg-utils
 
 %description
-TuxMaid manages a Linux desktop without surprises: every cleanup, Trash move, restore, process
-signal and service change is shown as an exact review first and runs only after the user
-authorizes it. It also monitors CPU, memory, GPUs, disks, sensors and batteries, lists systemd
-services, autostart entries and installed packages, and never runs as root.
+TuxMaid manages a Linux desktop without surprises: every cleanup, Trash
+move, restore, process signal and service change is shown as an exact
+review first and runs only after the user authorizes it. It also monitors
+CPU, memory, GPUs, disks, sensors and batteries, lists systemd services,
+autostart entries and installed packages, and never runs as root.
 
 %prep
 %autosetup

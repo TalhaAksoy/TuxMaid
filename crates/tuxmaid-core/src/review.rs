@@ -402,6 +402,34 @@ pub fn service_plan(
     }
 }
 
+/// Review of starting a drive's short SMART self-test.
+pub fn smart_selftest_plan(model: &str, object_path: &str) -> ReviewPlan {
+    let item = ReviewItem {
+        key: format!("smart:{object_path}"),
+        label: model.to_string(),
+        target: object_path.to_string(),
+        action: "Start short self-test".into(),
+        reversibility: Reversibility::Permanent,
+        risk: "SAFE".into(),
+        reason: "The drive tests itself for about two minutes; it reads but never writes your data"
+            .into(),
+        estimated_bytes: 0,
+        requires_app_closed: None,
+        user_data: false,
+        identity: None,
+    };
+    ReviewPlan {
+        scope: "smart".into(),
+        title: format!("Short self-test: {model}"),
+        items: vec![item],
+        impact: "UDisks2 asks for administrator authorization in your desktop's own dialog. The drive stays usable while the test runs; its result appears in Hardware & Health.".into(),
+        estimate_note: "Nothing is deleted or changed.".into(),
+        total_bytes: 0,
+        requires_extra_opt_in: false,
+        opt_in_label: String::new(),
+    }
+}
+
 /// Review of one autostart change.
 pub fn startup_plan(
     change: &crate::startup::StartupChange,
@@ -724,6 +752,7 @@ impl AuthorizationManager {
             "startup",
             "hosts",
             "snapshots",
+            "smart",
         ] {
             self.bump_generation(scope);
         }
