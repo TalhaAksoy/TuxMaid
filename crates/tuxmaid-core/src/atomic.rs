@@ -111,6 +111,9 @@ pub fn write_atomic(
     }
     let c_name = cstring(name.as_bytes())?;
 
+    // A new file gets `mode`; a replacement keeps the permission bits of the file it replaces
+    // (never set-id or sticky bits), so a private file never becomes readable by others.
+    let mut final_mode = mode & 0o777;
     if let Expected::Content(hash) = expected {
         let current = read_regular_file(target, 16 * 1024 * 1024)?;
         if &sha256_hex(&current) != hash {
@@ -118,6 +121,20 @@ pub fn write_atomic(
                 "the file changed since it was reviewed; nothing was written",
             ));
         }
+        let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+        // SAFETY: fstatat relative to the pinned directory, without following a link.
+        if unsafe {
+            libc::fstatat(
+                dir.fd(),
+                c_name.as_ptr(),
+                &mut stat,
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        } != 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        final_mode = stat.st_mode & 0o777;
     }
 
     // Temporary file next to the target, created exclusively.
@@ -133,7 +150,7 @@ pub fn write_atomic(
             dir.fd(),
             c_temp.as_ptr(),
             libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
-            mode as libc::c_uint,
+            0o600 as libc::c_uint,
         )
     };
     if fd < 0 {
@@ -147,7 +164,17 @@ pub fn write_atomic(
     };
     // SAFETY: fresh descriptor owned by the File.
     let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
-    if let Err(error) = file.write_all(contents).and_then(|()| file.sync_all()) {
+    // The temporary file starts private and gets its final mode exactly, whatever the umask.
+    // SAFETY: fchmod on the descriptor this function owns.
+    let chmod = if unsafe { libc::fchmod(fd, final_mode as libc::mode_t) } == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    };
+    if let Err(error) = chmod
+        .and_then(|()| file.write_all(contents))
+        .and_then(|()| file.sync_all())
+    {
         drop(file);
         remove_temp();
         return Err(error);
@@ -192,6 +219,28 @@ mod tests {
 
     fn canonical(dir: &tempfile::TempDir) -> std::path::PathBuf {
         std::fs::canonicalize(dir.path()).unwrap()
+    }
+
+    #[test]
+    fn a_replacement_keeps_the_permissions_of_the_file_it_replaces() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("private.desktop");
+        std::fs::write(&target, b"reviewed").unwrap();
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
+        write_atomic(
+            &target,
+            b"new",
+            0o644,
+            &Expected::Content(sha256_hex(b"reviewed")),
+        )
+        .expect("replace");
+        let mode = std::fs::metadata(&target).unwrap().permissions().mode() & 0o7777;
+        assert_eq!(
+            mode, 0o600,
+            "a private file must not become readable by others"
+        );
+        assert_eq!(std::fs::read(&target).unwrap(), b"new");
     }
 
     #[test]
