@@ -20,5 +20,6 @@ if [ "$rc" != 0 ]; then
 fi
 
 inventory=$(cargo test -q -p tuxmaid-core --test package_inventory_tests --locked -- --ignored --nocapture 2>&1) && rc=0 || rc=$?
-printf '%s\n' "$inventory" | grep -E 'packages,|panicked' || true
+printf '%s\n' "$inventory" | grep -E 'packages,|required by|lists [0-9]+ updates|^flatpak|^snap|SKIPPED|panicked' || true
+printf '%s\n' "$inventory" | awk '/^test result/{p+=$4; f+=$6} /^SKIPPED/{s++} END{print "host checks passed=" p " failed=" f " skipped=" s+0}'
 exit "$rc"

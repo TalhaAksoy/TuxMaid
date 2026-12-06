@@ -489,7 +489,30 @@ pub fn localized_operation_title(plan: &ReviewPlan, language: Language) -> Strin
         "large-files" => t("Large & Old Files").to_string(),
         "downloads" => t("Smart Downloads").to_string(),
         "memory" => t("Processes").to_string(),
-        "snapshots" => t("Btrfs Snapshots").to_string(),
+        // Titles with values in them are rebuilt from catalogue words plus the literal value.
+        "snapshots" | "repositories" => format!(
+            "{} · {}",
+            plan.items
+                .first()
+                .map(|item| t(&item.action))
+                .unwrap_or_default(),
+            plan.items
+                .first()
+                .map(|item| item.label.as_str())
+                .unwrap_or("")
+        ),
+        "smart" => match plan.title.strip_prefix("Short self-test: ") {
+            Some(model) => format!("{}: {model}", t("Short self-test")),
+            None => t(&plan.title).to_string(),
+        },
+        "packages" => match plan
+            .title
+            .strip_prefix("Clean the ")
+            .and_then(|rest| rest.strip_suffix(" download cache"))
+        {
+            Some(tool) => format!("{} · {tool}", t("Clean the download cache")),
+            None => t(&plan.title).to_string(),
+        },
         "browser" => t("Browser Privacy").to_string(),
         "restore" => t("Restore from Trash").to_string(),
         "startup" => t("Startup Apps").to_string(),
@@ -501,7 +524,8 @@ pub fn localized_operation_title(plan: &ReviewPlan, language: Language) -> Strin
                 .map(|item| item.label.as_str())
                 .unwrap_or("")
         ),
-        _ => plan.title.clone(),
+        // Fixed titles (hosts, journal, Docker, …) are catalogue entries themselves.
+        _ => t(&plan.title).to_string(),
     }
 }
 

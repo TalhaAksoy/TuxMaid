@@ -305,8 +305,8 @@ fn snapshot_delete(
     })
 }
 
-/// Whether the snapshot's subvolume is mounted anywhere or is the filesystem's default (boot)
-/// subvolume. Fails closed when its subvolume ID cannot be read.
+/// Whether the snapshot's subvolume is the filesystem's default (boot) subvolume, holds nested
+/// subvolumes, or is mounted anywhere. Fails closed when any of that cannot be read.
 fn snapshot_subvolume_in_use(subvolume: &str, number: u64) -> Result<Option<&'static str>, String> {
     let path = format!(
         "{}/.snapshots/{number}/snapshot",
@@ -325,6 +325,16 @@ fn snapshot_subvolume_in_use(subvolume: &str, number: u64) -> Result<Option<&'st
         })?;
     if default == id {
         return Ok(Some("the default boot subvolume"));
+    }
+    // A subvolume created inside the snapshot would be lost with it.
+    let nested = tuxmaid_core::snapshots::parse_subvolume_list(&tool(
+        "btrfs",
+        &["subvolume", "list", subvolume],
+    )?)
+    .iter()
+    .any(|(_, top_level, _)| *top_level == id);
+    if nested {
+        return Ok(Some("holding other subvolumes inside it"));
     }
     // Subvolume IDs are per filesystem: only mounts of the snapshot's own filesystem count.
     let mounts = tuxmaid_linux::procfs::read_mountinfo();

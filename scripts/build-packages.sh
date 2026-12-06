@@ -136,8 +136,15 @@ for kind in $kinds; do
                 tool=/tmp/appimagetool
                 curl -fsSL -o $tool https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
                 echo "appimagetool sha256: $(sha256sum $tool | cut -d" " -f1)"
+                # GitHub publishes no digest for this 2024 asset: the value is pinned from the first
+                # download (trust on first use) so a changed file is refused.
                 echo "46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1  $tool" | sha256sum -c -
                 chmod 755 $tool
+                # The AppImage runtime, pinned to a release whose digest GitHub publishes, so
+                # appimagetool never fetches the moving "continuous" runtime.
+                runtime=/tmp/runtime-x86_64
+                curl -fsSL -o $runtime https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+                echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  $runtime" | sha256sum -c -
                 app=/tmp/TuxMaid.AppDir
                 install -Dm755 "$src/target/release/tuxmaid" "$app/usr/bin/tuxmaid"
                 install -Dm644 "$src/packaging/linux/io.devopen.tuxmaid.desktop" "$app/usr/share/applications/io.devopen.tuxmaid.desktop"
@@ -147,7 +154,7 @@ for kind in $kinds; do
                 cp "$src/packaging/icons/io.devopen.tuxmaid-256.png" "$app/io.devopen.tuxmaid.png"
                 ln -s usr/bin/tuxmaid "$app/AppRun"
                 desktop-file-validate "$app/io.devopen.tuxmaid.desktop"
-                cd /tmp && ARCH=x86_64 $tool --appimage-extract-and-run --no-appstream "$app" \
+                cd /tmp && ARCH=x86_64 $tool --appimage-extract-and-run --no-appstream --runtime-file $runtime "$app" \
                     "/work/TuxMaid-$version-x86_64.AppImage" 2>&1 | grep -vE "^\s*$" | tail -n 4
                 ls -l /work/TuxMaid-*.AppImage
             else

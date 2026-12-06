@@ -9,7 +9,7 @@
 #   create through the helper; bad descriptions and unknown configs refused
 #   the listing reports the config, its snapshots and the image's subvolumes
 #   delete refused for: #0, an important snapshot, a changed (not reviewed) snapshot,
-#     the default subvolume, a snapshot mounted elsewhere
+#     the default subvolume, a snapshot mounted elsewhere, a snapshot holding a nested subvolume
 #   delete of an ordinary snapshot removes exactly that snapshot
 set -eu
 
@@ -64,6 +64,7 @@ snapper --no-dbus -c test create -d keep --userdata important=yes   # 2
 snapper --no-dbus -c test create -d boot                            # 3
 snapper --no-dbus -c test create -d mounted                         # 4
 snapper --no-dbus -c test create -d spare                           # 5
+snapper --no-dbus -c test create -d nested                          # 6
 
 out=$(printf "{\"verb\":\"snapshots-list\"}" | call snapshots-list || true)
 if ok "$out" && echo "$out" | grep -q "\"name\":\"test\"" && echo "$out" | grep -q "\"description\":\"keep\"" \
@@ -90,6 +91,15 @@ mount -o loop,subvolid="$id4" /images/btrfs.img /mnt/elsewhere
 out=$(delete_reviewed 4); echo "$out"
 if refused_because "$out" "mounted" && exists 4; then pass "snapshot mounted elsewhere refused"; else fail "mounted snapshot refused"; fi
 umount /mnt/elsewhere
+
+btrfs property set /mnt/b/.snapshots/6/snapshot ro false
+btrfs subvolume create /mnt/b/.snapshots/6/snapshot/inner >/dev/null
+out=$(delete_reviewed 6); echo "$out"
+if refused_because "$out" "other subvolumes" && exists 6 && [ -d /mnt/b/.snapshots/6/snapshot/inner ]; then
+    pass "snapshot holding a nested subvolume refused"; else fail "nested subvolume refused"; fi
+btrfs subvolume delete /mnt/b/.snapshots/6/snapshot/inner >/dev/null
+out=$(delete_reviewed 6); echo "$out"
+if ok "$out" && ! exists 6; then pass "deletable once the nested subvolume is gone"; else fail "delete of #6"; fi
 
 out=$(delete_reviewed 1); echo "$out"
 if ok "$out" && ! exists 1 && exists 2 && exists 3 && exists 4 && exists 5; then

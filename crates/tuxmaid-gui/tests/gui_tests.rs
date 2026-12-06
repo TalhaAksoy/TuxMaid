@@ -1289,3 +1289,53 @@ fn a_pinned_tile_keeps_its_actions_after_the_pointer_leaves_the_canvas() {
         "the card stages exactly the entry the user pinned"
     );
 }
+
+#[test]
+fn phase_three_review_titles_are_translated_with_their_values_kept() {
+    use tuxmaid_core::review::{
+        hosts_plan, journal_vacuum_plan, repository_toggle_plan, snapshot_create_plan,
+        snapshot_delete_plan,
+    };
+    use tuxmaid_gui::modals::review_modal::localized_operation_title;
+    let snapshot = tuxmaid_core::snapshots::Snapshot {
+        number: 7,
+        kind: "single".into(),
+        pre_number: None,
+        date: "2026-12-06 17:27:56".into(),
+        description: "before upgrade".into(),
+        cleanup: String::new(),
+        important: false,
+        active: false,
+        default: false,
+    };
+    let repo = tuxmaid_linux::repos::Repository {
+        manager: tuxmaid_linux::repos::RepoManager::Dnf,
+        id: "updates-testing".into(),
+        name: "Fedora - Test Updates".into(),
+        enabled: false,
+        urls: Vec::new(),
+        signature: tuxmaid_linux::repos::SignatureCheck::Required("gpgcheck=1".into()),
+        priority: None,
+        source_file: None,
+        distribution: true,
+    };
+    let plans = [
+        (
+            snapshot_create_plan("root", "/", "before upgrade"),
+            "before upgrade",
+        ),
+        (snapshot_delete_plan("root", &snapshot), "#7"),
+        (repository_toggle_plan(&repo, true), "Fedora - Test Updates"),
+        (journal_vacuum_plan(512 << 20, 256 << 20), ""),
+        (hosts_plan(&["+ 10.0.0.2 nas".to_string()]), ""),
+    ];
+    for (plan, value) in plans {
+        let english = localized_operation_title(&plan, Language::English);
+        let turkish = localized_operation_title(&plan, Language::Turkish);
+        assert_ne!(english, turkish, "{} has no Turkish title", plan.scope);
+        assert!(
+            turkish.contains(value),
+            "{turkish:?} must keep the value {value:?}"
+        );
+    }
+}

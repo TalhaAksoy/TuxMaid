@@ -115,9 +115,9 @@ fn updates_are_listed_from_metadata_already_on_disk() {
                     listing.notes
                 );
             }
-            // A container that never downloaded metadata has nothing to list from; that is
-            // reported, not invented.
-            Err(error) => println!("{}: updates unavailable: {error}", manager.name()),
+            // Every machine this runs on (workstation, test-distros containers) has metadata on
+            // disk, so an error is a failure, not a skip.
+            Err(error) => panic!("{}: updates unavailable: {error}", manager.name()),
         }
     }
 }
