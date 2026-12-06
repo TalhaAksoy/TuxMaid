@@ -1076,6 +1076,19 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         }
         // END catalogue block: process-views
 
+        // BEGIN catalogue block: cpu-history
+        for (en, tr) in [
+            ("CPU history", "CPU geçmişi"),
+            ("peak", "en yüksek"),
+            (
+                "CPU history appears after the next samples.",
+                "CPU geçmişi sonraki örneklerden sonra görünür.",
+            ),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: cpu-history
+
         m
     });
 

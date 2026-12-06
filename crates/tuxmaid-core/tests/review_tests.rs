@@ -128,6 +128,7 @@ fn process(name: &str) -> ProcessInfo {
         growth_elapsed_seconds: 0,
         growth_remaining_seconds: 600,
         memory_history: Vec::new(),
+        cpu_history: Vec::new(),
     }
 }
 

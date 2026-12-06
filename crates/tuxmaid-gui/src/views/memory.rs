@@ -749,6 +749,32 @@ fn detail_panel(
             ui.available_width(),
             56.0,
         );
+        ui.add_space(space::XS);
+        // CPU at the same sampling points, as hundredths of a percent for the shared sparkline.
+        if process.cpu_history.len() >= 2 {
+            ui.label(
+                RichText::new(format!(
+                    "{} · {} {:.1}%",
+                    t("CPU history"),
+                    t("peak"),
+                    process.cpu_history.iter().copied().fold(0.0_f32, f32::max)
+                ))
+                .size(text::META)
+                .color(theme.text_secondary()),
+            );
+            let scaled: Vec<u64> = process
+                .cpu_history
+                .iter()
+                .map(|rate| (rate.max(0.0) * 100.0) as u64)
+                .collect();
+            sparkline(ui, theme, &scaled, false, ui.available_width(), 40.0);
+        } else {
+            ui.label(
+                RichText::new(t("CPU history appears after the next samples."))
+                    .size(text::META)
+                    .color(theme.text_secondary()),
+            );
+        }
         ui.add_space(space::SM);
         ui.horizontal_wrapped(|ui| {
             meta_value(

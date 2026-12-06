@@ -105,6 +105,7 @@ fn fixture_process() -> ProcessInfo {
         growth_elapsed_seconds: 0,
         growth_remaining_seconds: 600,
         memory_history: Vec::new(),
+        cpu_history: Vec::new(),
     }
 }
 
@@ -638,6 +639,7 @@ fn populated_memory_state() -> MemoryViewState {
                 growth_elapsed_seconds: 0,
                 growth_remaining_seconds: 600,
                 memory_history: Vec::new(),
+                cpu_history: Vec::new(),
             },
             ProcessInfo {
                 pid: 2814,
@@ -663,6 +665,7 @@ fn populated_memory_state() -> MemoryViewState {
                 growth_elapsed_seconds: 600,
                 growth_remaining_seconds: 0,
                 memory_history: (0..12).map(|i| 700_000_000 + i * 30_000_000).collect(),
+                cpu_history: Vec::new(),
             },
         ],
         search_query: String::new(),

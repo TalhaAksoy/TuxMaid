@@ -52,6 +52,9 @@ pub struct ProcessInfo {
     pub growth_remaining_seconds: u64,
     /// Downsampled resident-memory history, oldest first, for the row sparkline and detail graph.
     pub memory_history: Vec<u64>,
+    /// CPU % at the same sampling points, oldest first. A process's first sample has no rate
+    /// yet and adds no point (it is not reported as 0 %).
+    pub cpu_history: Vec<f32>,
 }
 
 /// Result of the ten-minute growth detector.
@@ -67,6 +70,8 @@ pub struct GrowthStats {
 struct ProcessHistory {
     start_time: u64,
     samples: Vec<(Instant, u64)>,
+    /// CPU rate at each sample that had a previous measurement to compare with.
+    cpu_samples: Vec<(Instant, f32)>,
 }
 
 /// CPU time of one process at the previous sample, for the per-process CPU rate.
@@ -249,18 +254,17 @@ impl MemoryService {
 
             // CPU rate since the previous sample of the same process instance.
             let ticks = stat.utime + stat.stime;
-            let cpu_percent = match cpu.get(&raw_pid) {
+            let cpu_rate = match cpu.get(&raw_pid) {
                 Some(previous) if previous.start_time == start_time => {
                     let elapsed = now.duration_since(previous.at).as_secs_f64();
-                    if elapsed > 0.0 {
+                    (elapsed > 0.0).then(|| {
                         let used = ticks.saturating_sub(previous.ticks) as f64 / ticks_per_second;
                         (used / elapsed * 100.0) as f32
-                    } else {
-                        0.0
-                    }
+                    })
                 }
-                _ => 0.0,
+                _ => None,
             };
+            let cpu_percent = cpu_rate.unwrap_or(0.0);
             cpu.insert(
                 raw_pid,
                 CpuSample {
@@ -274,10 +278,12 @@ impl MemoryService {
             let entry = history.entry(raw_pid).or_insert_with(|| ProcessHistory {
                 start_time,
                 samples: Vec::new(),
+                cpu_samples: Vec::new(),
             });
             if entry.start_time != start_time {
                 entry.start_time = start_time;
                 entry.samples.clear();
+                entry.cpu_samples.clear();
             }
             // A manual refresh inside the sampling interval must not add a second sample, or the
             // ten-minute buckets would be weighted by how often the user clicked.
@@ -286,10 +292,24 @@ impl MemoryService {
             });
             if should_sample {
                 entry.samples.push((now, rss));
+                if let Some(rate) = cpu_rate {
+                    entry.cpu_samples.push((now, rate));
+                }
             }
             entry
                 .samples
                 .retain(|(t, _)| now.duration_since(*t).as_secs() <= HISTORY_RETENTION_SECONDS);
+            entry
+                .cpu_samples
+                .retain(|(t, _)| now.duration_since(*t).as_secs() <= HISTORY_RETENTION_SECONDS);
+            let cpu_history: Vec<f32> = entry
+                .cpu_samples
+                .iter()
+                .rev()
+                .take(MAX_UI_HISTORY_POINTS)
+                .rev()
+                .map(|(_, rate)| *rate)
+                .collect();
 
             let growth = compute_growth(&entry.samples, now);
             let memory_history: Vec<u64> = entry
@@ -351,6 +371,7 @@ impl MemoryService {
                 growth_elapsed_seconds: growth.elapsed_seconds,
                 growth_remaining_seconds: growth.remaining_seconds,
                 memory_history,
+                cpu_history,
             });
         }
 
@@ -579,6 +600,47 @@ pub fn compute_growth(samples: &[(Instant, u64)], now: Instant) -> GrowthStats {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "samples for 11 s; run with --ignored"]
+    fn cpu_history_fills_for_a_busy_process() {
+        // A child that burns CPU, sampled three times SAMPLE_INTERVAL_SECONDS apart.
+        let mut child = std::process::Command::new("/bin/sh")
+            .args(["-c", "while :; do :; done"])
+            .spawn()
+            .expect("busy child");
+        let service = MemoryService::new();
+        for _ in 0..3 {
+            service.snapshot();
+            std::thread::sleep(
+                std::time::Duration::from_secs(SAMPLE_INTERVAL_SECONDS)
+                    + std::time::Duration::from_millis(200),
+            );
+        }
+        let last = service.snapshot();
+        let _ = child.kill();
+        let _ = child.wait();
+        let busy = last
+            .iter()
+            .find(|process| process.pid == child.id())
+            .expect("child sampled");
+        assert!(busy.cpu_history.len() >= 2, "{:?}", busy.cpu_history);
+        assert!(
+            busy.cpu_history.iter().skip(1).all(|rate| *rate > 50.0),
+            "a busy loop uses most of a CPU: {:?}",
+            busy.cpu_history
+        );
+    }
+
+    #[test]
+    fn a_first_sample_reports_no_cpu_history_point() {
+        // The first snapshot has nothing to compare CPU time with, so no process may show a
+        // CPU point yet (a fabricated 0 % would be a measurement that was never made).
+        let service = MemoryService::new();
+        let first = service.snapshot();
+        assert!(!first.is_empty());
+        assert!(first.iter().all(|process| process.cpu_history.is_empty()));
+    }
     use std::time::Duration;
 
     #[test]
