@@ -143,10 +143,43 @@ fn main() -> eframe::Result<()> {
             tuxmaid_linux::systemd::unit_details(tuxmaid_linux::systemd::Scope::System, &unit).ok();
         inner.services_state.selected = Some(unit);
     }
-    // `TUXMAID_CAPTURE_PACKAGES=repos` opens the Repositories view of Packages.
-    if env_or("TUXMAID_CAPTURE_PACKAGES", "") == "repos" {
-        inner.packages_state.show_repositories = true;
-        inner.packages_state.repositories = Some(tuxmaid_linux::repos::read_repositories());
+    // `TUXMAID_CAPTURE_PACKAGES=repos|updates|apps|details:<name>` opens that part of Packages.
+    let packages = env_or("TUXMAID_CAPTURE_PACKAGES", "");
+    {
+        use tuxmaid_gui::views::packages::{AppInventories, PackagesMode};
+        use tuxmaid_linux::package_details as pd;
+        let state = &mut inner.packages_state;
+        match packages.as_str() {
+            "repos" => {
+                state.mode = PackagesMode::Repositories;
+                state.repositories = Some(tuxmaid_linux::repos::read_repositories());
+            }
+            "updates" => {
+                state.mode = PackagesMode::Updates;
+                state.updates = Some(
+                    tuxmaid_linux::packages::detect()
+                        .into_iter()
+                        .map(|m| (m, pd::available_updates(m)))
+                        .collect(),
+                );
+            }
+            "apps" => {
+                state.mode = PackagesMode::Apps;
+                let has = |p| tuxmaid_linux::command::find_program(p).is_some();
+                state.apps = Some(AppInventories {
+                    flatpak: has("flatpak").then(pd::flatpak_list),
+                    snap: has("snap").then(pd::snap_list),
+                });
+            }
+            other => {
+                if let Some(name) = other.strip_prefix("details:") {
+                    if let Some(manager) = tuxmaid_linux::packages::detect().first().copied() {
+                        state.details_for = Some((manager, name.to_string()));
+                        state.details = Some(pd::details(manager, name));
+                    }
+                }
+            }
+        }
     }
     // `TUXMAID_CAPTURE_PROCESSES=tree|list` selects the Processes view mode.
     match env_or("TUXMAID_CAPTURE_PROCESSES", "app").as_str() {

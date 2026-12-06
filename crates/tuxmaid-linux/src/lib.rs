@@ -14,6 +14,7 @@ pub mod gpu;
 pub mod host;
 pub mod managed_storage;
 pub mod monitor;
+pub mod package_details;
 pub mod packages;
 pub mod power;
 pub mod process;

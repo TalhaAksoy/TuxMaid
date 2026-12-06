@@ -291,8 +291,15 @@ pub fn parse_dnf5_repo_list(json: &str) -> Vec<(String, bool)> {
         .collect()
 }
 
-fn xml_attribute(tag: &str, name: &str) -> Option<String> {
-    let start = tag.find(&format!("{name}=\""))? + name.len() + 2;
+/// The value of attribute `name` in an XML start tag. The attribute must follow whitespace, so
+/// `name` never matches inside `filename` or `edition-old`.
+pub(crate) fn xml_attribute(tag: &str, name: &str) -> Option<String> {
+    let needle = format!("{name}=\"");
+    let start = tag
+        .match_indices(&needle)
+        .find(|(at, _)| *at == 0 || tag[..*at].ends_with(char::is_whitespace))?
+        .0
+        + needle.len();
     let end = start + tag[start..].find('"')?;
     Some(
         tag[start..end]

@@ -132,6 +132,13 @@ enum WorkerMessage {
     HostsLoaded(Result<String, String>, Vec<(String, String)>),
     SnapshotsLoaded(Result<tuxmaid_core::snapshots::SnapshotInventory, String>),
     RepositoriesLoaded(tuxmaid_linux::repos::RepositoryListing),
+    UpdatesLoaded(crate::views::packages::UpdateListings),
+    AppsLoaded(crate::views::packages::AppInventories),
+    PackageDetailsLoaded(
+        tuxmaid_linux::packages::Manager,
+        String,
+        Result<tuxmaid_linux::package_details::PackageDetails, String>,
+    ),
     PackagesLoaded(
         Vec<(
             tuxmaid_linux::packages::Manager,
@@ -1350,6 +1357,20 @@ impl TuxMaidGuiApp {
                     self.startup_state.loaded = true;
                     self.startup_state.entries = entries;
                 }
+                WorkerMessage::UpdatesLoaded(updates) => {
+                    self.packages_state.updates_loading = false;
+                    self.packages_state.updates = Some(updates);
+                }
+                WorkerMessage::AppsLoaded(apps) => {
+                    self.packages_state.apps_loading = false;
+                    self.packages_state.apps = Some(apps);
+                }
+                WorkerMessage::PackageDetailsLoaded(manager, name, details) => {
+                    // A slower answer for a package no longer selected is dropped.
+                    if self.packages_state.details_for.as_ref() == Some(&(manager, name)) {
+                        self.packages_state.details = Some(details);
+                    }
+                }
                 WorkerMessage::RepositoriesLoaded(repositories) => {
                     self.packages_state.repositories_loading = false;
                     self.packages_state.repositories = Some(repositories);
@@ -2226,7 +2247,62 @@ impl TuxMaidGuiApp {
                             self.language,
                         ) {
                             PackagesAction::None => {}
+                            PackagesAction::LoadUpdates => {
+                                self.packages_state.updates_loading = true;
+                                self.packages_state.updates = None;
+                                self.spawn(ctx, |tx| {
+                                    let updates = std::panic::catch_unwind(|| {
+                                        tuxmaid_linux::packages::detect()
+                                            .into_iter()
+                                            .map(|m| {
+                                                (
+                                                    m,
+                                                    tuxmaid_linux::package_details::available_updates(m),
+                                                )
+                                            })
+                                            .collect()
+                                    })
+                                    .unwrap_or_default();
+                                    let _ = tx.send(WorkerMessage::UpdatesLoaded(updates));
+                                });
+                            }
+                            PackagesAction::LoadApps => {
+                                self.packages_state.apps_loading = true;
+                                self.spawn(ctx, |tx| {
+                                    use tuxmaid_linux::command::find_program;
+                                    use tuxmaid_linux::package_details::{flatpak_list, snap_list};
+                                    let apps = std::panic::catch_unwind(|| {
+                                        crate::views::packages::AppInventories {
+                                            flatpak: find_program("flatpak").map(|_| flatpak_list()),
+                                            snap: find_program("snap").map(|_| snap_list()),
+                                        }
+                                    })
+                                    .unwrap_or_default();
+                                    let _ = tx.send(WorkerMessage::AppsLoaded(apps));
+                                });
+                            }
+                            PackagesAction::CloseDetails => {
+                                self.packages_state.details_for = None;
+                                self.packages_state.details = None;
+                            }
+                            PackagesAction::LoadDetails(manager, name) => {
+                                self.packages_state.details_for = Some((manager, name.clone()));
+                                self.packages_state.details = None;
+                                self.spawn(ctx, move |tx| {
+                                    let details = std::panic::catch_unwind(|| {
+                                        tuxmaid_linux::package_details::details(manager, &name)
+                                    })
+                                    .unwrap_or_else(|_| Err("reading details panicked".into()));
+                                    let _ = tx.send(WorkerMessage::PackageDetailsLoaded(
+                                        manager, name, details,
+                                    ));
+                                });
+                            }
                             PackagesAction::Refresh => {
+                                self.packages_state.updates = None;
+                                self.packages_state.apps = None;
+                                self.packages_state.details_for = None;
+                                self.packages_state.details = None;
                                 self.packages_state.repositories = None;
                                 self.start_packages_load(ctx);
                             }

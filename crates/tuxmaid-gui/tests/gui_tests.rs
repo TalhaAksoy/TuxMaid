@@ -851,10 +851,10 @@ fn settings_explain_local_processing_and_user_initiated_network_use() {
         Language::English,
     );
     let network = translate(
-        "TuxMaid sends nothing over the network. Package update checks contact your distribution's repositories, and only run when you start them.",
+        "TuxMaid sends nothing over the network. Available updates are read from metadata your package manager already downloaded; TuxMaid never refreshes it.",
         Language::English,
     );
-    assert!(network.contains("only run when you start them"));
+    assert!(network.contains("never refreshes"));
     for text in [local, network] {
         assert_ne!(
             translate(text, Language::Turkish),

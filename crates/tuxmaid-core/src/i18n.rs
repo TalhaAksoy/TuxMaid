@@ -671,7 +671,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("Show in Folder", "Klasörde Göster"),
             ("Home Storage", "Ev Dizini Alanı"),
             ("Scans and cleanup run locally on this computer.", "Taramalar ve temizlik bu bilgisayarda yerel olarak çalışır."),
-            ("TuxMaid sends nothing over the network. Package update checks contact your distribution's repositories, and only run when you start them.", "TuxMaid ağ üzerinden hiçbir şey göndermez. Paket güncelleme denetimleri dağıtımınızın depolarına bağlanır ve yalnızca siz başlattığınızda çalışır."),
+            ("TuxMaid sends nothing over the network. Available updates are read from metadata your package manager already downloaded; TuxMaid never refreshes it.", "TuxMaid ağ üzerinden hiçbir şey göndermez. Mevcut güncellemeler paket yöneticinizin zaten indirdiği üst veriden okunur; TuxMaid onu asla yenilemez."),
             ("This System", "Bu Sistem"),
             ("Distribution", "Dağıtım"),
             ("Kernel", "Çekirdek"),
@@ -1260,6 +1260,48 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         );
         // END catalogue block: packages-description
 
+        // BEGIN catalogue block: package-details
+        for (en, tr) in [
+            ("Updates", "Güncellemeler"),
+            ("Flatpak and Snap", "Flatpak ve Snap"),
+            ("Depends on", "Bağımlılıkları"),
+            ("Needed by", "Bunu gerektiren paketler"),
+            ("Optional for", "İsteğe bağlı olarak kullananlar"),
+            ("URL", "URL"),
+            ("License", "Lisans"),
+            ("Packager", "Paketleyen"),
+            ("Install reason", "Kurulma nedeni"),
+            ("Validated by", "Doğrulayan"),
+            ("Maintainer", "Bakımcı"),
+            ("Section", "Bölüm"),
+            ("Vendor", "Sağlayıcı"),
+            ("none", "yok"),
+            ("new", "yeni"),
+            ("runtime", "çalışma ortamı"),
+            ("runtimes", "çalışma ortamı"),
+            ("applications", "uygulama"),
+            ("updates listed", "güncelleme listelendi"),
+            ("Read again", "Yeniden oku"),
+            ("Metadata last refreshed:", "Üst veri en son yenilendi:"),
+            ("Flatpak is not installed.", "Flatpak kurulu değil."),
+            ("Snap is not installed.", "Snap kurulu değil."),
+            (
+                "Read from the package manager's metadata already on this computer; TuxMaid never refreshes it and never installs updates. Use your distribution's updater to upgrade.",
+                "Paket yöneticisinin bu bilgisayarda zaten bulunan üst verisinden okunur; TuxMaid onu asla yenilemez ve güncelleme kurmaz. Yükseltmek için dağıtımınızın güncelleyicisini kullanın.",
+            ),
+            (
+                "Arch-based systems are upgraded as a whole (pacman -Syu); updating single packages is a partial upgrade and is not supported.",
+                "Arch tabanlı sistemler bir bütün olarak yükseltilir (pacman -Syu); tek tek paket güncellemek kısmi yükseltmedir ve desteklenmez.",
+            ),
+            (
+                "Flatpak and Snap applications are listed only; remove them with their own tools or your software center.",
+                "Flatpak ve Snap uygulamaları yalnızca listelenir; onları kendi araçlarıyla veya yazılım merkezinizle kaldırın.",
+            ),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: package-details
+
         // BEGIN catalogue block: snapshots
         for (en, tr) in [
             ("Snapshots", "Anlık Görüntüler"),
@@ -1426,23 +1468,23 @@ mod tests {
     }
 
     #[test]
-    fn local_processing_notice_names_the_only_network_feature() {
+    fn local_processing_notice_promises_no_network_access() {
         let local = translate(
             "Scans and cleanup run locally on this computer.",
             Language::English,
         );
         let network = translate(
-            "TuxMaid sends nothing over the network. Package update checks contact your distribution's repositories, and only run when you start them.",
+            "TuxMaid sends nothing over the network. Available updates are read from metadata your package manager already downloaded; TuxMaid never refreshes it.",
             Language::English,
         );
         assert!(!local.to_lowercase().contains("mac"));
         assert!(
-            network.contains("Package update checks"),
-            "the notice must name the feature that needs network access"
+            network.contains("sends nothing over the network"),
+            "the notice must promise that nothing leaves the computer"
         );
         assert!(
-            network.contains("only run when you start them"),
-            "network access must stay user initiated"
+            network.contains("never refreshes"),
+            "update listing must be described as offline, since it is"
         );
         assert_ne!(translate(network, Language::Turkish), network);
     }

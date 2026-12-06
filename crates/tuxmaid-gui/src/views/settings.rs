@@ -97,7 +97,7 @@ pub fn render_settings_view(
                 ui.add(
                     egui::Label::new(
                         RichText::new(t(
-                            "TuxMaid sends nothing over the network. Package update checks contact your distribution's repositories, and only run when you start them.",
+                            "TuxMaid sends nothing over the network. Available updates are read from metadata your package manager already downloaded; TuxMaid never refreshes it.",
                         ))
                         .size(11.0)
                         .color(theme.text_secondary()),
