@@ -28,16 +28,19 @@ try on disposable data and on the verified configuration below. It is not ready 
 
 ## What blocks BETA READY
 
-1. **Polkit with a real interactive agent.** The cancel and wrong-password paths, on a real desktop
-   or in a VM. So far only no-agent/deny/allow rules in a container were run.
+1. **Polkit with a real interactive agent.** One real-desktop run exists: the KDE agent's dialog
+   for the SMART self-test went unanswered and was cancelled, and nothing started. The approved
+   path, a wrong password, and system-service changes with a real agent are not yet run.
+   Container runs cover no-agent/deny/allow rules.
 2. **Graphical sessions beyond KDE Wayland on the reference machine.** At least GNOME Wayland, an
    X11 session, and one non-Arch distribution, each run by a person on disposable data.
 3. **Package mutations.** Reviewed removal and cache cleaning are not implemented. Nothing should
    be advertised as a "package manager" until they exist and are verified.
 4. **Open low-severity findings** in [SECURITY_AUDIT](SECURITY_AUDIT.md): F2b, F4, F5, F7b, A6, A7.
    None of them hides a destructive change; each needs a decision (fix or accept).
-5. **Packaging.** No PKGBUILD, AppImage, DEB or RPM yet; only the archive and per-user install
-   script.
+5. **Packaging.** A PKGBUILD, `.deb` and `.rpm` now build, pass their linters (no errors) and run
+   the test suite during the build. None has been installed on a real system or published. AppImage
+   and Flatpak are not built, and the Debian maintainer address is a placeholder.
 6. **Accessibility.** AccessKit is compiled in, but no screen reader has been run against TuxMaid.
 
 ## What is in good shape

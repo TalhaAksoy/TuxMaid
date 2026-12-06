@@ -26,6 +26,28 @@ package database) are `#[ignore]`d with a reason, and they **assert** the resour
 | 3 × user-manager tests (`services_tests`, `systemd_user_unit_tests`) | a systemd user session | host with `--ignored` | **passed** (only the transient unit each test creates is touched) |
 | 1 × `package_inventory_tests` | the host's package database | host with `--ignored`, and in every distribution container | **passed**: pacman on the host; dpkg and rpm in the containers (see COMPATIBILITY) |
 
+## Packages (`scripts/build-packages.sh`, commit 44526e4)
+
+| Format | Built in | Tests during build | Linter result |
+|---|---|---|---|
+| Arch `.pkg.tar.zst` | `archlinux:latest`, makepkg | `check()` ran the whole suite: pass | namcap: no errors. Warnings only that the run-time-loaded libraries "may not be needed" (namcap cannot see `dlopen`) |
+| Debian `.deb` | `ubuntu:22.04` (glibc 2.35), dpkg-deb | — (the suite runs in the distribution matrix) | lintian: no errors. Warnings: no manual page; initial-upload-closes-no-bugs (Debian-archive only); uses-dpkg-database-directly (package-manager detection checks that `/var/lib/dpkg/status` exists) |
+| Fedora `.rpm` | `fedora:latest`, rpmbuild | `%check` ran the whole suite: pass | rpmlint: two "spelling errors" for the words *systemd* and *autostart* (false positives); warnings: no manual page; Source0 is a local tarball because no release exists |
+
+The first build of each format found real issues, and all are fixed:
+- the RPM required libraries by package name instead of soname;
+- the RPM had overlong description lines;
+- the `.deb` lacked `changelog.Debian.gz`;
+- the Arch build produced a `-debug` package with a dangling build-id link.
+
+No package was installed on any machine or published. AppImage and Flatpak are not built.
+
+## SMART self-test on real hardware
+
+| Run | Result |
+|---|---|
+| Reviewed short self-test on a Samsung 980 PRO through `smart_selftest_tests`, user-approved, 2026-12-06 | The KDE polkit agent showed the authentication dialog. It was not answered within busctl's 120 s, so it was cancelled, the operation failed, and the drive's self-test state stayed `success` / no percentage. **Nothing started** (fail-closed path verified with a real agent). The success path has **not** been run yet. |
+
 ## P0 failure scenarios
 
 | Scenario | Test | Environment | Result |
@@ -46,7 +68,7 @@ package database) are `#[ignore]`d with a reason, and they **assert** the resour
 | Concurrent instances | `concurrent_movers_of_the_same_name_never_overwrite_each_other` (4 movers on a barrier) | isolated home | pass 30/30. 19 of 20 runs failed before the creation-race fix |
 | Privileged: polkit no agent / deny / allow | `a_system_service_change_follows_the_polkit_decision` | systemd + polkit container | pass in all three phases |
 | Privileged: protected units refused before polkit | `protected_and_terminating_units_are_refused_before_polkit_is_asked` | container | pass |
-| Privileged: user cancels an interactive agent | — | — | **not run** (no graphical agent in the container; needs a VM) |
+| Privileged: an interactive agent that is not approved | `smart_selftest_tests` (UDisks2 self-test) | this KDE desktop, real polkit agent | dialog shown, not answered in time, cancelled; nothing started on the drive. A deliberate "Cancel" click and a wrong password were not tried separately; system-service changes with a real agent: not run |
 | PID reuse | `process` tests with real children (changed start time is never signalled) | host | pass |
 
 ## Suites by crate
