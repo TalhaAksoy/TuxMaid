@@ -48,7 +48,7 @@ fn a_hosts_change_follows_the_polkit_decision_for_its_own_action() {
     match phase.as_str() {
         // No rule (administrator authentication, no agent), a deny rule, and an allow rule for a
         // *different* action must all leave the file untouched.
-        "no-agent" | "deny" | "allow" | "no-reload" => {
+        "no-agent" | "deny" | "allow" | "no-reload" | "cache-allow" => {
             assert!(outcome.is_err(), "{phase}: {outcome:?}");
             assert_eq!(after, before, "{phase}: nothing was written");
         }
@@ -83,4 +83,63 @@ fn the_helper_refuses_requests_that_do_not_come_through_pkexec() {
         .expect("helper installed");
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).contains("must be started by pkexec"));
+}
+
+#[test]
+#[ignore = "cleans the container's pacman cache through pkexec; run scripts/test-system-services.sh"]
+fn a_package_cache_clean_removes_exactly_the_reviewed_files() {
+    use tuxmaid_core::packages::{cache_listing, CacheManager};
+    const TEST_NAME: &str = "a_package_cache_clean_removes_exactly_the_reviewed_files";
+    let phase = phase();
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let dir = std::path::Path::new(CacheManager::Pacman.cache_dir());
+    let before = cache_listing(dir);
+    let service = OperationService::default();
+    let staged = service
+        .stage_package_cache_clean(CacheManager::Pacman)
+        .expect("staging reads the cache as the user");
+    let reviewed: Vec<String> = staged
+        .plan()
+        .items
+        .iter()
+        .map(|i| i.label.clone())
+        .collect();
+    // The setup downloaded nano (not installed) and installed which.
+    assert!(
+        reviewed.iter().any(|n| n.starts_with("nano-")),
+        "{reviewed:?}"
+    );
+    assert!(
+        !reviewed.iter().any(|n| n.starts_with("which-")),
+        "{reviewed:?}"
+    );
+    let outcome = service.execute(staged, false);
+    let after = cache_listing(dir);
+    if phase == "cache-allow" {
+        let report = outcome.expect("authorized");
+        assert_eq!(report.failed, 0, "{:?}", report.details);
+        let removed: Vec<String> = before
+            .iter()
+            .filter(|f| !after.contains(f))
+            .map(|(n, _)| n.clone())
+            .collect();
+        let mut reviewed_files: Vec<String> = reviewed
+            .into_iter()
+            .filter(|n| n.contains(".pkg.tar"))
+            .collect();
+        reviewed_files.sort();
+        assert_eq!(
+            removed, reviewed_files,
+            "exactly the reviewed files were removed"
+        );
+        assert!(
+            after.iter().any(|(n, _)| n.starts_with("which-")),
+            "installed versions stay"
+        );
+    } else {
+        assert!(outcome.is_err(), "{phase}: {outcome:?}");
+        assert_eq!(after, before, "{phase}: nothing was removed");
+    }
 }

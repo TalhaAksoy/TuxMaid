@@ -60,6 +60,9 @@ ExecStart=/usr/bin/sleep infinity
 WantedBy=multi-user.target
 EOF
     systemctl daemon-reload
+    # A pacman cache like the one verified by hand: nano downloaded only, which installed.
+    pacman -Sw --noconfirm nano which >/dev/null 2>&1
+    pacman -S --noconfirm --needed which >/dev/null 2>&1
     # Docker bind-mounts /etc/hosts; a real system has a plain file there, which the atomic
     # rename needs (over a mount point it fails closed with EBUSY).
     if mountpoint -q /etc/hosts; then
@@ -156,6 +159,17 @@ polkit.addRule(function(action, subject) {
 });
 EOF
 run_phase hosts-allow privileged_helper_tests || status=1
+
+# Only the cache action is allowed (last, because it changes the cache for good).
+set_rule <<'EOF'
+polkit.addRule(function(action, subject) {
+    if (subject.user == "tester" && action.id == "io.devopen.tuxmaid.package-cache-clean") {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
+EOF
+run_phase cache-allow privileged_helper_tests || status=1
 
 echo "system service verification: $([ $status = 0 ] && echo passed || echo FAILED)"
 exit $status

@@ -25,4 +25,19 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/tuxmaid/tuxmaid-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">hosts-write</annotate>
   </action>
+
+  <action id="io.devopen.tuxmaid.package-cache-clean">
+    <description>Clean the package manager's download cache</description>
+    <description xml:lang="tr">Paket yöneticisinin indirme önbelleğini temizle</description>
+    <message>Authentication is required to remove the reviewed files from the package download cache</message>
+    <message xml:lang="tr">İncelenen dosyaları paket indirme önbelleğinden kaldırmak için kimlik doğrulama gerekiyor</message>
+    <icon_name>io.devopen.tuxmaid</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/tuxmaid/tuxmaid-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">package-cache-clean</annotate>
+  </action>
 </policyconfig>

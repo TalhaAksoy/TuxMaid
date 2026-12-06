@@ -32,6 +32,8 @@ pub struct PackagesViewState {
 pub enum PackagesAction {
     None,
     Refresh,
+    /// Review cleaning this manager's download cache with its own command.
+    StageCacheClean(tuxmaid_core::packages::CacheManager),
 }
 
 fn matches(row: &PackageRow, filter: PackageFilter, search: &str) -> bool {
@@ -155,6 +157,15 @@ pub fn render_packages_view(
                 .size(text::META)
                 .color(theme.text_secondary()),
         );
+        if let Some(manager) = tuxmaid_core::packages::CacheManager::from_manager(inventory.manager)
+        {
+            if inventory.cache_bytes.unwrap_or(0) > 0
+                && crate::views::widgets::quiet_button(ui, theme, t("Review cache cleaning"), true)
+                    .clicked()
+            {
+                action = PackagesAction::StageCacheClean(manager);
+            }
+        }
         for note in &inventory.notes {
             ui.label(RichText::new(note).size(text::META).color(theme.warning()));
         }

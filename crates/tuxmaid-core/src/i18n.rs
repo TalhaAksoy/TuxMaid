@@ -1162,6 +1162,18 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         }
         // END catalogue block: hosts-editor
 
+        // BEGIN catalogue block: package-cache
+        for (en, tr) in [
+            ("Review cache cleaning", "Önbellek temizliğini incele"),
+            ("Remove from cache", "Önbellekten kaldır"),
+            ("Downloaded package file that is not the installed version", "Kurulu sürüm olmayan indirilmiş paket dosyası"),
+            ("Database of a repository that is no longer configured", "Artık yapılandırılmamış bir deponun veritabanı"),
+            ("The list is the manager's own rule applied to the cache as it is now; nothing runs if the cache changes before you authorize.", "Liste, paket yöneticisinin kendi kuralının önbelleğin şu anki hâline uygulanmasıdır; onaylamadan önce önbellek değişirse hiçbir şey çalışmaz."),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: package-cache
+
         m
     });
 

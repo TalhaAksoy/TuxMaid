@@ -326,3 +326,251 @@ mod tests {
         assert!(inventory.rows.iter().all(|r| r.reason == Reason::Unknown));
     }
 }
+
+// ── Download-cache cleaning ─────────────────────────────────────────────────────────────────────
+//
+// Cleaning uses the manager's own command (`pacman -Sc`, `apt-get clean`). The review lists what
+// that command will remove, computed from the cache as it is now; the root helper recomputes the
+// listing, refuses if it changed or the manager is busy, runs the command, and reports what was
+// actually removed so any difference from the review is visible.
+
+/// The managers whose cache cleaning TuxMaid offers. DNF and Zypper stay read-only until their
+/// cleaning semantics are verified in containers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CacheManager {
+    Pacman,
+    Apt,
+}
+
+impl CacheManager {
+    pub fn from_manager(manager: Manager) -> Option<Self> {
+        match manager {
+            Manager::Pacman => Some(Self::Pacman),
+            Manager::Dpkg => Some(Self::Apt),
+            Manager::Rpm => None,
+        }
+    }
+
+    pub fn cache_dir(self) -> &'static str {
+        match self {
+            Self::Pacman => "/var/cache/pacman/pkg",
+            Self::Apt => "/var/cache/apt/archives",
+        }
+    }
+}
+
+/// Regular files directly in `dir` with their sizes, sorted by name. Folders (pacman's leftover
+/// `download-*` directories, APT's `partial/`) are not part of the listing.
+pub fn cache_listing(dir: &std::path::Path) -> Vec<(String, u64)> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<(String, u64)> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let meta = std::fs::symlink_metadata(entry.path()).ok()?;
+            meta.is_file()
+                .then(|| (entry.file_name().to_string_lossy().to_string(), meta.len()))
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+/// `name-pkgver-pkgrel-arch.pkg.tar.<ext>[.sig]` → (`name`, `pkgver-pkgrel`).
+pub fn parse_pacman_cache_file(file: &str) -> Option<(String, String)> {
+    let stem = file.strip_suffix(".sig").unwrap_or(file);
+    let base = &stem[..stem.find(".pkg.tar")?];
+    let mut parts = base.rsplitn(4, '-');
+    let _arch = parts.next()?;
+    let pkgrel = parts.next()?;
+    let pkgver = parts.next()?;
+    let name = parts.next()?;
+    (!name.is_empty()).then(|| (name.to_string(), format!("{pkgver}-{pkgrel}")))
+}
+
+/// What a cache clean will remove, and a fingerprint of the cache it was computed from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CacheCleanPreview {
+    pub manager: CacheManager,
+    /// Files the manager's command removes, with their sizes.
+    pub remove: Vec<(String, u64)>,
+    /// Files it keeps (pacman keeps the installed versions).
+    pub keep: usize,
+    /// pacman also removes the sync databases of repositories no longer configured.
+    pub unused_sync_dbs: Vec<String>,
+    /// SHA-256 of the cache and sync listings the preview was computed from.
+    pub listing_sha256: String,
+}
+
+impl CacheCleanPreview {
+    pub fn remove_bytes(&self) -> u64 {
+        self.remove.iter().map(|(_, bytes)| *bytes).sum()
+    }
+}
+
+fn listing_fingerprint(cache: &[(String, u64)], sync: &[String]) -> String {
+    let mut text = String::new();
+    for (name, bytes) in cache {
+        text.push_str(&format!("{name}\t{bytes}\n"));
+    }
+    for name in sync {
+        text.push_str(&format!("sync\t{name}\n"));
+    }
+    crate::atomic::sha256_hex(text.as_bytes())
+}
+
+/// Pure planning, tested on fixtures: pacman keeps a cached file whose name and version are
+/// installed and removes every other package file; APT's clean removes every archive.
+pub fn plan_cache_clean(
+    manager: CacheManager,
+    listing: &[(String, u64)],
+    installed: &std::collections::HashMap<String, String>,
+    sync_files: &[String],
+    configured_repos: &[String],
+) -> CacheCleanPreview {
+    let mut remove = Vec::new();
+    let mut keep = 0;
+    for (name, bytes) in listing {
+        let removed = match manager {
+            CacheManager::Pacman => match parse_pacman_cache_file(name) {
+                Some((package, version)) => installed.get(&package) != Some(&version),
+                // Not a package file: pacman leaves it alone.
+                None => false,
+            },
+            CacheManager::Apt => name.ends_with(".deb"),
+        };
+        if removed {
+            remove.push((name.clone(), *bytes));
+        } else {
+            keep += 1;
+        }
+    }
+    let unused_sync_dbs = match manager {
+        CacheManager::Pacman => sync_files
+            .iter()
+            .filter(|file| {
+                let repo = file.split('.').next().unwrap_or("");
+                !configured_repos.iter().any(|r| r == repo)
+            })
+            .cloned()
+            .collect(),
+        CacheManager::Apt => Vec::new(),
+    };
+    CacheCleanPreview {
+        manager,
+        listing_sha256: listing_fingerprint(listing, sync_files),
+        remove,
+        keep,
+        unused_sync_dbs,
+    }
+}
+
+/// The preview from the running system (as the user, read-only).
+pub fn cache_clean_preview(manager: CacheManager) -> Result<CacheCleanPreview, String> {
+    let listing = cache_listing(std::path::Path::new(manager.cache_dir()));
+    match manager {
+        CacheManager::Pacman => {
+            let installed: std::collections::HashMap<String, String> =
+                provider::installed(Manager::Pacman)?
+                    .into_iter()
+                    .map(|p| (p.name, p.version))
+                    .collect();
+            let mut sync: Vec<String> = std::fs::read_dir("/var/lib/pacman/sync")
+                .map(|e| {
+                    e.flatten()
+                        .map(|f| f.file_name().to_string_lossy().to_string())
+                        .collect()
+                })
+                .unwrap_or_default();
+            sync.sort();
+            let repos = provider::pacman_repositories()?;
+            Ok(plan_cache_clean(
+                manager, &listing, &installed, &sync, &repos,
+            ))
+        }
+        CacheManager::Apt => Ok(plan_cache_clean(
+            manager,
+            &listing,
+            &Default::default(),
+            &[],
+            &[],
+        )),
+    }
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    #[test]
+    fn pacman_cache_file_names_parse() {
+        assert_eq!(
+            parse_pacman_cache_file("which-2.25-1-x86_64.pkg.tar.zst"),
+            Some(("which".into(), "2.25-1".into()))
+        );
+        assert_eq!(
+            parse_pacman_cache_file("lib32-glibc-2.44+r3-1-x86_64.pkg.tar.zst.sig"),
+            Some(("lib32-glibc".into(), "2.44+r3-1".into()))
+        );
+        assert_eq!(
+            parse_pacman_cache_file("python-3.13.1-1.1-x86_64_v3.pkg.tar.zst"),
+            Some(("python".into(), "3.13.1-1.1".into()))
+        );
+        assert_eq!(parse_pacman_cache_file("download-07qfcE"), None);
+    }
+
+    #[test]
+    fn pacman_keeps_installed_versions_and_drops_unused_sync_dbs() {
+        // The container check: nano downloaded only, which installed.
+        let listing = vec![
+            ("nano-9.3-1-x86_64.pkg.tar.zst".to_string(), 100),
+            ("nano-9.3-1-x86_64.pkg.tar.zst.sig".to_string(), 1),
+            ("which-2.25-1-x86_64.pkg.tar.zst".to_string(), 50),
+            ("which-2.24-1-x86_64.pkg.tar.zst".to_string(), 49),
+        ];
+        let installed = [("which".to_string(), "2.25-1".to_string())].into();
+        let sync = vec![
+            "core.db".into(),
+            "extra.db".into(),
+            "gone.db".into(),
+            "gone.db.sig".into(),
+        ];
+        let preview = plan_cache_clean(
+            CacheManager::Pacman,
+            &listing,
+            &installed,
+            &sync,
+            &["core".into(), "extra".into()],
+        );
+        let removed: Vec<&str> = preview.remove.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(
+            removed,
+            [
+                "nano-9.3-1-x86_64.pkg.tar.zst",
+                "nano-9.3-1-x86_64.pkg.tar.zst.sig",
+                "which-2.24-1-x86_64.pkg.tar.zst"
+            ]
+        );
+        assert_eq!(preview.keep, 1);
+        assert_eq!(preview.unused_sync_dbs, ["gone.db", "gone.db.sig"]);
+        assert_eq!(preview.remove_bytes(), 150);
+        // Any change to the cache changes the fingerprint.
+        let mut changed = listing.clone();
+        changed.push(("new-1-1-x86_64.pkg.tar.zst".into(), 5));
+        let other = plan_cache_clean(CacheManager::Pacman, &changed, &installed, &sync, &[]);
+        assert_ne!(preview.listing_sha256, other.listing_sha256);
+    }
+
+    #[test]
+    fn apt_clean_removes_every_archive() {
+        let listing = vec![
+            ("lock".to_string(), 0),
+            ("nano_7.2_amd64.deb".to_string(), 10),
+        ];
+        let preview = plan_cache_clean(CacheManager::Apt, &listing, &Default::default(), &[], &[]);
+        assert_eq!(preview.remove, [("nano_7.2_amd64.deb".to_string(), 10)]);
+        assert_eq!(preview.keep, 1);
+    }
+}

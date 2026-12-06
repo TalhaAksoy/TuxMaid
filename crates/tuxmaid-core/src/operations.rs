@@ -79,6 +79,7 @@ enum OperationKind {
         expected_sha256: String,
         contents: String,
     },
+    PackageCacheClean(crate::packages::CacheCleanPreview),
 }
 
 #[derive(Debug, Clone)]
@@ -114,7 +115,8 @@ impl ReviewedIdentities {
             | OperationKind::Startup { .. }
             | OperationKind::Service { .. }
             | OperationKind::SmartSelftest { .. }
-            | OperationKind::Hosts { .. } => Vec::new(),
+            | OperationKind::Hosts { .. }
+            | OperationKind::PackageCacheClean(_) => Vec::new(),
         };
         let mut identities = std::collections::HashMap::with_capacity(targets.len());
         for target in targets {
@@ -516,6 +518,21 @@ impl OperationService {
         )
     }
 
+    /// Review cleaning a package manager's download cache with its own command.
+    pub fn stage_package_cache_clean(
+        &self,
+        manager: crate::packages::CacheManager,
+    ) -> Result<StagedOperation, String> {
+        let preview = crate::packages::cache_clean_preview(manager)?;
+        if preview.remove.is_empty() && preview.unused_sync_dbs.is_empty() {
+            return Err(
+                "the download cache holds only installed versions; nothing to clean".into(),
+            );
+        }
+        let plan = crate::review::package_cache_plan(&preview);
+        self.stage(plan, OperationKind::PackageCacheClean(preview))
+    }
+
     /// Review starting the short SMART self-test of one drive UDisks2 lists now.
     pub fn stage_smart_selftest(&self, object_path: &str) -> Result<StagedOperation, String> {
         let (interface, model) = smart_drive(object_path)?;
@@ -840,6 +857,56 @@ impl OperationService {
                     report
                         .details
                         .push(format!("Restored: {}", restored.display()));
+                }
+                OperationKind::PackageCacheClean(preview) => {
+                    let current = crate::packages::cache_clean_preview(preview.manager)?;
+                    if current.listing_sha256 != preview.listing_sha256 {
+                        return Err(
+                            "the package cache changed since it was reviewed; nothing was removed"
+                                .into(),
+                        );
+                    }
+                    let response = crate::privileged::run_helper(
+                        &crate::privileged::Request::PackageCacheClean {
+                            manager: preview.manager,
+                            expected_sha256: preview.listing_sha256.clone(),
+                        },
+                    )?;
+                    if !response.ok {
+                        return Err(response.message);
+                    }
+                    report.details.push(response.message);
+                    // What the manager removed must be what was reviewed; say so if it is not.
+                    let reviewed: std::collections::BTreeSet<&str> =
+                        preview.remove.iter().map(|(n, _)| n.as_str()).collect();
+                    let removed: std::collections::BTreeSet<&str> =
+                        response.removed.iter().map(String::as_str).collect();
+                    let unexpected: Vec<&&str> = removed.difference(&reviewed).collect();
+                    let kept: Vec<&&str> = reviewed.difference(&removed).collect();
+                    if !unexpected.is_empty() {
+                        report.failed += 1;
+                        report.details.push(format!(
+                            "removed but not in the review: {}",
+                            unexpected
+                                .iter()
+                                .map(|s| **s)
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        ));
+                    }
+                    if !kept.is_empty() {
+                        report.details.push(format!(
+                            "reviewed but still present: {}",
+                            kept.iter().map(|s| **s).collect::<Vec<_>>().join(", ")
+                        ));
+                    }
+                    report.processed_bytes = preview
+                        .remove
+                        .iter()
+                        .filter(|(n, _)| removed.contains(n.as_str()))
+                        .map(|(_, b)| *b)
+                        .sum();
+                    report.reclaimed_bytes = report.processed_bytes;
                 }
                 OperationKind::Hosts {
                     expected_sha256,

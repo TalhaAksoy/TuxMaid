@@ -439,6 +439,58 @@ pub fn hosts_plan(changes: &[String]) -> ReviewPlan {
     }
 }
 
+/// Review of cleaning a package manager's download cache: one item per file the manager's own
+/// command will remove.
+pub fn package_cache_plan(preview: &crate::packages::CacheCleanPreview) -> ReviewPlan {
+    use crate::packages::CacheManager;
+    let (tool, command) = match preview.manager {
+        CacheManager::Pacman => ("pacman", "pacman -Sc"),
+        CacheManager::Apt => ("APT", "apt-get clean"),
+    };
+    let mut items: Vec<ReviewItem> = preview
+        .remove
+        .iter()
+        .map(|(name, bytes)| ReviewItem {
+            key: format!("cache:{name}"),
+            label: name.clone(),
+            target: format!("{}/{name}", preview.manager.cache_dir()),
+            action: "Remove from cache".into(),
+            reversibility: Reversibility::Permanent,
+            risk: "SAFE".into(),
+            reason: "Downloaded package file that is not the installed version".into(),
+            estimated_bytes: *bytes,
+            requires_app_closed: None,
+            user_data: false,
+            identity: None,
+        })
+        .collect();
+    for db in &preview.unused_sync_dbs {
+        items.push(ReviewItem {
+            key: format!("sync:{db}"),
+            label: db.clone(),
+            target: format!("/var/lib/pacman/sync/{db}"),
+            action: "Remove from cache".into(),
+            reversibility: Reversibility::Permanent,
+            risk: "SAFE".into(),
+            reason: "Database of a repository that is no longer configured".into(),
+            estimated_bytes: 0,
+            requires_app_closed: None,
+            user_data: false,
+            identity: None,
+        });
+    }
+    ReviewPlan {
+        scope: "packages".into(),
+        title: format!("Clean the {tool} download cache"),
+        items,
+        impact: format!("{command} runs with administrator authorization. Installed packages and their cached files stay; the files are downloaded again if a downgrade or reinstall needs them."),
+        estimate_note: "The list is the manager's own rule applied to the cache as it is now; nothing runs if the cache changes before you authorize.".into(),
+        total_bytes: preview.remove_bytes(),
+        requires_extra_opt_in: false,
+        opt_in_label: String::new(),
+    }
+}
+
 /// Review of starting a drive's short SMART self-test.
 pub fn smart_selftest_plan(model: &str, object_path: &str) -> ReviewPlan {
     let item = ReviewItem {

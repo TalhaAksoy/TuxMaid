@@ -164,6 +164,21 @@ pub fn pacman_orphans() -> Result<Vec<String>, String> {
     }
 }
 
+/// The repositories pacman is configured to use (`pacman-conf --repo-list`).
+pub fn pacman_repositories() -> Result<Vec<String>, String> {
+    let output = query("pacman-conf", &["--repo-list"])?;
+    if !output.success() {
+        return Err(output.stderr.trim().to_string());
+    }
+    Ok(output
+        .stdout
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_string)
+        .collect())
+}
+
 /// Package names DNF refuses to remove (`/etc/dnf/protected.d/*.conf`, one name per line).
 pub fn dnf_protected() -> Vec<String> {
     let Ok(entries) = std::fs::read_dir("/etc/dnf/protected.d") else {

@@ -12,7 +12,7 @@ use std::path::Path;
 
 use tuxmaid_core::privileged::{Request, Response, BACKUP_DIR, MAX_REQUEST_BYTES};
 
-const VERBS: &[&str] = &["hosts-write"];
+const VERBS: &[&str] = &["hosts-write", "package-cache-clean"];
 /// Previous versions kept per file.
 const KEEP_BACKUPS: usize = 10;
 
@@ -21,6 +21,7 @@ fn main() {
         ok: false,
         message,
         backup: None,
+        removed: Vec::new(),
     });
     let ok = response.ok;
     println!(
@@ -75,7 +76,66 @@ fn run() -> Result<Response, String> {
             &expected_sha256,
             &contents,
         ),
+        Request::PackageCacheClean {
+            manager,
+            expected_sha256,
+        } => package_cache_clean(manager, &expected_sha256),
     }
+}
+
+/// Run the manager's own cache cleaning if the cache is exactly as reviewed and the manager is
+/// not busy, and report what it removed.
+fn package_cache_clean(
+    manager: tuxmaid_core::packages::CacheManager,
+    expected_sha256: &str,
+) -> Result<Response, String> {
+    use tuxmaid_core::packages::{cache_clean_preview, cache_listing, CacheManager};
+    use tuxmaid_linux::command::{run, CommandSpec};
+    let preview = cache_clean_preview(manager)?;
+    if preview.listing_sha256 != expected_sha256 {
+        return Err("the package cache changed since it was reviewed; nothing was removed".into());
+    }
+    let (program, args): (&str, &[&str]) = match manager {
+        CacheManager::Pacman => {
+            if Path::new("/var/lib/pacman/db.lck").exists() {
+                return Err(
+                    "pacman is running (its database is locked); nothing was removed".into(),
+                );
+            }
+            ("pacman", &["-Sc", "--noconfirm"])
+        }
+        CacheManager::Apt => ("apt-get", &["clean"]),
+    };
+    let dir = Path::new(manager.cache_dir());
+    let before = cache_listing(dir);
+    let spec = CommandSpec::system(program)
+        .ok_or_else(|| format!("{program} is not installed"))?
+        .args(args)
+        .timeout(std::time::Duration::from_secs(600))
+        .output_limit(1024 * 1024);
+    let output = run(&spec).map_err(|e| e.to_string())?;
+    if !output.success() {
+        return Err(format!("{program} failed: {}", output.stderr.trim()));
+    }
+    let after: std::collections::HashSet<String> = cache_listing(dir)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    let removed: Vec<String> = before
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| !after.contains(name))
+        .collect();
+    Ok(Response {
+        ok: true,
+        message: format!(
+            "{program} removed {} files from {}",
+            removed.len(),
+            dir.display()
+        ),
+        backup: None,
+        removed,
+    })
 }
 
 /// Replace the hosts file at `hosts` with `contents` if it still hashes to `expected_sha256`,
@@ -110,6 +170,7 @@ fn hosts_write(
         ok: true,
         message: format!("{} updated", hosts.display()),
         backup: Some(backup),
+        removed: Vec::new(),
     })
 }
 

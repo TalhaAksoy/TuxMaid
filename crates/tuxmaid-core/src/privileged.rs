@@ -23,6 +23,12 @@ pub enum Request {
         expected_sha256: String,
         contents: String,
     },
+    /// Run the package manager's own cache cleaning, only if the cache still has the listing the
+    /// review was computed from.
+    PackageCacheClean {
+        manager: crate::packages::CacheManager,
+        expected_sha256: String,
+    },
 }
 
 impl Request {
@@ -30,6 +36,7 @@ impl Request {
     pub fn verb(&self) -> &'static str {
         match self {
             Self::HostsWrite { .. } => "hosts-write",
+            Self::PackageCacheClean { .. } => "package-cache-clean",
         }
     }
 }
@@ -41,6 +48,9 @@ pub struct Response {
     /// Where the previous version was saved, for changes that replace a file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backup: Option<String>,
+    /// Files a cleaning command actually removed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed: Vec<String>,
 }
 
 /// Why a helper call did not produce a response.

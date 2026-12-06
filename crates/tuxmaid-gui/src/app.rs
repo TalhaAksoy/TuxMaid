@@ -1559,6 +1559,7 @@ impl TuxMaidGuiApp {
             ("restore", NavTab::History) => self.start_history_load(ctx),
             ("smart", NavTab::Hardware) => self.start_hardware_load(ctx),
             ("hosts", NavTab::Hosts) => self.start_hosts_load(ctx),
+            ("packages", NavTab::Packages) => self.start_packages_load(ctx),
             ("startup", NavTab::Startup) => {
                 self.startup_state.new_name.clear();
                 self.startup_state.new_exec.clear();
@@ -2157,13 +2158,24 @@ impl TuxMaidGuiApp {
                         self.handle_startup_action(action, ctx);
                     }
                     NavTab::Packages => {
-                        if let PackagesAction::Refresh = render_packages_view(
+                        match render_packages_view(
                             ui,
                             &self.theme_mode,
                             &mut self.packages_state,
                             self.language,
                         ) {
-                            self.start_packages_load(ctx);
+                            PackagesAction::None => {}
+                            PackagesAction::Refresh => self.start_packages_load(ctx),
+                            PackagesAction::StageCacheClean(manager) => {
+                                self.spawn(ctx, move |tx| {
+                                    let staged = std::panic::catch_unwind(|| {
+                                        OperationService::default()
+                                            .stage_package_cache_clean(manager)
+                                    })
+                                    .unwrap_or_else(|_| Err("cache staging panicked".into()));
+                                    let _ = tx.send(WorkerMessage::ReviewStaged(Box::new(staged)));
+                                });
+                            }
                         }
                     }
                     NavTab::Hosts => {
