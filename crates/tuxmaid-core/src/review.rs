@@ -534,6 +534,53 @@ pub fn snapshot_delete_plan(config: &str, snapshot: &crate::snapshots::Snapshot)
     }
 }
 
+/// Review of enabling or disabling one repository with the manager's own command.
+pub fn repository_toggle_plan(
+    repo: &tuxmaid_linux::repos::Repository,
+    enabled: bool,
+) -> ReviewPlan {
+    let unknown_signature = matches!(
+        repo.signature,
+        tuxmaid_linux::repos::SignatureCheck::Unknown
+    );
+    ReviewPlan {
+        scope: "repositories".into(),
+        title: if enabled {
+            format!("Enable repository {}", repo.id)
+        } else {
+            format!("Disable repository {}", repo.id)
+        },
+        items: vec![ReviewItem {
+            key: format!("repository:{}:{}", repo.manager.name(), repo.id),
+            label: repo.name.clone(),
+            target: repo.urls.first().cloned().unwrap_or_else(|| repo.id.clone()),
+            action: if enabled { "Enable repository" } else { "Disable repository" }.into(),
+            reversibility: Reversibility::Permanent,
+            risk: if enabled { "MODERATE" } else { "SAFE" }.into(),
+            reason: if enabled {
+                "Packages from it can be installed and updated afterwards; its signing key is not imported or trusted by TuxMaid"
+            } else {
+                "Nothing is uninstalled; packages from it stop receiving updates until it is enabled again"
+            }
+            .into(),
+            estimated_bytes: 0,
+            requires_app_closed: None,
+            user_data: false,
+            identity: None,
+        }],
+        impact: "The package manager's own command runs with administrator authorization. The previous configuration file is kept in /var/lib/tuxmaid/backups.".into(),
+        estimate_note: if enabled && unknown_signature {
+            "This repository's file does not say whether signatures are checked; the manager's global setting applies."
+        } else {
+            "No package is installed, removed or downloaded."
+        }
+        .into(),
+        total_bytes: 0,
+        requires_extra_opt_in: false,
+        opt_in_label: String::new(),
+    }
+}
+
 /// Review of removing Docker's unused build cache with `docker builder prune`.
 pub fn docker_build_cache_plan(reclaimable_bytes: u64) -> ReviewPlan {
     ReviewPlan {
@@ -995,6 +1042,7 @@ impl AuthorizationManager {
             "startup",
             "hosts",
             "snapshots",
+            "repositories",
             "smart",
             "journal",
             "docker",

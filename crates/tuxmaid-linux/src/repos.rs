@@ -68,6 +68,60 @@ fn pacman_siglevel(text: &str) -> SignatureCheck {
     }
 }
 
+/// A repository ID TuxMaid passes to a package manager: no globs, no options, no URIs. Zypper
+/// would read an all-digit alias as a repository number, so those are refused for it.
+pub fn valid_repo_id(manager: RepoManager, id: &str) -> bool {
+    let allowed = |c: char| {
+        c.is_ascii_alphanumeric()
+            || matches!(c, '.' | '_' | '-' | '+')
+            || (c == ':' && manager == RepoManager::Dnf)
+    };
+    !id.is_empty()
+        && id.len() <= 200
+        && !id.starts_with(['-', '.'])
+        && id.chars().all(allowed)
+        && !(manager == RepoManager::Zypper && id.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// The manager's own command that enables or disables one repository, as program and arguments.
+/// DNF 5 records the change in `/etc/dnf/repos.override.d/99-config_manager.repo`; Zypper
+/// rewrites the repository's file in `/etc/zypp/repos.d`. APT and pacman have no such command and
+/// are left read-only.
+pub fn set_enabled_command(
+    manager: RepoManager,
+    id: &str,
+    enabled: bool,
+) -> Result<(&'static str, Vec<String>), String> {
+    if !valid_repo_id(manager, id) {
+        return Err(format!(
+            "{id:?} is not a repository ID TuxMaid will pass on"
+        ));
+    }
+    match manager {
+        RepoManager::Dnf => Ok((
+            "dnf5",
+            vec![
+                "config-manager".into(),
+                "setopt".into(),
+                format!("{id}.enabled={}", u8::from(enabled)),
+            ],
+        )),
+        RepoManager::Zypper => Ok((
+            "zypper",
+            vec![
+                "--non-interactive".into(),
+                "modifyrepo".into(),
+                if enabled { "--enable" } else { "--disable" }.into(),
+                id.into(),
+            ],
+        )),
+        RepoManager::Apt | RepoManager::Pacman => Err(format!(
+            "{} repositories are read-only in TuxMaid; change them in the distribution's own tool",
+            manager.name()
+        )),
+    }
+}
+
 /// Parse `pacman-conf --repo=<name>` blocks joined as `[name]` + their lines, with the global
 /// `SigLevel` for repositories that do not set their own.
 pub fn parse_pacman_repos(text: &str, global_siglevel: &str) -> Vec<Repository> {
@@ -396,6 +450,46 @@ mod tests {
             env!("CARGO_MANIFEST_DIR")
         ))
         .unwrap()
+    }
+
+    #[test]
+    fn repository_ids_never_carry_globs_options_or_uris() {
+        assert!(valid_repo_id(RepoManager::Dnf, "updates-testing"));
+        assert!(valid_repo_id(
+            RepoManager::Dnf,
+            "copr:copr.fedorainfracloud.org:owner:project"
+        ));
+        assert!(valid_repo_id(RepoManager::Zypper, "repo-oss"));
+        for bad in [
+            "", "-y", "updates*", "fedora?", "[a]", "a b", "a/b", "http://x", ".hidden",
+        ] {
+            assert!(!valid_repo_id(RepoManager::Dnf, bad), "{bad:?}");
+            assert!(!valid_repo_id(RepoManager::Zypper, bad), "{bad:?}");
+        }
+        assert!(
+            !valid_repo_id(RepoManager::Zypper, "3"),
+            "a number selects by position"
+        );
+        assert!(!valid_repo_id(RepoManager::Zypper, "cd:x"));
+        assert_eq!(
+            set_enabled_command(RepoManager::Dnf, "copr:a.b:c:d", false).unwrap(),
+            (
+                "dnf5",
+                vec![
+                    "config-manager".to_string(),
+                    "setopt".to_string(),
+                    "copr:a.b:c:d.enabled=0".to_string()
+                ]
+            )
+        );
+        assert_eq!(
+            set_enabled_command(RepoManager::Zypper, "repo-oss", true)
+                .unwrap()
+                .1,
+            ["--non-interactive", "modifyrepo", "--enable", "repo-oss"]
+        );
+        assert!(set_enabled_command(RepoManager::Apt, "x", true).is_err());
+        assert!(set_enabled_command(RepoManager::Pacman, "core", false).is_err());
     }
 
     #[test]

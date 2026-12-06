@@ -5,6 +5,10 @@
 # package removal never cascades on this distribution's own package manager:
 #   1. removing a library that nano needs is refused, and the library stays installed;
 #   2. removing nano alone removes exactly nano.
+# and that repository changes go through the native tool only:
+#   3. DNF 5 and Zypper: a disabled fixture repository is enabled and disabled again (the file is
+#      backed up), an unsigned one is never enabled, stale, unknown and glob IDs are refused;
+#   4. APT and pacman: repository changes are refused as read-only.
 set -eu
 helper=$1
 
@@ -58,4 +62,54 @@ echo "$out"
 echo "$out" | grep -q '"ok":true'
 ! present nano
 present "$lib"
+repo() {
+    printf '{"verb":"repo-set-enabled","manager":"%s","id":"%s","enabled":%s}' "$1" "$2" "$3" \
+        | env -i PATH=/usr/bin:/bin PKEXEC_UID=1000 "$helper" repo-set-enabled || true
+}
+expect() { # expect ok|refused <output> <what>
+    echo "$2"
+    if [ "$1" = ok ]; then echo "$2" | grep -q '"ok":true'; else echo "$2" | grep -q '"ok":false'; fi \
+        || { echo "FAIL: $3"; exit 1; }
+    echo "ok: $3"
+}
+if command -v dnf5 >/dev/null; then
+    for kind in signed unsigned; do
+        check=$([ $kind = signed ] && echo 1 || echo 0)
+        printf '[tuxmaid-%s]\nname=TuxMaid %s fixture\nbaseurl=file:///nonexistent\nenabled=0\ngpgcheck=%s\n' \
+            $kind $kind $check > /etc/yum.repos.d/tuxmaid-$kind.repo
+    done
+    enabled() { dnf5 repo list --all --json -C 2>/dev/null | tr -d ' \n' | grep -q "\"id\":\"$1\",[^}]*\"is_enabled\":true"; }
+    expect refused "$(repo dnf tuxmaid-unsigned true)" "unsigned repository is never enabled"
+    ! enabled tuxmaid-unsigned
+    expect ok "$(repo dnf tuxmaid-signed true)" "fixture repository enabled"
+    enabled tuxmaid-signed
+    expect refused "$(repo dnf tuxmaid-signed true)" "stale request (already enabled) refused"
+    expect ok "$(repo dnf tuxmaid-signed false)" "fixture repository disabled again, with a backup"
+    ! enabled tuxmaid-signed
+    ls /var/lib/tuxmaid/backups/repositories-*.bak >/dev/null
+    expect ok "$(repo dnf updates-testing true)" "distribution repository updates-testing enabled"
+    enabled updates-testing
+    expect ok "$(repo dnf updates-testing false)" "updates-testing disabled again"
+    expect refused "$(repo dnf no-such-repo true)" "unknown repository refused"
+    expect refused "$(repo dnf 'tuxmaid-*' true)" "glob ID refused"
+elif command -v zypper >/dev/null; then
+    zypper -n ar -d --no-gpgcheck file:///nonexistent tuxmaid-unsigned >/dev/null
+    zypper -n ar -d file:///nonexistent tuxmaid-signed >/dev/null
+    enabled() { zypper -x lr | grep "alias=\"$1\"" | grep -q 'enabled="1"'; }
+    expect refused "$(repo zypper tuxmaid-unsigned true)" "unsigned repository is never enabled"
+    ! enabled tuxmaid-unsigned
+    expect ok "$(repo zypper tuxmaid-signed true)" "fixture repository enabled"
+    enabled tuxmaid-signed
+    expect refused "$(repo zypper tuxmaid-signed true)" "stale request (already enabled) refused"
+    expect ok "$(repo zypper tuxmaid-signed false)" "fixture repository disabled again, with a backup"
+    ! enabled tuxmaid-signed
+    ls /var/lib/tuxmaid/backups/repositories-*.bak >/dev/null
+    expect refused "$(repo zypper no-such-repo true)" "unknown repository refused"
+    expect refused "$(repo zypper 1 false)" "repository number refused"
+elif command -v apt-get >/dev/null; then
+    expect refused "$(repo apt ubuntu true)" "APT repositories are read-only"
+else
+    expect refused "$(repo pacman core false)" "pacman repositories are read-only"
+fi
+
 echo "root checks passed ($manager)"

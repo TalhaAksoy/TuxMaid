@@ -85,6 +85,11 @@ enum OperationKind {
         max_bytes: u64,
     },
     DockerBuildCache,
+    RepositoryToggle {
+        manager: tuxmaid_linux::repos::RepoManager,
+        id: String,
+        enabled: bool,
+    },
     SnapshotCreate {
         config: String,
         description: String,
@@ -133,6 +138,7 @@ impl ReviewedIdentities {
             | OperationKind::PackageRemove(_)
             | OperationKind::JournalVacuum { .. }
             | OperationKind::DockerBuildCache
+            | OperationKind::RepositoryToggle { .. }
             | OperationKind::SnapshotCreate { .. }
             | OperationKind::SnapshotDelete { .. } => Vec::new(),
         };
@@ -595,6 +601,39 @@ impl OperationService {
         self.stage(plan, OperationKind::DockerBuildCache)
     }
 
+    /// Review enabling or disabling one DNF or Zypper repository. Enabling a repository whose
+    /// signature checking is off is refused.
+    pub fn stage_repository_toggle(
+        &self,
+        repo: &tuxmaid_linux::repos::Repository,
+        enabled: bool,
+    ) -> Result<StagedOperation, String> {
+        tuxmaid_linux::repos::set_enabled_command(repo.manager, &repo.id, enabled)?;
+        if repo.enabled == enabled {
+            return Err("the repository is already in that state".into());
+        }
+        if enabled
+            && matches!(
+                repo.signature,
+                tuxmaid_linux::repos::SignatureCheck::Disabled(_)
+            )
+        {
+            return Err(
+                "signature checking is off for this repository; TuxMaid never enables such a repository"
+                    .into(),
+            );
+        }
+        let plan = crate::review::repository_toggle_plan(repo, enabled);
+        self.stage(
+            plan,
+            OperationKind::RepositoryToggle {
+                manager: repo.manager,
+                id: repo.id.clone(),
+                enabled,
+            },
+        )
+    }
+
     /// Review shrinking the systemd journal to `max_bytes` (journald's own vacuum).
     pub fn stage_journal_vacuum(&self, max_bytes: u64) -> Result<StagedOperation, String> {
         if max_bytes < crate::review::MIN_JOURNAL_BYTES {
@@ -992,6 +1031,26 @@ impl OperationService {
                     report
                         .details
                         .push(tuxmaid_linux::managed_storage::docker_prune_build_cache()?);
+                }
+                OperationKind::RepositoryToggle {
+                    manager,
+                    id,
+                    enabled,
+                } => {
+                    let response = crate::privileged::run_helper(
+                        &crate::privileged::Request::RepoSetEnabled {
+                            manager,
+                            id: id.clone(),
+                            enabled,
+                        },
+                    )?;
+                    if !response.ok {
+                        return Err(response.message);
+                    }
+                    report.details.push(response.message);
+                    if let Some(backup) = response.backup {
+                        report.details.push(backup);
+                    }
                 }
                 OperationKind::JournalVacuum { max_bytes } => {
                     let response = crate::privileged::run_helper(

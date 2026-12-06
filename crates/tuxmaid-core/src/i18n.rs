@@ -1220,6 +1220,34 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("Signatures optional", "İmzalar isteğe bağlı"),
             ("distribution repository", "dağıtım deposu"),
             ("priority", "öncelik"),
+            ("Disable…", "Devre dışı bırak…"),
+            ("Enable…", "Etkinleştir…"),
+            (
+                "Signature checking is off: TuxMaid never enables this repository",
+                "İmza denetimi kapalı: TuxMaid bu depoyu asla etkinleştirmez",
+            ),
+            ("Enable repository", "Depoyu etkinleştir"),
+            ("Disable repository", "Depoyu devre dışı bırak"),
+            (
+                "Packages from it can be installed and updated afterwards; its signing key is not imported or trusted by TuxMaid",
+                "Sonrasında bu depodan paket kurulabilir ve güncellenebilir; imzalama anahtarı TuxMaid tarafından içe aktarılmaz veya güvenilir sayılmaz",
+            ),
+            (
+                "Nothing is uninstalled; packages from it stop receiving updates until it is enabled again",
+                "Hiçbir şey kaldırılmaz; bu depodaki paketler depo yeniden etkinleştirilene kadar güncelleme almaz",
+            ),
+            (
+                "The package manager's own command runs with administrator authorization. The previous configuration file is kept in /var/lib/tuxmaid/backups.",
+                "Paket yöneticisinin kendi komutu yönetici yetkisiyle çalışır. Önceki yapılandırma dosyası /var/lib/tuxmaid/backups içinde saklanır.",
+            ),
+            (
+                "This repository's file does not say whether signatures are checked; the manager's global setting applies.",
+                "Bu deponun dosyası imzaların denetlenip denetlenmediğini belirtmiyor; paket yöneticisinin genel ayarı geçerlidir.",
+            ),
+            (
+                "No package is installed, removed or downloaded.",
+                "Hiçbir paket kurulmaz, kaldırılmaz veya indirilmez.",
+            ),
         ] {
             m.insert(en, tr);
         }

@@ -40,6 +40,12 @@ pub enum Request {
         date: String,
         description: String,
     },
+    /// Enable or disable one repository with the manager's own command (DNF 5, Zypper).
+    RepoSetEnabled {
+        manager: tuxmaid_linux::repos::RepoManager,
+        id: String,
+        enabled: bool,
+    },
     /// `journalctl --vacuum-size`: remove archived journal files, oldest first, until the journal
     /// takes at most `max_bytes`. journald never removes the files it is writing to.
     JournalVacuum { max_bytes: u64 },
@@ -61,6 +67,7 @@ impl Request {
             Self::SnapshotsList => "snapshots-list",
             Self::SnapshotCreate { .. } => "snapshot-create",
             Self::SnapshotDelete { .. } => "snapshot-delete",
+            Self::RepoSetEnabled { .. } => "repo-set-enabled",
         }
     }
 }

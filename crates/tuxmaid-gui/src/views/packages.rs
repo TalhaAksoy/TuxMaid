@@ -2,7 +2,7 @@
 
 use crate::icons::{icon, Icon};
 use crate::theme::{space, text, ThemeMode};
-use crate::views::widgets::{card_frame, page_header, selection_button};
+use crate::views::widgets::{card_frame, page_header, quiet_button, selection_button};
 use eframe::egui::{self, RichText};
 use tuxmaid_core::i18n::{translate, Language};
 use tuxmaid_core::packages::{PackageInventory, PackageRow, Reason};
@@ -41,6 +41,8 @@ pub enum PackagesAction {
     /// Review uninstalling exactly these packages.
     StageRemoval(Manager, Vec<String>),
     LoadRepositories,
+    /// Review enabling (true) or disabling (false) one DNF or Zypper repository.
+    StageRepositoryToggle(Box<tuxmaid_linux::repos::Repository>, bool),
 }
 
 fn render_repositories(
@@ -48,12 +50,13 @@ fn render_repositories(
     theme: &ThemeMode,
     state: &PackagesViewState,
     language: Language,
-) {
-    use tuxmaid_linux::repos::SignatureCheck;
+) -> PackagesAction {
+    use tuxmaid_linux::repos::{RepoManager, SignatureCheck};
     let t = |key| translate(key, language);
+    let mut action = PackagesAction::None;
     let Some(all) = &state.repositories else {
         ui.spinner();
-        return;
+        return action;
     };
     egui::ScrollArea::vertical()
         .id_salt("repositories")
@@ -91,6 +94,32 @@ fn render_repositories(
                                     RichText::new(t("distribution repository"))
                                         .size(text::META)
                                         .color(theme.text_secondary()),
+                                );
+                            }
+                            if matches!(repo.manager, RepoManager::Dnf | RepoManager::Zypper) {
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        let unsigned =
+                                            matches!(repo.signature, SignatureCheck::Disabled(_));
+                                        let (label, allowed) = if repo.enabled {
+                                            (t("Disable…"), true)
+                                        } else {
+                                            (t("Enable…"), !unsigned)
+                                        };
+                                        let response = quiet_button(ui, theme, label, allowed);
+                                        if !allowed {
+                                            response.clone().on_disabled_hover_text(t(
+                                                "Signature checking is off: TuxMaid never enables this repository",
+                                            ));
+                                        }
+                                        if response.clicked() {
+                                            action = PackagesAction::StageRepositoryToggle(
+                                                Box::new(repo.clone()),
+                                                !repo.enabled,
+                                            );
+                                        }
+                                    },
                                 );
                             }
                         });
@@ -145,6 +174,7 @@ fn render_repositories(
                 ui.add_space(space::SM);
             }
         });
+    action
 }
 
 fn matches(row: &PackageRow, filter: PackageFilter, search: &str) -> bool {
@@ -196,7 +226,10 @@ pub fn render_packages_view(
     });
     ui.add_space(space::SM);
     if state.show_repositories {
-        render_repositories(ui, theme, state, language);
+        let toggle = render_repositories(ui, theme, state, language);
+        if matches!(action, PackagesAction::None) {
+            action = toggle;
+        }
         return action;
     }
 

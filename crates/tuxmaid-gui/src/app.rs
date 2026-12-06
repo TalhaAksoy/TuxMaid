@@ -609,6 +609,16 @@ impl TuxMaidGuiApp {
         });
     }
 
+    fn start_repositories_load(&mut self, ctx: &egui::Context) {
+        self.packages_state.repositories_loading = true;
+        self.invalidate_reviews_for("repositories");
+        self.spawn(ctx, |tx| {
+            let repositories = std::panic::catch_unwind(tuxmaid_linux::repos::read_repositories)
+                .unwrap_or_default();
+            let _ = tx.send(WorkerMessage::RepositoriesLoaded(repositories));
+        });
+    }
+
     fn start_snapshots_read(&mut self, ctx: &egui::Context) {
         if self.snapshots_state.loading {
             return;
@@ -1590,6 +1600,7 @@ impl TuxMaidGuiApp {
             ("hosts", NavTab::Hosts) => self.start_hosts_load(ctx),
             ("snapshots", NavTab::Snapshots) => self.start_snapshots_read(ctx),
             ("packages", NavTab::Packages) => self.start_packages_load(ctx),
+            ("repositories", NavTab::Packages) => self.start_repositories_load(ctx),
             ("journal" | "docker", NavTab::DeveloperStorage) => self.start_developer_scan(ctx),
             ("startup", NavTab::Startup) => {
                 self.startup_state.new_name.clear();
@@ -2219,17 +2230,13 @@ impl TuxMaidGuiApp {
                                 self.packages_state.repositories = None;
                                 self.start_packages_load(ctx);
                             }
-                            PackagesAction::LoadRepositories => {
-                                self.packages_state.repositories_loading = true;
-                                self.spawn(ctx, |tx| {
-                                    let repositories = std::panic::catch_unwind(
-                                        tuxmaid_linux::repos::read_repositories,
-                                    )
-                                    .unwrap_or_default();
-                                    let _ =
-                                        tx.send(WorkerMessage::RepositoriesLoaded(repositories));
-                                });
-                            }
+                            PackagesAction::LoadRepositories => self.start_repositories_load(ctx),
+                            PackagesAction::StageRepositoryToggle(repo, enabled) => self
+                                .open_review(
+                                    OperationService::default()
+                                        .stage_repository_toggle(&repo, enabled),
+                                    false,
+                                ),
                             PackagesAction::StageRemoval(manager, names) => {
                                 self.spawn(ctx, move |tx| {
                                     let staged = std::panic::catch_unwind(|| {

@@ -20,6 +20,7 @@ const VERBS: &[&str] = &[
     "snapshots-list",
     "snapshot-create",
     "snapshot-delete",
+    "repo-set-enabled",
 ];
 /// Previous versions kept per file.
 const KEEP_BACKUPS: usize = 10;
@@ -102,6 +103,11 @@ fn run() -> Result<Response, String> {
             date,
             description,
         } => snapshot_delete(&config, number, &date, &description),
+        Request::RepoSetEnabled {
+            manager,
+            id,
+            enabled,
+        } => repo_set_enabled(manager, &id, enabled),
     }
 }
 
@@ -341,6 +347,88 @@ fn snapshot_subvolume_in_use(subvolume: &str, number: u64) -> Result<Option<&'st
         return Ok(Some("mounted"));
     }
     Ok(None)
+}
+
+fn repositories_of(
+    manager: tuxmaid_linux::repos::RepoManager,
+) -> Result<Vec<tuxmaid_linux::repos::Repository>, String> {
+    tuxmaid_linux::repos::read_repositories()
+        .into_iter()
+        .find(|(m, _)| *m == manager)
+        .ok_or_else(|| format!("{} is not installed", manager.name()))?
+        .1
+}
+
+/// Enable or disable one repository with the manager's own command, after checking it still is
+/// in the reviewed state. The file the manager rewrites is backed up first, and afterwards
+/// exactly that repository must have changed.
+fn repo_set_enabled(
+    manager: tuxmaid_linux::repos::RepoManager,
+    id: &str,
+    enabled: bool,
+) -> Result<Response, String> {
+    use tuxmaid_linux::repos::{set_enabled_command, RepoManager, SignatureCheck};
+    let (program, args) = set_enabled_command(manager, id, enabled)?;
+    let before = repositories_of(manager)?;
+    let repo = before
+        .iter()
+        .find(|r| r.id == id)
+        .ok_or_else(|| format!("repository {id} no longer exists; nothing was changed"))?;
+    if repo.enabled == enabled {
+        return Err(format!(
+            "repository {id} changed since it was reviewed; nothing was changed"
+        ));
+    }
+    if enabled && matches!(repo.signature, SignatureCheck::Disabled(_)) {
+        return Err(format!(
+            "signature checking is off for repository {id}; TuxMaid never enables such a repository"
+        ));
+    }
+    let file = match manager {
+        RepoManager::Dnf => {
+            std::path::PathBuf::from("/etc/dnf/repos.override.d/99-config_manager.repo")
+        }
+        _ => repo
+            .source_file
+            .clone()
+            .unwrap_or_else(|| Path::new("/etc/zypp/repos.d").join(format!("{id}.repo"))),
+    };
+    let backup = match std::fs::read(&file) {
+        Ok(bytes) => Some(save_backup(Path::new(BACKUP_DIR), "repositories", &bytes)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            return Err(format!(
+                "cannot read {}: {e}; nothing was changed",
+                file.display()
+            ))
+        }
+    };
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    tool(program, &args)?;
+    let after = repositories_of(manager)?;
+    let state = |list: &[tuxmaid_linux::repos::Repository]| {
+        list.iter()
+            .map(|r| (r.id.clone(), r.enabled))
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let mut expected = state(&before);
+    expected.insert(id.to_string(), enabled);
+    if state(&after) != expected {
+        return Err(format!(
+            "the repositories did not change as reviewed; the previous file is {}",
+            backup.as_deref().unwrap_or("(there was none)")
+        ));
+    }
+    Ok(Response {
+        ok: true,
+        message: format!(
+            "repository {id} {}",
+            if enabled { "enabled" } else { "disabled" }
+        ),
+        backup,
+        removed: Vec::new(),
+        payload: None,
+    })
 }
 
 /// journald's own vacuum down to `max_bytes`; never below the floor TuxMaid offers.
