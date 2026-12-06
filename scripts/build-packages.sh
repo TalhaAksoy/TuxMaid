@@ -8,6 +8,12 @@
 #   arch  makepkg (with check()) + namcap      in archlinux:latest
 #   deb   cargo build on Ubuntu 22.04 (oldest supported glibc) + dpkg-deb + lintian
 #   rpm   rpmbuild (with %check) + rpmlint       in fedora:latest
+#   appimage  cargo build on Ubuntu 22.04 + appimagetool (pinned release, checksum verified)
+#   archive   cargo build on Ubuntu 22.04 + a tarball with install.sh / uninstall.sh
+#
+# The AppImage and the archive's unprivileged part run without installation. System changes
+# need the helper at /usr/lib/tuxmaid and the polkit policy, which only a package or the
+# archive's install.sh (run as root by the user) puts in place.
 #
 # The build user is unprivileged in every container. Builds use the distribution's own Rust where
 # it is new enough (Arch, Fedora) and rustup's stable toolchain on Ubuntu 22.04.
@@ -17,7 +23,7 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 commit=$(git rev-parse --short "${COMMIT:-HEAD}")
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
-kinds=${*:-arch deb rpm}
+kinds=${*:-arch deb rpm appimage archive}
 out="$root/build/packages"
 mkdir -p "$out"
 work=$(mktemp -d)
@@ -105,6 +111,61 @@ for kind in $kinds; do
             echo "-- rpmlint"; rpmlint /home/builder/rpmbuild/RPMS/x86_64/tuxmaid-*.rpm /packaging/rpm/tuxmaid.spec || true
             cp /home/builder/rpmbuild/RPMS/x86_64/tuxmaid-*.rpm /work/
         ' && cp "$work"/tuxmaid-*.rpm "$out/" || status=1
+        ;;
+    appimage|archive)
+        docker run --rm -e KIND="$kind" -v "$work:/work" ubuntu:22.04 sh -eu -c '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq >/dev/null
+            apt-get install -y -qq --no-install-recommends build-essential curl ca-certificates \
+                file desktop-file-utils util-linux >/dev/null 2>&1
+            useradd -m builder
+            setpriv --reuid=builder --regid=builder --init-groups env -i PATH=/usr/bin:/bin \
+                HOME=/home/builder sh -eu -c "
+                cd \$HOME
+                curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile minimal >/dev/null 2>&1
+                . \$HOME/.cargo/env
+                tar -xzf /work/tuxmaid-*.tar.gz
+                cd tuxmaid-*/
+                cargo build --release --locked -q -p tuxmaid-gui -p tuxmaid-helper
+            "
+            src=$(ls -d /home/builder/tuxmaid-*/)
+            version=$(sed -n "s/^version = \"\(.*\)\"/\1/p" "$src/Cargo.toml" | head -n 1)
+            strip --strip-unneeded "$src/target/release/tuxmaid" "$src/target/release/tuxmaid-helper"
+            echo "glibc floor: $(objdump -T "$src/target/release/tuxmaid" | grep -o "GLIBC_[0-9.]*" | sort -Vu | tail -n 1)"
+            if [ "$KIND" = appimage ]; then
+                tool=/tmp/appimagetool
+                curl -fsSL -o $tool https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
+                echo "appimagetool sha256: $(sha256sum $tool | cut -d" " -f1)"
+                echo "46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1  $tool" | sha256sum -c -
+                chmod 755 $tool
+                app=/tmp/TuxMaid.AppDir
+                install -Dm755 "$src/target/release/tuxmaid" "$app/usr/bin/tuxmaid"
+                install -Dm644 "$src/packaging/linux/io.devopen.tuxmaid.desktop" "$app/usr/share/applications/io.devopen.tuxmaid.desktop"
+                install -Dm644 "$src/packaging/linux/io.devopen.tuxmaid.metainfo.xml" "$app/usr/share/metainfo/io.devopen.tuxmaid.appdata.xml"
+                install -Dm644 "$src/packaging/icons/io.devopen.tuxmaid-256.png" "$app/usr/share/icons/hicolor/256x256/apps/io.devopen.tuxmaid.png"
+                cp "$app/usr/share/applications/io.devopen.tuxmaid.desktop" "$app/"
+                cp "$src/packaging/icons/io.devopen.tuxmaid-256.png" "$app/io.devopen.tuxmaid.png"
+                ln -s usr/bin/tuxmaid "$app/AppRun"
+                desktop-file-validate "$app/io.devopen.tuxmaid.desktop"
+                cd /tmp && ARCH=x86_64 $tool --appimage-extract-and-run --no-appstream "$app" \
+                    "/work/TuxMaid-$version-x86_64.AppImage" 2>&1 | grep -vE "^\s*$" | tail -n 4
+                ls -l /work/TuxMaid-*.AppImage
+            else
+                dir=/tmp/tuxmaid-$version-x86_64
+                install -Dm755 "$src/target/release/tuxmaid" "$dir/bin/tuxmaid"
+                install -Dm755 "$src/target/release/tuxmaid-helper" "$dir/lib/tuxmaid-helper"
+                install -Dm644 "$src/packaging/linux/io.devopen.tuxmaid.policy" "$dir/share/io.devopen.tuxmaid.policy"
+                install -Dm644 "$src/packaging/linux/io.devopen.tuxmaid.desktop" "$dir/share/io.devopen.tuxmaid.desktop"
+                install -Dm644 "$src/packaging/linux/io.devopen.tuxmaid.metainfo.xml" "$dir/share/io.devopen.tuxmaid.metainfo.xml"
+                install -Dm644 "$src/packaging/icons/io.devopen.tuxmaid.svg" "$dir/share/io.devopen.tuxmaid.svg"
+                install -Dm755 "$src/packaging/archive/install.sh" "$dir/install.sh"
+                install -Dm755 "$src/packaging/archive/uninstall.sh" "$dir/uninstall.sh"
+                install -Dm644 "$src/packaging/archive/README.txt" "$dir/README.txt"
+                install -Dm644 "$src/LICENSE" "$dir/LICENSE"
+                tar -C /tmp --owner=0 --group=0 -czf "/work/tuxmaid-$version-x86_64.tar.gz" "tuxmaid-$version-x86_64"
+                tar -tzvf "/work/tuxmaid-$version-x86_64.tar.gz"
+            fi
+        ' && if [ "$kind" = appimage ]; then cp "$work"/TuxMaid-*.AppImage "$out/"; else cp "$work"/tuxmaid-*-x86_64.tar.gz "$out/"; fi || status=1
         ;;
     *)
         echo "unknown package kind $kind" >&2
