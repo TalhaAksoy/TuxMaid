@@ -56,6 +56,11 @@ fn a_system_service_change_follows_the_polkit_decision() {
     if !isolated_home::run_in_child(TEST_NAME) {
         return;
     }
+    // The audit log is written below the disposable fixture home, never the container user's.
+    let home = isolated_home::home();
+    assert!(tuxmaid_core::reporting::AuditLogger::default()
+        .log_file
+        .starts_with(&home));
     let service = OperationService::default();
     assert_eq!(
         state(),
