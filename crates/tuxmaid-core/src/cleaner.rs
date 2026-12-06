@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 use crate::config::Config;
-use crate::fs_ops::remove_validated_path;
+use crate::fs_ops::{remove_reviewed_path, remove_validated_path};
 use crate::models::{
     ActionType, CleanupAction, CleanupCategory, CleanupItem, OperationResult, RiskLevel,
 };
@@ -239,10 +239,12 @@ impl Cleaner {
         allow_manual_fallback: bool,
     ) -> Result<Option<PathBuf>, String> {
         require_normal_user()?;
+        let expected = item.reviewed_identity.as_deref();
         match item.action.kind {
             ActionType::RemovePath => {
                 let path = item.path.as_ref().ok_or("missing path")?;
-                self.remove_path(path).map_err(|e| e.to_string())?;
+                self.remove_path(path, expected)
+                    .map_err(|e| e.to_string())?;
                 if item.category == CleanupCategory::Trash {
                     // A permanently deleted Trash item takes its `.trashinfo` with it, so the
                     // Trash never lists an entry whose file is gone.
@@ -252,12 +254,15 @@ impl Cleaner {
             }
             ActionType::RemoveChildren => {
                 let path = item.path.as_ref().ok_or("missing path")?;
+                require_reviewed_root(path, expected).map_err(|e| e.to_string())?;
                 self.remove_children(path).map_err(|e| e.to_string())?;
                 Ok(None)
             }
             ActionType::MoveToTrash => {
                 let path = item.path.as_ref().ok_or("missing path")?;
-                let dest = self.move_to_trash(path).map_err(|e| e.to_string())?;
+                let dest = self
+                    .move_to_trash(path, expected)
+                    .map_err(|e| e.to_string())?;
                 Ok(Some(dest))
             }
             ActionType::Command => {
@@ -279,6 +284,7 @@ impl Cleaner {
                 if !manual_cache_allowed(manager, path) {
                     return Err("manual cache fallback path rejected by strict allowlist".into());
                 }
+                require_reviewed_root(path, expected).map_err(|e| e.to_string())?;
                 self.remove_manual_children(path)
                     .map_err(|e| e.to_string())?;
                 Ok(None)
@@ -286,7 +292,7 @@ impl Cleaner {
         }
     }
 
-    fn remove_path(&self, raw: &Path) -> io::Result<()> {
+    fn remove_path(&self, raw: &Path, expected: Option<&str>) -> io::Result<()> {
         let authorize = || -> Result<(), PathSafetyError> {
             let validated = self.safety.validate_deletion_path(raw)?;
             if self.safety.allowed_roots.contains(&validated) {
@@ -300,7 +306,7 @@ impl Cleaner {
         // tree is checked before the recursive removal starts. A file target has no descendants
         // and the check returns without walking it.
         self.require_no_protected_descendant(raw)?;
-        remove_validated_path(raw, authorize)
+        remove_reviewed_path(raw, expected, authorize)
     }
 
     fn require_no_protected_descendant(&self, root: &Path) -> io::Result<()> {
@@ -383,7 +389,7 @@ impl Cleaner {
         }
     }
 
-    fn move_to_trash(&self, raw: &Path) -> io::Result<PathBuf> {
+    fn move_to_trash(&self, raw: &Path, expected: Option<&str>) -> io::Result<PathBuf> {
         require_utf8_trash_target(raw)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
         let authorize = || -> Result<(), PathSafetyError> {
@@ -407,7 +413,7 @@ impl Cleaner {
         authorize().map_err(|e| io::Error::new(io::ErrorKind::PermissionDenied, e.to_string()))?;
         self.require_no_protected_descendant(raw)?;
 
-        let trashed = crate::trash::move_to_trash(raw, authorize)?;
+        let trashed = crate::trash::move_reviewed_to_trash(raw, expected, authorize)?;
         Ok(trashed.files_path)
     }
 
@@ -419,6 +425,21 @@ impl Cleaner {
     pub fn move_reviewed_item_to_trash<V>(
         &self,
         raw: &Path,
+        validate: V,
+        estimated_bytes: Option<u64>,
+    ) -> Result<PathBuf, String>
+    where
+        V: Fn(&Path) -> Result<PathBuf, PathSafetyError>,
+    {
+        self.move_bound_item_to_trash(raw, None, validate, estimated_bytes)
+    }
+
+    /// [`Self::move_reviewed_item_to_trash`] bound to the identity the review recorded: the move
+    /// is refused unless `raw` still reaches that object.
+    pub fn move_bound_item_to_trash<V>(
+        &self,
+        raw: &Path,
+        expected: Option<&str>,
         validate: V,
         estimated_bytes: Option<u64>,
     ) -> Result<PathBuf, String>
@@ -446,7 +467,7 @@ impl Cleaner {
             .require_no_protected_descendant(raw)
             .map_err(|e| e.to_string())?;
         let estimate = estimated_bytes.unwrap_or_else(|| size_of(raw, None));
-        let destination = crate::trash::move_to_trash(raw, authorize)
+        let destination = crate::trash::move_reviewed_to_trash(raw, expected, authorize)
             .map_err(|e| e.to_string())?
             .files_path;
 
@@ -546,4 +567,27 @@ pub fn require_normal_user() -> Result<(), String> {
     } else {
         Ok(())
     }
+}
+
+/// Refuse to empty a directory that is not the one its review recorded. Only the root is bound:
+/// its contents are what the review offered to remove, and each child is removed through the
+/// descriptor-anchored walk.
+fn require_reviewed_root(root: &Path, expected: Option<&str>) -> io::Result<()> {
+    let Some(expected) = expected else {
+        return Ok(());
+    };
+    let found = crate::fs_ops::reviewed_identity_of(root)?;
+    if found == crate::fs_ops::ABSENT_IDENTITY && expected == crate::fs_ops::ABSENT_IDENTITY {
+        return Ok(());
+    }
+    if found != expected {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!(
+                "{} is no longer the folder that was reviewed; nothing was changed",
+                root.display()
+            ),
+        ));
+    }
+    Ok(())
 }

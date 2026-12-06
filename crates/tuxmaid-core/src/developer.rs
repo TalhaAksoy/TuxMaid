@@ -304,8 +304,15 @@ impl DeveloperStorageCenter {
         ))
     }
 
-    pub fn clean_section(section: &DeveloperSection, cleaner: &Cleaner) -> Result<u64, String> {
-        let item = Self::reviewed_item(section)?;
+    /// Clean one reviewed section. `expected` is the identity of its folder that the review
+    /// recorded.
+    pub fn clean_section(
+        section: &DeveloperSection,
+        expected: Option<&str>,
+        cleaner: &Cleaner,
+    ) -> Result<u64, String> {
+        let mut item = Self::reviewed_item(section)?;
+        item.reviewed_identity = expected.map(str::to_string);
         let result = cleaner.execute(&[item], true, false, |_, _, _, _| {})?;
         if result.failed > 0 {
             return Err(result

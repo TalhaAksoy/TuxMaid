@@ -60,6 +60,9 @@ pub struct ReviewItem {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub requires_app_closed: Option<String>,
     pub user_data: bool,
+    /// The identity of the target object when the plan was staged; part of the fingerprint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -184,6 +187,7 @@ pub fn cleanup_plan(title: &str, items: &[CleanupItem]) -> ReviewPlan {
             estimated_bytes: item.estimated_bytes,
             requires_app_closed: item.requires_app_closed.clone(),
             user_data: is_user_data,
+            identity: None,
         });
     }
 
@@ -226,6 +230,7 @@ pub fn purge_plan(artifacts: &[ProjectArtifact]) -> ReviewPlan {
             estimated_bytes: art.bytes,
             requires_app_closed: None,
             user_data: false,
+            identity: None,
         });
     }
 
@@ -261,6 +266,7 @@ pub fn developer_plan(section: &DeveloperSection) -> ReviewPlan {
         estimated_bytes: section.bytes,
         requires_app_closed: None,
         user_data: false,
+        identity: None,
     };
 
     ReviewPlan {
@@ -300,6 +306,7 @@ pub fn process_plan(proc: &ProcessInfo, force: bool) -> ReviewPlan {
         estimated_bytes: proc.rss_bytes,
         requires_app_closed: None,
         user_data: false,
+        identity: None,
     };
 
     ReviewPlan {
@@ -369,6 +376,7 @@ pub fn service_plan(
         estimated_bytes: 0,
         requires_app_closed: None,
         user_data: false,
+        identity: None,
     };
     ReviewPlan {
         scope: "services".into(),
@@ -426,6 +434,7 @@ pub fn startup_plan(
             estimated_bytes: 0,
             requires_app_closed: None,
             user_data: false,
+            identity: None,
         }],
         impact:
             "Takes effect at your next login. Nothing outside your autostart directory is changed."
@@ -468,6 +477,7 @@ fn trash_items(
             estimated_bytes: entry.bytes,
             requires_app_closed: None,
             user_data,
+            identity: None,
         })
         .collect();
     // Selections come from hash sets; a stable order keeps the review readable and the
@@ -568,6 +578,7 @@ pub fn restore_plan(trash_path: &Path, original_path: &Path) -> ReviewPlan {
         estimated_bytes: 0,
         requires_app_closed: None,
         user_data: false,
+        identity: None,
     };
     ReviewPlan {
         scope: "restore".into(),

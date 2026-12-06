@@ -71,7 +71,9 @@ impl RecoveryCenter {
                 destination.display()
             ));
         }
-        let recorded_identity = AuditLogger::default()
+        // TuxMaid restores only what it moved itself, to the place it came from, while the Trash
+        // still holds that very object. Anything else is left to the file manager.
+        let record = AuditLogger::default()
             .read_history(usize::MAX)
             .into_iter()
             .find(|record| {
@@ -79,7 +81,19 @@ impl RecoveryCenter {
                     && record.status == "success"
                     && record.trash_path.as_deref() == verified_trash.to_str()
             })
-            .and_then(|record| record.trash_identity);
+            .ok_or_else(|| {
+                format!(
+                    "TuxMaid has no record of moving {} to the Trash; restore it from your file manager",
+                    verified_trash.display()
+                )
+            })?;
+        if record.path.as_deref() != destination.to_str() {
+            return Err(format!(
+                "{} can only be restored to the location it was moved from",
+                verified_trash.display()
+            ));
+        }
+        let recorded_identity = record.trash_identity;
         if !identity_matches(recorded_identity.as_deref(), &verified_trash) {
             return Err(format!(
                 "The item in Trash is no longer the one TuxMaid moved there: {}",
@@ -90,6 +104,11 @@ impl RecoveryCenter {
         let authorize = || -> Result<(), crate::safety::PathSafetyError> {
             PathSafety::validate_restore_source(&verified_trash)?;
             PathSafety::validate_restore_destination(&destination)?;
+            if !identity_matches(recorded_identity.as_deref(), &verified_trash) {
+                return Err(crate::safety::PathSafetyError::TargetUnavailable(
+                    verified_trash.clone(),
+                ));
+            }
             Ok(())
         };
         rename_exclusive(&verified_trash, &destination, authorize).map_err(|e| e.to_string())?;
@@ -113,11 +132,11 @@ impl RecoveryCenter {
     }
 }
 
-/// Whether the item at `trash_path` is the one an audit record describes. Records written before
-/// identities were recorded carry none and are accepted as before.
+/// Whether the item at `trash_path` is the one an audit record describes. A record without an
+/// identity proves nothing about the item and never matches.
 fn identity_matches(recorded: Option<&str>, trash_path: &Path) -> bool {
     match recorded {
-        None => true,
+        None => false,
         Some(expected) => {
             crate::reporting::trash_identity_of(trash_path).as_deref() == Some(expected)
         }

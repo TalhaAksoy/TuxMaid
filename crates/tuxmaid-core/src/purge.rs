@@ -426,11 +426,21 @@ impl ProjectPurgeManager {
         Ok(path)
     }
 
-    pub fn purge_artifact(artifact: &ProjectArtifact, cleaner: &Cleaner) -> Result<u64, String> {
+    /// Move one reviewed artifact to the Trash. `expected` is the identity the review recorded.
+    pub fn purge_artifact(
+        artifact: &ProjectArtifact,
+        expected: Option<&str>,
+        cleaner: &Cleaner,
+    ) -> Result<u64, String> {
         let path = Self::validate_project_artifact(Path::new(&artifact.path))
             .map_err(|error| error.to_string())?;
         let bytes = size_of(&path, None);
-        cleaner.move_reviewed_item_to_trash(&path, Self::validate_project_artifact, Some(bytes))?;
+        cleaner.move_bound_item_to_trash(
+            &path,
+            expected,
+            Self::validate_project_artifact,
+            Some(bytes),
+        )?;
         Ok(bytes)
     }
 }

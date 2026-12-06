@@ -77,6 +77,52 @@ pub struct StagedOperation {
     plan: ReviewPlan,
     token: String,
     kind: OperationKind,
+    /// The identity of every file-system target when it was reviewed. Execution acts on a target
+    /// only while its path still reaches that object.
+    identities: ReviewedIdentities,
+}
+
+/// Reviewed identities by target path, recorded when an operation is staged.
+#[derive(Debug, Clone, Default)]
+struct ReviewedIdentities(std::collections::HashMap<PathBuf, String>);
+
+impl ReviewedIdentities {
+    /// Measure every target of `kind`. A target that cannot be measured (other than one that does
+    /// not exist) cannot be reviewed.
+    fn measure(kind: &OperationKind) -> Result<Self, String> {
+        let targets: Vec<PathBuf> = match kind {
+            OperationKind::Cleanup(items) | OperationKind::BrowserCaches { items } => {
+                items.iter().filter_map(|item| item.path.clone()).collect()
+            }
+            OperationKind::Purge(artifacts) => artifacts
+                .iter()
+                .map(|artifact| PathBuf::from(&artifact.path))
+                .collect(),
+            OperationKind::Developer(section) => section.path.iter().map(PathBuf::from).collect(),
+            OperationKind::Trash { paths, .. } => paths.clone(),
+            OperationKind::Process { .. }
+            | OperationKind::Restore { .. }
+            | OperationKind::Startup { .. }
+            | OperationKind::Service { .. } => Vec::new(),
+        };
+        let mut identities = std::collections::HashMap::with_capacity(targets.len());
+        for target in targets {
+            let identity = crate::fs_ops::reviewed_identity_of(&target)
+                .map_err(|error| format!("{} cannot be reviewed: {error}", target.display()))?;
+            identities.insert(target, identity);
+        }
+        Ok(Self(identities))
+    }
+
+    /// The identity recorded for `path`. A target the review did not measure is refused.
+    fn of(&self, path: &std::path::Path) -> Result<&str, String> {
+        self.0.get(path).map(String::as_str).ok_or_else(|| {
+            format!(
+                "{} was not part of the review; nothing was changed",
+                path.display()
+            )
+        })
+    }
 }
 
 impl StagedOperation {
@@ -389,13 +435,23 @@ impl OperationService {
         self.stage(plan, OperationKind::BrowserCaches { items })
     }
 
-    fn stage(&self, plan: ReviewPlan, kind: OperationKind) -> Result<StagedOperation, String> {
+    fn stage(&self, mut plan: ReviewPlan, kind: OperationKind) -> Result<StagedOperation, String> {
         require_normal_user()?;
         if plan.items.is_empty() {
             return Err("The reviewed operation has no items".into());
         }
+        let identities = ReviewedIdentities::measure(&kind)?;
+        // The identities are part of the plan, so they are part of what the token authorizes.
+        for item in &mut plan.items {
+            item.identity = identities.0.get(&PathBuf::from(&item.target)).cloned();
+        }
         let token = AUTHORIZATION_MANAGER.issue_token(&plan.scope, &plan);
-        Ok(StagedOperation { plan, token, kind })
+        Ok(StagedOperation {
+            plan,
+            token,
+            kind,
+            identities,
+        })
     }
 
     pub fn execute(
@@ -413,6 +469,7 @@ impl OperationService {
             )
             .map_err(|error| error.to_string())?;
 
+        let identities = staged.identities.clone();
         let operation_id = uuid::Uuid::new_v4().to_string();
         let clean_already_logs_summary = matches!(
             &staged.kind,
@@ -428,7 +485,12 @@ impl OperationService {
 
         let execution: Result<(), String> = (|| {
             match staged.kind {
-                OperationKind::Cleanup(items) => {
+                OperationKind::Cleanup(mut items) => {
+                    for item in &mut items {
+                        if let Some(path) = &item.path {
+                            item.reviewed_identity = Some(identities.of(path)?.to_string());
+                        }
+                    }
                     // Every item is checked again against what its scanner would offer now; an
                     // item that no longer qualifies is reported as failed and never executed.
                     reject_trash_emptying_with_trash_moves(&items)?;
@@ -479,7 +541,12 @@ impl OperationService {
                 }
                 OperationKind::Purge(artifacts) => {
                     for artifact in artifacts {
-                        match ProjectPurgeManager::purge_artifact(&artifact, &self.cleaner) {
+                        let expected = identities.of(std::path::Path::new(&artifact.path))?;
+                        match ProjectPurgeManager::purge_artifact(
+                            &artifact,
+                            Some(expected),
+                            &self.cleaner,
+                        ) {
                             Ok(bytes) => {
                                 report.processed_bytes =
                                     report.processed_bytes.saturating_add(bytes);
@@ -498,7 +565,16 @@ impl OperationService {
                     }
                 }
                 OperationKind::Developer(section) => {
-                    let reclaimed = DeveloperStorageCenter::clean_section(&section, &self.cleaner)?;
+                    let path = section
+                        .path
+                        .as_deref()
+                        .ok_or_else(|| "Developer section has no path".to_string())?;
+                    let expected = identities.of(std::path::Path::new(path))?;
+                    let reclaimed = DeveloperStorageCenter::clean_section(
+                        &section,
+                        Some(expected),
+                        &self.cleaner,
+                    )?;
                     report.processed_bytes = reclaimed;
                     report.reclaimed_bytes = reclaimed;
                 }
@@ -524,8 +600,10 @@ impl OperationService {
                             continue;
                         }
                         let bytes = size_of(&path, None);
-                        match self.cleaner.move_reviewed_item_to_trash(
+                        let expected = identities.of(&path)?;
+                        match self.cleaner.move_bound_item_to_trash(
                             &path,
+                            Some(expected),
                             |candidate| match source {
                                 TrashSource::Analyzer => {
                                     PathSafety::validate_analyzer_candidate(candidate)
@@ -672,6 +750,11 @@ impl OperationService {
                             .map_err(|error| error.to_string())?;
                     let mut verified_items = Vec::with_capacity(items.len());
                     for (mut item, verified) in items.into_iter().zip(verified_paths) {
+                        let reviewed = item
+                            .path
+                            .as_deref()
+                            .ok_or("Browser cache item has no path")?;
+                        item.reviewed_identity = Some(identities.of(reviewed)?.to_string());
                         item.path = Some(verified);
                         verified_items.push(item);
                     }

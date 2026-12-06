@@ -88,6 +88,131 @@ pub fn directory_fd(path: &Path) -> io::Result<DirFdGuard> {
     Ok(DirFdGuard(current_fd))
 }
 
+/// What a review plan records for a target that did not exist when it was reviewed. A target found
+/// at execution never matches it, so an item that appears later under a reviewed name is refused.
+pub const ABSENT_IDENTITY: &str = "absent";
+
+/// The identity of the object `name` names inside the pinned directory `dir_fd`:
+/// `device:inode`, then `:g<generation>` when the filesystem reports an inode generation, then
+/// `:b<seconds>.<nanoseconds>` when it reports a birth time.
+///
+/// Device and inode alone are not enough, because a filesystem such as ext4 reuses a freed inode
+/// number at once; the generation and the birth time tell the new object from the old one. The
+/// generation is read only from a regular file or a directory (opening anything else could have a
+/// side effect), through a descriptor that must name the object that was measured. A component that
+/// cannot be read is left out, so the same object measured the same way gives the same string and a
+/// changed object, or one that became unreadable, does not match.
+pub fn identity_at(dir_fd: RawFd, name: &CStr) -> io::Result<String> {
+    let mut stx: libc::statx = unsafe { std::mem::zeroed() };
+    // SAFETY: `name` is NUL-terminated and `stx` is a valid out-pointer.
+    let res = unsafe {
+        libc::statx(
+            dir_fd,
+            name.as_ptr(),
+            libc::AT_SYMLINK_NOFOLLOW,
+            libc::STATX_BASIC_STATS | libc::STATX_BTIME,
+            &mut stx,
+        )
+    };
+    if res != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let device = libc::makedev(stx.stx_dev_major, stx.stx_dev_minor);
+    let mut identity = format!("{device}:{}", stx.stx_ino);
+    let kind = u32::from(stx.stx_mode) & libc::S_IFMT;
+    if kind == libc::S_IFREG || kind == libc::S_IFDIR {
+        if let Some(generation) =
+            generation_at(dir_fd, name, kind == libc::S_IFDIR, (device, stx.stx_ino))?
+        {
+            identity.push_str(&format!(":g{generation}"));
+        }
+    }
+    if stx.stx_mask & libc::STATX_BTIME != 0 && stx.stx_btime.tv_sec >= 0 {
+        identity.push_str(&format!(
+            ":b{}.{:09}",
+            stx.stx_btime.tv_sec, stx.stx_btime.tv_nsec
+        ));
+    }
+    Ok(identity)
+}
+
+/// The identity of the object at `path`, measured through its pinned parent directory.
+pub fn identity_of(path: &Path) -> io::Result<String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no parent"))?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no file name"))?;
+    let c_name = CString::new(name.as_bytes())
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+    let dir = directory_fd(parent)?;
+    identity_at(dir.fd(), &c_name)
+}
+
+/// The reviewed identity, or `absent` when the target does not exist.
+pub fn reviewed_identity_of(path: &Path) -> io::Result<String> {
+    match identity_of(path) {
+        Ok(identity) => Ok(identity),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(ABSENT_IDENTITY.to_string()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Refuse a target whose identity is not the one its review recorded.
+pub fn require_reviewed_identity(dir_fd: RawFd, name: &CStr, expected: &str) -> io::Result<()> {
+    let found = identity_at(dir_fd, name)?;
+    if found != expected {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!(
+                "{} is no longer the item that was reviewed; nothing was changed",
+                name.to_string_lossy()
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// `FS_IOC_GETVERSION` on `name` inside `dir_fd`. `Ok(None)` when the object cannot be opened for
+/// reading or the filesystem keeps no generation; an error when the opened object is not the one
+/// that was measured.
+fn generation_at(
+    dir_fd: RawFd,
+    name: &CStr,
+    is_dir: bool,
+    measured: (u64, u64),
+) -> io::Result<Option<u64>> {
+    // `_IOR('v', 1, long)` on 64-bit Linux.
+    const FS_IOC_GETVERSION: libc::c_ulong = 0x8008_7601;
+    let mut flags =
+        libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK | libc::O_NOCTTY;
+    if is_dir {
+        flags |= libc::O_DIRECTORY;
+    }
+    // SAFETY: openat on a pinned directory descriptor with a single-component name.
+    let fd = unsafe { libc::openat(dir_fd, name.as_ptr(), flags) };
+    if fd < 0 {
+        return Ok(None);
+    }
+    let guard = DirFdGuard(fd);
+    let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+    // SAFETY: `fd` is open and `stat` is a valid out-pointer.
+    if unsafe { libc::fstat(guard.fd(), &mut stat) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if (stat.st_dev, stat.st_ino) != measured {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("{} changed while it was measured", name.to_string_lossy()),
+        ));
+    }
+    let mut generation: libc::c_long = 0;
+    // SAFETY: the ioctl writes one `long` into `generation`.
+    let result = unsafe { libc::ioctl(guard.fd(), FS_IOC_GETVERSION, &mut generation) };
+    Ok((result == 0).then_some(generation as u64))
+}
+
 /// A directory pinned by an open descriptor that was reached without following a symbolic link.
 ///
 /// Every lookup after the open is relative to this descriptor, so replacing a path component with
@@ -593,6 +718,16 @@ pub fn remove_validated_path<F>(path: &Path, authorize: F) -> io::Result<()>
 where
     F: Fn() -> Result<(), PathSafetyError>,
 {
+    remove_reviewed_path(path, None, authorize)
+}
+
+/// [`remove_validated_path`] for a reviewed target: when `expected` is given, the object the name
+/// reaches inside the pinned parent must still be the one the review recorded (see
+/// [`identity_at`]), or nothing is removed.
+pub fn remove_reviewed_path<F>(path: &Path, expected: Option<&str>, authorize: F) -> io::Result<()>
+where
+    F: Fn() -> Result<(), PathSafetyError>,
+{
     let parent = path
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no parent"))?;
@@ -624,6 +759,9 @@ where
         return Err(err);
     }
 
+    if let Some(expected) = expected {
+        require_reviewed_identity(dir_fd, &c_name, expected)?;
+    }
     let target = EntryIdentity::of(&stat_buf);
     let uid = unsafe { libc::getuid() };
     if target.owner != uid {

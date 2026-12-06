@@ -1304,3 +1304,122 @@ fn a_whole_vm_bundle_may_be_trashed_deliberately_but_never_its_contents_or_a_cre
         }
     }
 }
+
+// ──────────────────────────────────────────────
+// Reviewed identity (the plan binds objects, not names)
+// ──────────────────────────────────────────────
+
+#[test]
+fn emptying_the_trash_never_deletes_another_item_that_took_a_reviewed_name() {
+    const TEST_NAME: &str =
+        "emptying_the_trash_never_deletes_another_item_that_took_a_reviewed_name";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = prepared_home();
+    let trash = trash_files(&home);
+    let info = home.join(".local/share/Trash/info");
+    let reviewed = trash_entry(&home, "report.pdf", "Documents/report.pdf");
+    write(&reviewed, b"the reviewed report");
+
+    let service = OperationService::new();
+    let staged = service
+        .stage_clean(vec![item(
+            CleanupCategory::Trash,
+            Some(trash.clone()),
+            RiskLevel::Aggressive,
+            CleanupAction::remove_children(),
+        )])
+        .expect("stage Trash emptying");
+
+    // Before the review is confirmed, a file manager restores the reviewed report (it is renamed
+    // aside, so its inode stays in use and cannot be recycled) and trashes a different file that
+    // gets the freed name.
+    write(&home.join("Documents/.keep"), b"");
+    fs::rename(&reviewed, home.join("Documents/report.pdf")).unwrap();
+    fs::remove_file(info.join("report.pdf.trashinfo")).unwrap();
+    let stranger = trash_entry(&home, "report.pdf", "Downloads/report.pdf");
+    write(&stranger, b"never reviewed");
+
+    let report = service.execute(staged, true).expect("execute");
+    assert_eq!(
+        report.failed, 1,
+        "the stranger is refused: {:?}",
+        report.details
+    );
+    assert_eq!(fs::read(&stranger).unwrap(), b"never reviewed");
+    assert!(info.join("report.pdf.trashinfo").is_file());
+    assert_eq!(
+        fs::read(home.join("Documents/report.pdf")).unwrap(),
+        b"the reviewed report"
+    );
+}
+
+#[test]
+fn a_cache_recreated_after_its_review_is_not_removed() {
+    const TEST_NAME: &str = "a_cache_recreated_after_its_review_is_not_removed";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = prepared_home();
+    let cache = home.join(".cache/com.example.viewer");
+    write(&cache.join("blob"), &[3u8; 4096]);
+
+    let service = OperationService::new();
+    let staged = service
+        .stage_clean(vec![item(
+            CleanupCategory::UserCaches,
+            Some(cache.clone()),
+            RiskLevel::Safe,
+            CleanupAction::remove_path(),
+        )])
+        .expect("stage the cache");
+
+    // The reviewed directory goes away (kept aside) and another one appears under its name.
+    fs::rename(&cache, home.join(".cache/kept-aside")).unwrap();
+    write(&cache.join("fresh"), b"created after the review");
+
+    let report = service.execute(staged, true).expect("execute");
+    assert_eq!(report.failed, 1, "{:?}", report.details);
+    assert_eq!(
+        fs::read(cache.join("fresh")).unwrap(),
+        b"created after the review"
+    );
+}
+
+#[test]
+fn restore_needs_the_record_of_the_move_and_its_original_location() {
+    const TEST_NAME: &str = "restore_needs_the_record_of_the_move_and_its_original_location";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = prepared_home();
+
+    // An item another program put in the Trash: TuxMaid has no record of moving it.
+    let foreign = trash_entry(&home, "foreign.txt", "Documents/foreign.txt");
+    write(&foreign, b"trashed by a file manager");
+    let error = tuxmaid_core::recovery::RecoveryCenter::restore(
+        &foreign,
+        &home.join(".config/autostart/x.desktop"),
+    )
+    .expect_err("an unrecorded Trash item is not restored by TuxMaid");
+    assert!(
+        !home.join(".config/autostart/x.desktop").exists(),
+        "{error}"
+    );
+    assert!(foreign.is_file());
+
+    // A recorded item goes back only to the location it came from.
+    let original = home.join("Documents/notes.md");
+    write(&original, b"notes");
+    let trashed = Cleaner::default()
+        .move_analyzer_item_to_trash(&original, None)
+        .expect("trash");
+    let elsewhere = home.join(".bashrc");
+    tuxmaid_core::recovery::RecoveryCenter::restore(&trashed, &elsewhere)
+        .expect_err("a restore goes back to the recorded original only");
+    assert!(!elsewhere.exists());
+    assert!(trashed.is_file());
+    tuxmaid_core::recovery::RecoveryCenter::restore(&trashed, &original).expect("restore");
+    assert_eq!(fs::read(&original).unwrap(), b"notes");
+}

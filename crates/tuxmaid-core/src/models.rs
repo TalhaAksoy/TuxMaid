@@ -177,6 +177,11 @@ pub struct CleanupItem {
     pub action: CleanupAction,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub requires_app_closed: Option<String>,
+    /// The identity of `path` when it was reviewed (`crate::fs_ops::identity_at`), set by
+    /// `OperationService` at staging. A reviewed item is executed only while its target is still
+    /// that object.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewed_identity: Option<String>,
 }
 
 impl CleanupItem {
@@ -199,6 +204,7 @@ impl CleanupItem {
             reason: reason.into(),
             action,
             requires_app_closed: None,
+            reviewed_identity: None,
         }
     }
 

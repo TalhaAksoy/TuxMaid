@@ -394,6 +394,19 @@ pub fn move_to_trash<F>(source: &Path, authorize: F) -> io::Result<TrashedItem>
 where
     F: Fn() -> Result<(), PathSafetyError>,
 {
+    move_reviewed_to_trash(source, None, authorize)
+}
+
+/// [`move_to_trash`] for a reviewed target: when `expected` is given, the object the name reaches
+/// inside the pinned source directory must still be the one the review recorded, or nothing moves.
+pub fn move_reviewed_to_trash<F>(
+    source: &Path,
+    expected: Option<&str>,
+    authorize: F,
+) -> io::Result<TrashedItem>
+where
+    F: Fn() -> Result<(), PathSafetyError>,
+{
     let parent = source
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no parent"))?;
@@ -421,6 +434,9 @@ where
     authorize().map_err(|error| permission(error.to_string()))?;
 
     let source_stat = stat_at(source_dir.fd(), &c_source)?;
+    if let Some(expected) = expected {
+        crate::fs_ops::require_reviewed_identity(source_dir.fd(), &c_source, expected)?;
+    }
     if source_stat.st_uid != uid() {
         return Err(permission(
             "Trash target changed or is not owned by the current user",
