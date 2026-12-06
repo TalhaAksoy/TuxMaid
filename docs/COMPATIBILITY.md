@@ -27,8 +27,12 @@ Architecture: x86_64 first. ARM64 has not been built or tested.
 
 ## Runtime requirements
 
-- glibc or musl Linux, kernel ≥ 5.3 (`pidfd_open`, `pidfd_send_signal`) and ≥ 3.15 (`renameat2`).
-  Without pidfd, process termination is refused rather than done with a racy `kill(2)`.
+- glibc or musl Linux. Kernel ≥ 5.8 for recursive cleanups: `statx` must report mount ids so a
+  bind mount inside a target is recognised; on older kernels such cleanups fail closed. Kernel
+  ≥ 5.3 for process termination (`pidfd_open`, `pidfd_send_signal`); without pidfd it is refused
+  rather than done with a racy `kill(2)`. `renameat2` (≥ 3.15) for Trash moves.
+- Building from source needs Rust ≥ 1.95 (eframe 0.38). Distribution Rust packages are often
+  older; `scripts/test-distros.sh` uses rustup's stable toolchain.
 - Wayland (xdg-shell) or X11 session.
 - Vulkan, or OpenGL ES 3 through EGL.
 - Filesystems that support `RENAME_NOREPLACE` for Trash moves (ext4, Btrfs, XFS, tmpfs, F2FS …).
@@ -38,8 +42,10 @@ Architecture: x86_64 first. ARM64 has not been built or tested.
 
 | Capability | Detection | Effect when missing |
 |---|---|---|
-| systemd | `/run/systemd/system` | Services/timers show an unsupported state (Phase 4) |
-| pacman / APT / DNF / Zypper / Flatpak / Snap | tool in system bin dirs | Provider hidden (Phase 4) |
+| systemd | `/run/systemd/system` | Services/timers show an unsupported state |
+| pacman / dpkg / rpm | tool in `/usr/bin` etc. **and** its database present | Packages lists only the detected managers; "no supported package manager" otherwise |
+| Flatpak / Snap | — | not read yet |
+| Btrfs | `/sys/fs/btrfs/<fsid>/allocation` | Allocation block hidden |
 | smartctl | tool present | SMART details limited to UDisks2/sysfs (Phase 3) |
 | btrfs / snapper / timeshift | tool present | Btrfs module hidden (Phase 5) |
 | nvidia-smi | tool present | NVIDIA metrics unavailable |

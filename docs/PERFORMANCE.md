@@ -39,7 +39,15 @@ The differences are within run-to-run noise except memory, which is 2–6 MiB hi
 
 | Metric | Measured | Method |
 |---|---|---|
-| System Monitor tab visible for 30 minutes (1 800 s) | see below | script, `MONITOR_SECONDS=1800 scripts/measure-performance.sh monitor` |
+| CPU, System Monitor tab visible for 30 minutes (1 800 s, 2 s refresh) | **0.53 % own + 0.25 % children** (`nvidia-smi`; the dGPU was awake throughout because of other clients) | script, `MONITOR_SECONDS=1800 scripts/measure-performance.sh monitor`, eframe 0.38 build |
+| Memory over the same 30 minutes | peak resident (VmHWM) **77 MiB**, the same as right after start-up; resident at the end 15 MiB | `/proc/<pid>/status` |
+
+The memory row is weaker evidence than it looks. During this run, container builds put the machine
+under memory pressure and into swap. The end-of-run resident size (15 MiB) therefore reflects pages
+the kernel swapped out, not a smaller process. Swapped memory was not recorded. The 77 MiB peak
+shows the process never became resident beyond its start-up size, but growth that went straight to
+swap would not show in it. `scripts/measure-performance.sh` now also records `VmSwap`. A clean
+leak check needs a re-run on an idle machine.
 
 ## Design choices that keep it light
 

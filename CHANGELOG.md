@@ -5,7 +5,30 @@ All notable changes to TuxMaid are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+- A review now binds each target's identity (device, inode, generation, birth time); execution
+  refuses anything that is no longer the reviewed object (a reused Trash name, a recreated cache).
+- Restore only returns items TuxMaid moved, to their recorded origin.
+- Services are judged on the unit systemd resolves a name to; units that end the session, reboot
+  or power off, and recovery units, are refused.
+- The deletion walk never crosses a bind mount (mount ids); a shared `.Trash` must belong to root
+  and pinned Trash directories are re-checked.
+- Atomic replacements keep the original file's permissions; system tools are looked up in `/usr`
+  only; `user-dirs.dirs` values naming the home or `/` are ignored.
+- eframe/egui 0.38 and wgpu 30 remove quick-xml 0.30 (RUSTSEC-2026-0194/0195); no advisory is
+  ignored. Minimum Rust is now 1.95.
+
+### Fixed
+- Concurrent first creation of the Trash failed one mover with `EEXIST`.
+- One damaged audit-log line hid every later History record.
+- A late review could replace the one being confirmed.
+
 ### Added
+- Packages: read-only inventory from pacman, dpkg and rpm.
+- History shows "Operations" and "Restore from Trash (N)" side by side.
+- Startup reviews show the `Exec=` command.
+- Verification scripts: bubblewrap isolation, real ext4/Btrfs images, systemd + polkit container,
+  distribution container matrix, performance measurement.
 - Linux foundation derived from MacMaid 0.24.0 (`1af5b90d`): three-crate workspace
   (`tuxmaid-linux`, `tuxmaid-core`, `tuxmaid-gui`), application id `io.devopen.tuxmaid`.
 - freedesktop.org Trash with `O_EXCL` `.trashinfo` reservation, `renameat2(RENAME_NOREPLACE)`,

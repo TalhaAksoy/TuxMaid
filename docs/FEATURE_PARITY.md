@@ -5,7 +5,9 @@ the reference system — every tab was captured on 2026-12-06), **Partial** (wor
 **Planned** (not implemented), **Won't** / **Replaced** (deliberately not offered, with reason).
 
 Destructive execution (delete, move to Trash, restore, signal) is verified by isolated integration
-tests on disposable fixtures only; it has **not** been exercised by hand through the GUI.
+tests on disposable fixtures, on real ext4/Btrfs images in a container, and by headless GUI workflow
+tests that drive the real application frame with clicks (Phase 2). It has **not** been exercised by
+a person on a real desktop with real data.
 
 ## Stacer features (functional reference; no Stacer code used)
 
@@ -14,16 +16,16 @@ tests on disposable fixtures only; it has **not** been exercised by hand through
 | Dashboard: CPU, memory, disk usage | Dashboard | Done | Live cards from procfs/statvfs; captured 2026-12-06 |
 | Dashboard: download/upload speed | Dashboard / System Monitor | Done | `monitor.rs` rates (first sample reports no rate); virtual NICs separated via sysfs |
 | Dashboard: system info (hostname, platform, distro, kernel, CPU model/speed/cores) | Dashboard, Hardware & Health | Done | os-release, uname, cpuinfo, cpufreq, DMI |
-| System Cleaner: package caches | Smart Clean (user-level AUR helpers) + Packages (system cache, planned) | Partial | System cache is reported only; cleaning needs the privileged route (Phase 4) |
+| System Cleaner: package caches | Smart Clean (user-level AUR helpers) + Packages | Partial | Packages shows the system download cache size and location (pacman, APT, DNF/libdnf5, Zypper); cleaning it needs the privileged route — not implemented |
 | System Cleaner: crash reports | Smart Clean → Crash reports | Partial | Apport `/var/crash` (user-owned). systemd-coredump files are root-owned: not offered |
 | System Cleaner: application logs | Smart Clean | Planned | journald vacuum needs the privileged route (Phase 4) |
 | System Cleaner: application caches | Smart Clean → User caches | Done | `scanner.rs` rules + tests; real scan 2026-12-06 |
 | System Cleaner: Trash | Smart Clean → Trash (per-entry review) | Done | freedesktop Trash; see TEST_REPORT |
 | Search (advanced file search by name/size/date/owner) | Large & Old Files, Treemap | Partial | No free-form search UI yet |
 | Startup Apps (list/add/edit/enable XDG autostart) | Startup Apps | Done | User/system entries merged per spec; disable via `Hidden=true` override, enable, remove (Trash, restorable), add; atomic compare-before-replace writes; isolated integration tests. Editing an existing command line is not offered |
-| Services (systemd start/stop, enable/disable) | Services | Partial | System + user units and timers over D-Bus (`busctl`), dependencies, journal, reviewed start/stop/restart/enable/disable with essential-unit refusal and disruption opt-ins. User-unit mutations verified for real (transient unit); **system-unit mutations go through Polkit and are unverified** |
+| Services (systemd start/stop, enable/disable) | Services | Partial | System + user units and timers over D-Bus (`busctl`), dependencies, journal, reviewed start/stop/restart/enable/disable. Policy is judged on the unit systemd resolves a name to (aliases), refuses essential, recovery and session-ending/rebooting units, and asks for disruption opt-ins. User-unit mutations verified on this host (transient unit); system-unit mutations verified against real polkit in a disposable systemd container (no agent, deny, allow). **Not verified: an interactive polkit agent in a real desktop or VM** |
 | Processes (list, search, end) | Processes | Partial | List, search, sort, per-process memory history, verified SIGTERM/SIGKILL done; tree view pending |
-| Uninstaller (packages incl. Snap) | Packages | Planned | Phase 4, native managers only |
+| Uninstaller (packages incl. Snap) | Packages | Partial | Read-only inventory from pacman, dpkg and rpm: install reason, orphans (pacman), essential marks, sizes, cache; verified against the real databases of 7 distributions (see COMPATIBILITY). Removal, orphan removal, Flatpak and Snap: **not implemented** |
 | Resources (CPU per core, load, memory, disk, network history) | System Monitor | Done | Bounded 120-point histories, 1/2/5 s refresh, pause; GPU via capability providers |
 | Helpers: hosts file manager | Hosts editor | Planned | Phase 4 (validated, backed-up, atomic, authorized) |
 | APT Source Manager | Packages → Repositories | Planned | Phase 4, read-only first |
@@ -45,8 +47,8 @@ tests on disposable fixtures only; it has **not** been exercised by hand through
 | Smart Downloads | Done | Linux installer suffixes |
 | Browser Privacy | Done | Chromium family + Firefox Linux layouts; site data never selectable |
 | Memory & CPU | Done | procfs sampler, cgroup app grouping, desktop-entry icons, pidfd termination |
-| Health & Doctor | Replaced | Hardware & Health: machine, CPU, memory, GPU, disks, battery, sensors (Done); SMART pending |
+| Health & Doctor | Replaced | Hardware & Health: machine, CPU, memory, GPU, disks, battery, sensors, SMART via UDisks2 (NVMe verified; ATA unverified; self-tests not offered) |
 | Time Machine snapshot thinning | Won't (replaced) | Replaced by Btrfs/Snapper/Timeshift module (Phase 5) |
-| History & Recovery | Done | freedesktop Trash restore with identity check |
+| History & Recovery | Done | Operations and "Restore from Trash" side by side; restores only items TuxMaid moved, to their recorded origin, while the Trash still holds that very object |
 | Settings, whitelist | Done | XDG config location |
 | Update check | Won't (for now) | Distribution packages own updates; no network use in 0.1 |

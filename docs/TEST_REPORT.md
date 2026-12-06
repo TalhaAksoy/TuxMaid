@@ -1,73 +1,68 @@
 # Test report
 
-Results below come from actual runs on the reference system in `docs/PERFORMANCE.md`.
+Every result below comes from an actual run, on the reference system in
+[PERFORMANCE](PERFORMANCE.md) unless another environment is named. Skipped is reported as skipped.
+Tests that need a real resource (a user session, real mounts, a systemd container, the host's
+package database) are `#[ignore]`d with a reason, and they **assert** the resource when run.
 
-## Quality gate — 2026-12-06
+## Quality gate — 2026-12-06 (Phase 2, latest commit)
 
 | Command | Result |
 |---|---|
 | `cargo fmt --all -- --check` | pass |
-| `cargo clippy --workspace --all-targets -- -D warnings` | pass (no warnings) |
-| `cargo test --workspace` | **368 passed, 0 failed, 0 ignored** (later runs in this report add tests) |
-| `cargo deny check` | not run locally (tool not installed). First CI run found: wildcard path deps (fixed: versions + `allow-wildcard-paths`), `chrono` unmaintained RUSTSEC-2026-0543 (fixed: replaced by a libc `gmtime_r`/`localtime_r` formatter), `quick-xml` 0.30 RUSTSEC-2026-0194/0195 via eframe→AccessKit AT-SPI (documented ignore; needs an eframe upgrade) |
-| GitHub Actions (first run) | ubuntu-24.04: full gate **passed**; ubuntu-22.04: build and tests passed, desktop entry rejected (`SingleMainWindow` unknown to its validator — removed) |
-| Real systemd D-Bus mutation | **pass** — transient `--user` unit created with `systemd-run`, restarted and stopped through TuxMaid's `busctl` path, nothing left behind (`systemd_user_unit_tests`) |
-| UDisks2 SMART read (NVMe, no root) | **pass** on two real NVMe drives; ATA path unverified (no SATA hardware) |
-| `scripts/build-linux.sh` | pass; archive checksum verified with `sha256sum -c` |
-| `install.sh` / `uninstall.sh --purge-data` | pass with `PREFIX`, `HOME` and `XDG_*` in a scratch directory; uninstall leaves only the regenerated desktop/icon caches |
+| `cargo clippy --workspace --all-targets -- -D warnings` | pass, no warnings |
+| `cargo test --workspace` | **437 passed, 0 failed, 12 ignored** (the ignored tests are listed below) |
 | `cargo build --release --workspace` | pass |
-| `desktop-file-validate packaging/linux/io.devopen.tuxmaid.desktop` | pass |
-| `appstreamcli validate --no-net packaging/linux/io.devopen.tuxmaid.metainfo.xml` | pass |
+| `cargo deny check` | **pass with no advisory ignored** (CI run 47651112988 on the eframe 0.38 commit). Not run locally: the tool is not installed here |
+| GitHub Actions | ubuntu-24.04 and ubuntu-22.04 quality gate and the dependency/license audit: green on the head of every Phase 2 push except 8e04b31. That one failed clippy (an unused test helper); the fix 41f2e34 was pushed right after it. CI runs on push heads, not on every intermediate commit |
+| `scripts/test-isolated.sh` (bubblewrap: host read-only, `/home` empty tmpfs, no session bus) | **437 passed, 0 failed, 12 ignored** |
 
-### Suites
+### Ignored tests and where they run
 
-| Crate / binary | Tests | Notes |
-|---|---|---|
-| tuxmaid-linux (unit) | 57+ | procfs/sysfs/os-release/mountinfo/smi parsers on fixtures; shell-free runner (no interpolation, minimal env, timeout, cancellation, output cap); pidfd signalling with real child processes incl. PID-reuse refusal; DRM/hwmon/power/zram/DMI fixtures; GPU never queried while suspended |
-| tuxmaid-core (unit) | 67 | safety tables, freedesktop Trash encoding/reservation/mount-top rule, health thresholds, process service, scanner rules, i18n |
-| tuxmaid-core integration | 117 in 12 binaries | ported MacMaid safety suite + new `trash_tests`; every destructive test runs in an isolated child process with `HOME` and all `XDG_*_HOME` pinned inside a disposable fixture |
-| tuxmaid-gui (unit + integration) | 39 + 7 binaries | headless egui rendering of every view in both themes and languages, review modal (Enter never confirms, opt-in gating, token expiry), layout geometry, packaging invariants, i18n source scan |
+| Tests | Needs | Run where | Result |
+|---|---|---|---|
+| 6 × `filesystem_tests` | real ext4/Btrfs mounts, a second user, a bind mount | `scripts/test-filesystems.sh` (container, loop images) | **ext4 5/5, Btrfs 6/6 passed** (the subvolume case is Btrfs-only) |
+| 2 × `system_service_tests` | systemd as PID 1 + polkit | `scripts/test-system-services.sh` | **passed in all three polkit phases** (no agent, deny rule, allow rule) |
+| 3 × user-manager tests (`services_tests`, `systemd_user_unit_tests`) | a systemd user session | host with `--ignored` | **passed** (only the transient unit each test creates is touched) |
+| 1 × `package_inventory_tests` | the host's package database | host with `--ignored`, and in every distribution container | **passed**: pacman on the host; dpkg and rpm in the containers (see COMPATIBILITY) |
 
-### Safety-relevant tests (selection)
+## P0 failure scenarios
 
-- Trash: same-name items never overwrite (`name`, `name.2`); a stale `.trashinfo` reservation is
-  skipped and left intact; an orphan in `files/` is protected by `RENAME_NOREPLACE`; symlinked
-  Trash/data-home directories fail closed; restore never overwrites, removes only its own
-  `.trashinfo`; restore sources must be direct children of a Trash `files/` at a mount top.
-- Paths: symlinked ancestors, `..` traversal, foreign owners, protected roots in any letter case,
-  credential stores (`.kdbx`, `.p12`, `wallet.dat`, …) refused by every validator, including in a
-  Downloads folder outside `$HOME`.
-- Tokens: stale generation, changed plan, reuse, expiry, missing opt-in.
-- Processes: PID reuse (changed start time) never signalled; SIGTERM never escalates; protected
-  session processes refused even with an exact identity.
-- Duplicates: every group keeps a copy; content re-verified before moving.
-- Commands: Smart Clean refuses every command item; a planted marker command never runs.
+| Scenario | Test | Environment | Result |
+|---|---|---|---|
+| Full GUI workflow: scan → review → cancel → rescan → authorize | `gui_workflow_tests::smart_clean_scan_review_cancel_then_execute_…` | headless frames of the real app, isolated home, bubblewrap | pass |
+| Full GUI workflow: Downloads → Trash (opt-in) → History → Restore | `gui_workflow_tests::downloads_trash_and_history_restore_round_trip_…` | same | pass, bytes identical |
+| Crash at any point (SIGKILL), incl. between `.trashinfo` creation and the move | `a_mover_killed_at_any_point_never_loses_or_duplicates_an_item` | real process kills, 24 rounds per run | pass. 23/23 interrupted rounds died mid-work. 7–9 moves per run were killed between the rename and the audit write. The reservation→rename window is microseconds wide, so it is covered by a seeded orphan rather than a timed kill |
+| Interrupted audit write | `an_interrupted_audit_write_loses_neither_later_records_nor_restores` | isolated home | pass. It failed before the fix |
+| Permission denied | `permission_denied_fails_the_item_and_leaves_it_in_place` | isolated home | pass |
+| Full disk | `a_full_filesystem_fails_closed_for_trash_moves_and_config_writes` | 16 MiB ext4 image | pass |
+| Files changed after review | `emptying_the_trash_never_deletes_another_item_that_took_a_reviewed_name`, `a_cache_recreated_after_its_review_is_not_removed` | isolated home | pass. Both failed before the fix |
+| Stale tokens / late review | `review_tests` (generation, expiry, reuse, changed plan), `a_late_review_never_replaces_an_open_or_running_one` | unit | pass |
+| Restore collisions / foreign items | `restore_refuses_a_different_item_that_took_the_same_trash_name`, `restore_needs_the_record_of_the_move_and_its_original_location` | isolated home | pass. The second failed before the fix |
+| Cross-filesystem | `an_item_on_a_second_filesystem_goes_to_its_own_trash_and_restores` | ext4 + Btrfs images | pass |
+| Mount point / bind mount / subvolume inside a target | `a_recursive_cleanup_never_enters_a_mounted_filesystem`, `…_bind_mount_of_the_same_filesystem`, `an_item_in_a_nested_btrfs_subvolume_is_refused_…` | images | pass. The bind-mount test failed before the fix |
+| Shared `.Trash` owned by another user | `a_shared_trash_owned_by_another_user_is_never_used` | image + second uid | pass. It failed before the fix |
+| Corrupt Trash metadata | `corrupt_trash_metadata_neither_blocks_nor_misdirects_a_restore` | isolated home | pass |
+| Concurrent instances | `concurrent_movers_of_the_same_name_never_overwrite_each_other` (4 movers on a barrier) | isolated home | pass 30/30. 19 of 20 runs failed before the creation-race fix |
+| Privileged: polkit no agent / deny / allow | `a_system_service_change_follows_the_polkit_decision` | systemd + polkit container | pass in all three phases |
+| Privileged: protected units refused before polkit | `protected_and_terminating_units_are_refused_before_polkit_is_asked` | container | pass |
+| Privileged: user cancels an interactive agent | — | — | **not run** (no graphical agent in the container; needs a VM) |
+| PID reuse | `process` tests with real children (changed start time is never signalled) | host | pass |
 
-### Tests removed with macOS-only features
+## Suites by crate
 
-App Uninstaller (5 tests: fake bundle, unmanaged app, pkg-owned app, Homebrew claim, direct
-uninstall), Homebrew `brew cleanup` allowlist, GitHub release-page opener, App Uninstaller layout
-geometry (3) and its click test, Health & Doctor rendering, AppKit icon tests, App Uninstaller
-gate tests. Each feature was removed from the product; its Linux replacement gets its own tests.
-
-### Bugs found by the port and fixed
-
-1. Credential stores in a Downloads folder outside `$HOME` were accepted (`has_protected_component`).
-2. `.Trash-$uid/files` anywhere inside a filesystem was accepted as a restore source (now requires a mount top).
-3. Large & Old Files listed credential stores (now skipped).
-4. Smart Downloads ignored `xdg-user-dirs` (now uses the configured Downloads folder).
-5. Any depth below `/tmp` passed deletion validation (now only direct children).
-6. Duplicate keeper preference ignored `xdg-user-dirs`; setuptools build fingerprint was macOS-only.
+| Crate / binary | What it covers |
+|---|---|
+| tuxmaid-linux (unit) | procfs/sysfs/os-release/mountinfo/udisks/systemd parsers on captured fixtures (alias + terminating-unit replies, pacman/dpkg/rpm output, Btrfs allocation, NVMe sentinel thresholds); shell-free runner; pidfd signalling; user-dirs normalisation |
+| tuxmaid-core (unit + 15 integration binaries) | path safety, Trash, identity binding, review tokens, services policy, startup, package policy, audit log, the P0 scenarios above |
+| tuxmaid-gui (unit + 10 integration binaries) | headless rendering of every view in both themes and languages, review modal (Enter never confirms, arming delay, opt-in), layout geometry, i18n source scan, GUI workflows, late-review guard |
 
 ## Manual verification on the reference system
 
 | Check | Result |
 |---|---|
-| Launch on KDE Wayland, renderer on Intel iGPU, no NVIDIA fd/library | pass |
-| Smart Clean read-only scan of the real home (caches, thumbnails, browser, AUR helper caches) | pass (results shown, nothing deleted) |
-| All 14 tabs render real host data (dark/English; Dashboard, Monitor, Hardware also light/Turkish; Dashboard at 960×640) | pass (captures in `build/ui-captures/`, not committed) |
-| GPU monitoring leaves an **idle** dGPU free to suspend | **unverified** — the dGPU stayed `active` throughout because another client held it; the never-query-when-suspended rule is unit-tested on fixtures only |
-| Settings capability detection | pass |
-| Scan → review → **execute** on disposable data through the GUI | **not performed manually**; covered by isolated integration tests only |
-| X11, GNOME, other distributions | **not performed** |
-| Privileged operations | **not implemented** |
+| Launch on KDE Wayland after the eframe 0.38 upgrade, renderer on the Intel iGPU, no NVIDIA fd or library | pass |
+| Light/dark, English/Turkish captures of Dashboard, Services (with detail panel at 960 and 1440 px), Smart Clean, Hardware (full page via zoomed capture), Packages | pass; compared against an eframe 0.31 build. One regression found and fixed (scroll-edge fade) |
+| Package inventory against `pacman -Qq`, `pacman -Qdtq`, `du -B1` | equal (1 472 packages, 9 orphans, 14 389 186 560 B cache) |
+| A person clicking through destructive workflows on real data | **not performed**. Covered by the headless GUI workflow tests on disposable data |
+| X11, GNOME, other distributions as a desktop | **not performed** |

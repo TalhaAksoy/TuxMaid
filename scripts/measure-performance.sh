@@ -7,7 +7,8 @@
 #   MONITOR_SECONDS=1800 scripts/measure-performance.sh monitor   # long System Monitor run
 #
 # CPU is utime+stime (own) and cutime+cstime (children, e.g. nvidia-smi) from /proc/<pid>/stat
-# over the window, as a percentage of one CPU. Memory is VmRSS / VmHWM from /proc/<pid>/status.
+# over the window, as a percentage of one CPU. Memory is VmRSS, VmSwap (resident + swapped is the
+# footprint; under memory pressure RSS alone shrinks) and VmHWM (peak RSS) from /proc/<pid>/status.
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -33,13 +34,13 @@ window() {
     sleep "$seconds"
     set -- $(ticks $pid)
     own1=$1 child1=$2
-    rss=$(status $pid VmRSS) hwm=$(status $pid VmHWM)
+    rss=$(status $pid VmRSS) hwm=$(status $pid VmHWM) swap=$(status $pid VmSwap)
     kill $pid 2>/dev/null || true
     wait $pid 2>/dev/null || true
     awk -v o=$((own1 - own0)) -v c=$((child1 - child0)) -v s="$seconds" -v hz="$hz" \
-        -v rss="$rss" -v hwm="$hwm" -v tab="$tab" 'BEGIN {
-        printf "%-14s %4ds  own %.2f %%  children %.2f %%  VmRSS %d MiB  VmHWM %d MiB\n",
-            tab, s, 100 * o / hz / s, 100 * c / hz / s, rss / 1024, hwm / 1024 }'
+        -v rss="$rss" -v hwm="$hwm" -v swap="${swap:-0}" -v tab="$tab" 'BEGIN {
+        printf "%-14s %4ds  own %.2f %%  children %.2f %%  VmRSS %d MiB  VmSwap %d MiB  VmHWM %d MiB\n",
+            tab, s, 100 * o / hz / s, 100 * c / hz / s, rss / 1024, swap / 1024, hwm / 1024 }'
 }
 
 case "${1:-all}" in

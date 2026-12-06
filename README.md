@@ -24,7 +24,8 @@ wgpu, Wayland and X11) ships in English and Turkish, in light and dark appearanc
   history, 1/2/5 s refresh and pause; GPU table (NVIDIA via `nvidia-smi`, AMD sysfs, Intel
   frequency). A runtime-suspended GPU is never queried.
 - **Hardware & Health** — machine and firmware (DMI), CPU topology and governor, memory, GPUs with
-  driver/PCI/power state, disks, filesystems, battery wear and cycles, hwmon temperatures and fans.
+  driver/PCI/power state, disks, filesystems, Btrfs space allocation, SMART health through UDisks2
+  (NVMe verified; ATA unverified), battery wear and cycles, hwmon temperatures and fans.
 - **Smart Clean** — `$XDG_CACHE_HOME` caches, thumbnails, AUR-helper build caches, browser caches
   (site data excluded), old installer packages, Apport crash reports, old unused temporary files
   and the Trash (each entry reviewed).
@@ -37,12 +38,20 @@ wgpu, Wayland and X11) ships in English and Turkish, in light and dark appearanc
   **Large & Old Files**, **Smart Downloads**, **Browser Privacy**.
 - **Processes** — per-process memory and CPU with a ten-minute growth window; termination through
   pidfd with PID + start-time identity; SIGTERM never escalates to SIGKILL.
-- **History & Recovery** — operation log and exact restore from the Trash.
+- **History & Recovery** — operation log; restore of items TuxMaid moved to the Trash, to their
+  original location, only while the Trash still holds that very object.
+- **Services** — systemd system and user services and timers over D-Bus: state, dependencies,
+  journal, and reviewed start/stop/restart/enable/disable judged on the unit systemd resolves a
+  name to. System changes go through polkit.
+- **Startup Apps** — XDG autostart entries: reviewed enable, disable (personal override), add and
+  remove (to the Trash).
+- **Packages** — read-only inventory from pacman, dpkg or rpm: install reason, orphans (pacman),
+  essential packages, sizes and the download cache.
 - **Settings** — language, appearance, protected-path whitelist and the detected host capabilities.
 
-Planned (not implemented yet): SMART/NVMe disk health, process tree, distribution-aware package
-management, systemd services and startup applications, hosts editor, Btrfs snapshots. See the
-roadmap.
+Not implemented yet: package removal and cache cleaning, Flatpak/Snap, process tree, SMART
+self-tests, hosts editor, Btrfs subvolumes and snapshots. See the [roadmap](ROADMAP.md) and the
+[release readiness](docs/RELEASE_READINESS.md) verdict (developer preview, not beta).
 
 ## Safety
 
@@ -68,6 +77,16 @@ make build                 # release build
 ./install.sh               # per-user install into ~/.local (no root)
 ./uninstall.sh             # remove; --purge-data also removes settings and history
 ./scripts/build-linux.sh   # staged FHS tree + .tar.gz + .sha256 in build/linux/
+```
+
+Verification beyond `make check` (each script says what it isolates and what it does not cover):
+
+```sh
+scripts/test-isolated.sh          # whole suite in bubblewrap: host read-only, /home empty
+scripts/test-filesystems.sh       # real ext4/Btrfs images, mounts, ENOSPC, second user (Docker)
+scripts/test-system-services.sh   # systemd + polkit in a disposable container (Docker)
+scripts/test-distros.sh           # build + tests + package inventory per distribution (Docker)
+scripts/measure-performance.sh    # start-up, CPU and memory on this desktop
 ```
 
 ## Data locations

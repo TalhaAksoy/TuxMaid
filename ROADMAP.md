@@ -44,9 +44,13 @@ reuse plan, Stacer feature surface.
 
 ## Phase 4 — System administration
 
-- [ ] Package providers: pacman, APT, DNF, Zypper, Flatpak, Snap (read-only first)
+- [x] Package inventory, read-only: pacman, dpkg/APT, rpm (DNF, Zypper) — install reason, orphans
+      (pacman), essential marks, sizes, download cache
+- [ ] Flatpak and Snap inventory
 - [ ] Reviewed uninstall and cache cleaning through a minimal Polkit-authorized helper
-- [x] systemd system/user services and timers over D-Bus, logs, dependency inspection, reviewed actions (system-unit mutations unverified)
+- [x] systemd system/user services and timers over D-Bus, logs, dependency inspection, reviewed
+      actions judged on the resolved unit; system-unit mutations verified against real polkit in a
+      disposable container (interactive agent / VM: not verified)
 - [x] XDG autostart manager
 - [ ] Hosts editor with validation, backup and atomic write (privileged helper)
 
@@ -58,8 +62,14 @@ reuse plan, Stacer feature surface.
 
 ## Phase 6 — Production verification
 
-- [ ] Security audit, benchmarks on documented hardware, distribution VM matrix, packaging
-      (PKGBUILD, AppImage, DEB, RPM), accessibility review, UI regression captures
+- [x] Independent security review of destructive and privileged paths; findings reproduced and
+      fixed (docs/SECURITY_AUDIT.md)
+- [x] Failure-scenario verification: crash (SIGKILL), ENOSPC, EACCES, concurrency, corrupt
+      metadata, cross-filesystem, bind mounts, subvolumes, polkit decisions (docs/HARDENING_REPORT.md)
+- [x] Dependency advisories cleared (eframe 0.38); `cargo deny check` with no ignores
+- [x] Distribution container matrix: build + tests + package inventory (docs/COMPATIBILITY.md)
+- [ ] Graphical verification on GNOME / X11 / other distributions; VM-based polkit verification
+- [ ] Packaging (PKGBUILD, AppImage, DEB, RPM), accessibility review with a screen reader
 
 ## Out of scope
 
