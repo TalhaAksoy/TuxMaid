@@ -420,8 +420,9 @@ fn isolated_fixture_refuses_a_temp_base_below_the_inherited_home() {
 
 #[test]
 fn executable_identity_change_blocks_process_signal() {
-    let mut child = Command::new("/usr/bin/perl")
-        .args(["-e", "sleep 30"])
+    // Only coreutils/POSIX tools: minimal distribution images ship no Perl or Python.
+    let mut child = Command::new("/bin/sleep")
+        .arg("30")
         .spawn()
         .expect("spawn disposable test child");
     let pid = child.id();
@@ -457,11 +458,10 @@ fn executable_identity_change_blocks_process_signal() {
 
 #[test]
 fn graceful_termination_never_escalates_to_sigkill() {
-    let mut child = Command::new("/usr/bin/perl")
-        .args([
-            "-e",
-            "$SIG{TERM}='IGNORE'; $| = 1; print \"ready\\n\"; sleep 30",
-        ])
+    // POSIX sh ignores SIGTERM after `trap '' TERM`, reports readiness only after that, and keeps
+    // running as the same process (no exec), so the reviewed identity stays valid.
+    let mut child = Command::new("/bin/sh")
+        .args(["-c", "trap '' TERM; echo ready; while :; do sleep 1; done"])
         .stdout(Stdio::piped())
         .spawn()
         .expect("spawn disposable signal-resistant test child");

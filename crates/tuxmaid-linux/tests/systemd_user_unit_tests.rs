@@ -6,15 +6,15 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 use tuxmaid_linux::systemd::{apply, list_units, unit_details, Scope, UnitAction};
 
-fn user_manager_available() -> bool {
-    let available = tuxmaid_linux::systemd::available() && list_units(Scope::User).is_ok();
-    // On a developer machine the real path must run: set TUXMAID_REQUIRE_USER_MANAGER=1 so a
-    // silent skip becomes a failure.
+/// These tests drive a real systemd user manager. They are `#[ignore]`d so a run without one
+/// reports them as ignored instead of silently passing; run them with `--ignored` on a machine
+/// that has a user session. Inside, a missing manager is a failure, never a skip.
+fn require_user_manager() {
     assert!(
-        available || std::env::var_os("TUXMAID_REQUIRE_USER_MANAGER").is_none(),
-        "TUXMAID_REQUIRE_USER_MANAGER is set but no systemd user manager is reachable"
+        tuxmaid_linux::systemd::available()
+            && tuxmaid_linux::systemd::list_units(Scope::User).is_ok(),
+        "a systemd user manager is required for this test"
     );
-    available
 }
 
 fn wait_for_state(unit: &str, wanted: &[&str]) -> String {
@@ -31,11 +31,9 @@ fn wait_for_state(unit: &str, wanted: &[&str]) -> String {
 }
 
 #[test]
+#[ignore = "needs a systemd user manager; run with --ignored in a user session"]
 fn a_transient_user_unit_restarts_and_stops_through_dbus() {
-    if !user_manager_available() {
-        eprintln!("no systemd user manager reachable; skipping real unit test");
-        return;
-    }
+    require_user_manager();
     let unit = format!("tuxmaid-it-{}.service", std::process::id());
     let created = Command::new("/usr/bin/systemd-run")
         .args([

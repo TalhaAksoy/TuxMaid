@@ -13,16 +13,15 @@ use std::time::{Duration, Instant};
 use tuxmaid_core::operations::OperationService;
 use tuxmaid_linux::systemd::{unit_details, Scope, UnitAction};
 
-fn user_manager_available() -> bool {
-    let available = tuxmaid_linux::systemd::available()
-        && tuxmaid_linux::systemd::list_units(Scope::User).is_ok();
-    // On a developer machine the real path must run: set TUXMAID_REQUIRE_USER_MANAGER=1 so a
-    // silent skip becomes a failure.
+/// These tests drive a real systemd user manager. They are `#[ignore]`d so a run without one
+/// reports them as ignored instead of silently passing; run them with `--ignored` on a machine
+/// that has a user session. Inside, a missing manager is a failure, never a skip.
+fn require_user_manager() {
     assert!(
-        available || std::env::var_os("TUXMAID_REQUIRE_USER_MANAGER").is_none(),
-        "TUXMAID_REQUIRE_USER_MANAGER is set but no systemd user manager is reachable"
+        tuxmaid_linux::systemd::available()
+            && tuxmaid_linux::systemd::list_units(Scope::User).is_ok(),
+        "a systemd user manager is required for this test"
     );
-    available
 }
 
 fn start_transient(unit: &str) {
@@ -60,15 +59,13 @@ fn cleanup(unit: &str) {
 }
 
 #[test]
+#[ignore = "needs a systemd user manager; run with --ignored in a user session"]
 fn a_reviewed_stop_of_a_user_unit_executes_once_and_is_audited() {
     const TEST_NAME: &str = "a_reviewed_stop_of_a_user_unit_executes_once_and_is_audited";
     if !isolated_home::run_in_child(TEST_NAME) {
         return;
     }
-    if !user_manager_available() {
-        eprintln!("no systemd user manager reachable; skipping");
-        return;
-    }
+    require_user_manager();
     // The audit record this operation writes must land in the disposable home, never the real one.
     assert!(tuxmaid_core::reporting::AuditLogger::default()
         .log_file
@@ -107,15 +104,13 @@ fn a_reviewed_stop_of_a_user_unit_executes_once_and_is_audited() {
 }
 
 #[test]
+#[ignore = "needs a systemd user manager; run with --ignored in a user session"]
 fn a_unit_that_changed_since_review_is_not_touched() {
     const TEST_NAME: &str = "a_unit_that_changed_since_review_is_not_touched";
     if !isolated_home::run_in_child(TEST_NAME) {
         return;
     }
-    if !user_manager_available() {
-        eprintln!("no systemd user manager reachable; skipping");
-        return;
-    }
+    require_user_manager();
     let unit = format!("tuxmaid-chg-{}.service", std::process::id());
     start_transient(&unit);
     let service = OperationService::default();

@@ -321,8 +321,16 @@ mod tests {
     }
 
     #[test]
-    fn the_root_filesystem_is_measured() {
-        let usage = filesystem_usage();
-        assert!(usage.iter().any(|fs| fs.mount_point == Path::new("/")));
+    fn a_real_root_filesystem_is_measured() {
+        // In a container "/" is an overlay, which is deliberately not a reported filesystem.
+        let mounts = read_mountinfo();
+        let root_is_real = mounts
+            .iter()
+            .any(|m| m.mount_point == Path::new("/") && !is_pseudo_filesystem(&m.fs_type));
+        let usage = filesystem_usage_from(&mounts);
+        assert_eq!(
+            usage.iter().any(|fs| fs.mount_point == Path::new("/")),
+            root_is_real
+        );
     }
 }
