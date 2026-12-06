@@ -1,0 +1,421 @@
+//! Installed packages, read from the distribution's own package manager. Read-only: nothing here
+//! installs, removes or changes a package, and no policy is applied (see `tuxmaid_core::packages`).
+//!
+//! Every query runs the native tool through [`crate::command`] with `LC_ALL=C`, so its output
+//! format does not depend on the user's language:
+//!
+//! - pacman: `pacman -Qi` (every installed package) and `pacman -Qdtq` (orphaned dependencies);
+//! - dpkg (Debian, Ubuntu, Mint): `dpkg-query -W` and APT's `extended_states` (auto-installed);
+//! - rpm (Fedora, RHEL, openSUSE): `rpm -qa --queryformat`.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use crate::command::{run, CommandSpec};
+
+/// A native package manager whose database TuxMaid can read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Manager {
+    Pacman,
+    Dpkg,
+    Rpm,
+}
+
+impl Manager {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Pacman => "pacman",
+            Self::Dpkg => "dpkg",
+            Self::Rpm => "rpm",
+        }
+    }
+
+    /// Where the manager keeps downloaded package files, when it has such a cache.
+    pub fn cache_dir(self) -> Option<PathBuf> {
+        let candidates: &[&str] = match self {
+            Self::Pacman => &["/var/cache/pacman/pkg"],
+            Self::Dpkg => &["/var/cache/apt/archives"],
+            Self::Rpm => &[
+                "/var/cache/libdnf5",
+                "/var/cache/dnf",
+                "/var/cache/zypp/packages",
+            ],
+        };
+        candidates
+            .iter()
+            .map(PathBuf::from)
+            .find(|path| path.is_dir())
+    }
+
+    fn database(self) -> &'static [&'static str] {
+        match self {
+            Self::Pacman => &["/var/lib/pacman/local"],
+            Self::Dpkg => &["/var/lib/dpkg/status"],
+            Self::Rpm => &["/usr/lib/sysimage/rpm", "/var/lib/rpm"],
+        }
+    }
+
+    fn program(self) -> &'static str {
+        match self {
+            Self::Pacman => "pacman",
+            Self::Dpkg => "dpkg-query",
+            Self::Rpm => "rpm",
+        }
+    }
+}
+
+/// The managers whose tool is installed and whose database exists. A Debian system with `rpm`
+/// installed for other purposes has no rpm database, so only dpkg is reported.
+pub fn detect() -> Vec<Manager> {
+    [Manager::Pacman, Manager::Dpkg, Manager::Rpm]
+        .into_iter()
+        .filter(|manager| {
+            crate::command::find_program(manager.program()).is_some()
+                && manager
+                    .database()
+                    .iter()
+                    .any(|path| Path::new(path).exists())
+        })
+        .collect()
+}
+
+/// One installed package as its manager describes it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct InstalledPackage {
+    pub name: String,
+    pub version: String,
+    pub summary: String,
+    /// Installed size as the manager reports it. pacman reports a rounded human-readable value,
+    /// dpkg whole KiB, rpm bytes.
+    pub installed_bytes: Option<u64>,
+    /// `Some(true)` installed on request, `Some(false)` pulled in as a dependency, `None` when the
+    /// manager does not record the difference.
+    pub explicit: Option<bool>,
+    /// dpkg's `Essential: yes` (the package manager itself refuses to remove these).
+    pub essential_flag: bool,
+    /// dpkg's priority (`required`, `important`, …), when known.
+    pub priority: Option<String>,
+    /// pacman's `Depends On`, without version constraints.
+    pub depends_on: Vec<String>,
+}
+
+const QUERY_TIMEOUT: Duration = Duration::from_secs(60);
+const QUERY_OUTPUT_LIMIT: usize = 128 * 1024 * 1024;
+
+fn query(program: &str, args: &[&str]) -> Result<crate::command::CommandOutput, String> {
+    let spec = CommandSpec::system(program)
+        .ok_or_else(|| format!("{program} is not installed"))?
+        .args(args)
+        .timeout(QUERY_TIMEOUT)
+        .output_limit(QUERY_OUTPUT_LIMIT);
+    let output = run(&spec).map_err(|error| error.to_string())?;
+    if output.stdout_truncated {
+        return Err(format!(
+            "{program} printed more than TuxMaid reads; not listed"
+        ));
+    }
+    Ok(output)
+}
+
+/// Every installed package of `manager`.
+pub fn installed(manager: Manager) -> Result<Vec<InstalledPackage>, String> {
+    match manager {
+        Manager::Pacman => {
+            let output = query("pacman", &["-Qi"])?;
+            if !output.success() {
+                return Err(output.stderr.trim().to_string());
+            }
+            Ok(parse_pacman_qi(&output.stdout))
+        }
+        Manager::Dpkg => {
+            let output = query("dpkg-query", &["-W", "-f", DPKG_FORMAT])?;
+            if !output.success() {
+                return Err(output.stderr.trim().to_string());
+            }
+            let auto = std::fs::read_to_string("/var/lib/apt/extended_states")
+                .map(|text| parse_extended_states(&text));
+            Ok(parse_dpkg_query(&output.stdout, auto.as_ref().ok()))
+        }
+        Manager::Rpm => {
+            let output = query("rpm", &["-qa", "--queryformat", RPM_FORMAT])?;
+            if !output.success() {
+                return Err(output.stderr.trim().to_string());
+            }
+            Ok(parse_rpm_query(&output.stdout))
+        }
+    }
+}
+
+/// pacman's orphans: dependencies no installed package requires any more (`pacman -Qdtq`).
+/// pacman exits with status 1 and prints nothing when there are none.
+pub fn pacman_orphans() -> Result<Vec<String>, String> {
+    let output = query("pacman", &["-Qdtq"])?;
+    match output.status {
+        0 => Ok(output
+            .stdout
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_string)
+            .collect()),
+        1 if output.stdout.trim().is_empty() => Ok(Vec::new()),
+        _ => Err(output.stderr.trim().to_string()),
+    }
+}
+
+/// Package names DNF refuses to remove (`/etc/dnf/protected.d/*.conf`, one name per line).
+pub fn dnf_protected() -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir("/etc/dnf/protected.d") else {
+        return Vec::new();
+    };
+    let mut names = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().is_some_and(|ext| ext == "conf") {
+            if let Ok(text) = std::fs::read_to_string(&path) {
+                names.extend(parse_protected_list(&text));
+            }
+        }
+    }
+    names.sort();
+    names.dedup();
+    names
+}
+
+pub fn parse_protected_list(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(str::to_string)
+        .collect()
+}
+
+/// A size as pacman prints it (`9.68 MiB`, `512.00 KiB`, `0.00 B`).
+pub fn parse_pacman_size(text: &str) -> Option<u64> {
+    let mut parts = text.split_whitespace();
+    let value: f64 = parts.next()?.parse().ok()?;
+    let unit = match parts.next()? {
+        "B" => 1.0,
+        "KiB" => 1024.0,
+        "MiB" => 1024.0 * 1024.0,
+        "GiB" => 1024.0 * 1024.0 * 1024.0,
+        "TiB" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
+        _ => return None,
+    };
+    (value >= 0.0).then(|| (value * unit).round() as u64)
+}
+
+/// A dependency entry without its version constraint (`glibc>=2.39` → `glibc`).
+fn dependency_name(entry: &str) -> &str {
+    entry.split(['<', '>', '=']).next().unwrap_or(entry).trim()
+}
+
+/// Parse `LC_ALL=C pacman -Qi`: blocks of `Key : value` lines separated by blank lines. Unknown keys
+/// (forks add some, e.g. `Installed From`) are ignored.
+pub fn parse_pacman_qi(text: &str) -> Vec<InstalledPackage> {
+    let mut packages = Vec::new();
+    let mut current = InstalledPackage::default();
+    let mut flush = |current: &mut InstalledPackage| {
+        if !current.name.is_empty() {
+            packages.push(std::mem::take(current));
+        } else {
+            *current = InstalledPackage::default();
+        }
+    };
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            flush(&mut current);
+            continue;
+        }
+        let Some((key, value)) = line.split_once(" : ") else {
+            continue;
+        };
+        let value = value.trim();
+        match key.trim() {
+            "Name" => current.name = value.to_string(),
+            "Version" => current.version = value.to_string(),
+            "Description" => current.summary = value.to_string(),
+            "Installed Size" => current.installed_bytes = parse_pacman_size(value),
+            "Install Reason" => {
+                current.explicit = if value.starts_with("Explicitly installed") {
+                    Some(true)
+                } else if value.starts_with("Installed as a dependency") {
+                    Some(false)
+                } else {
+                    None
+                }
+            }
+            "Depends On" if value != "None" => {
+                current.depends_on = value
+                    .split_whitespace()
+                    .map(|entry| dependency_name(entry).to_string())
+                    .filter(|name| !name.is_empty())
+                    .collect();
+            }
+            _ => {}
+        }
+    }
+    flush(&mut current);
+    packages
+}
+
+/// The fields TuxMaid asks `dpkg-query` for, tab separated.
+pub const DPKG_FORMAT: &str =
+    "${Package}\t${Version}\t${Installed-Size}\t${Essential}\t${Priority}\t${db:Status-Abbrev}\t${binary:Summary}\n";
+
+/// Package names APT marks `Auto-Installed: 1` in `/var/lib/apt/extended_states`.
+pub fn parse_extended_states(text: &str) -> HashSet<String> {
+    let mut auto = HashSet::new();
+    let mut name: Option<String> = None;
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            name = None;
+        } else if let Some(value) = line.strip_prefix("Package:") {
+            name = Some(value.trim().to_string());
+        } else if line.trim() == "Auto-Installed: 1" {
+            if let Some(name) = &name {
+                auto.insert(name.clone());
+            }
+        }
+    }
+    auto
+}
+
+/// Parse `dpkg-query -W -f DPKG_FORMAT`. Only packages whose status is `ii` (installed) are kept.
+/// Without APT's `extended_states`, whether a package was installed on request is unknown.
+pub fn parse_dpkg_query(text: &str, auto: Option<&HashSet<String>>) -> Vec<InstalledPackage> {
+    text.lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split('\t').collect();
+            if fields.len() < 7 || fields[5].trim() != "ii" {
+                return None;
+            }
+            let name = fields[0].trim().to_string();
+            Some(InstalledPackage {
+                explicit: auto.map(|auto| !auto.contains(&name)),
+                version: fields[1].trim().to_string(),
+                installed_bytes: fields[2].trim().parse::<u64>().ok().map(|kib| kib * 1024),
+                essential_flag: fields[3].trim() == "yes",
+                priority: Some(fields[4].trim().to_string()).filter(|p| !p.is_empty()),
+                summary: fields[6].trim().to_string(),
+                depends_on: Vec::new(),
+                name,
+            })
+        })
+        .collect()
+}
+
+/// The fields TuxMaid asks `rpm` for, tab separated.
+pub const RPM_FORMAT: &str =
+    "%{NAME}\\t%{EPOCH}\\t%{VERSION}-%{RELEASE}\\t%{ARCH}\\t%{SIZE}\\t%{INSTALLTIME}\\t%{SUMMARY}\\n";
+
+/// Parse `rpm -qa --queryformat RPM_FORMAT`. rpm does not record whether a package was installed on
+/// request, so `explicit` stays unknown.
+pub fn parse_rpm_query(text: &str) -> Vec<InstalledPackage> {
+    text.lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split('\t').collect();
+            if fields.len() < 7 || fields[0].trim().is_empty() {
+                return None;
+            }
+            let epoch = fields[1].trim();
+            let version = if epoch.is_empty() || epoch == "(none)" {
+                fields[2].trim().to_string()
+            } else {
+                format!("{epoch}:{}", fields[2].trim())
+            };
+            Some(InstalledPackage {
+                name: fields[0].trim().to_string(),
+                version,
+                installed_bytes: fields[4].trim().parse().ok(),
+                summary: fields[6].trim().to_string(),
+                ..InstalledPackage::default()
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture(name: &str) -> String {
+        std::fs::read_to_string(format!(
+            "{}/tests/fixtures/packages/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .expect("fixture")
+    }
+
+    #[test]
+    fn captured_pacman_output_parses() {
+        let packages = parse_pacman_qi(&fixture("pacman_qi.txt"));
+        let names: Vec<&str> = packages.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["bash", "pacman", "linux-api-headers", "base"]);
+        let bash = &packages[0];
+        assert_eq!(bash.version, "5.3.20-2");
+        assert_eq!(bash.summary, "The GNU Bourne Again shell");
+        assert_eq!(bash.explicit, Some(false));
+        assert_eq!(
+            bash.installed_bytes,
+            Some((9.68 * 1024.0 * 1024.0_f64).round() as u64)
+        );
+        let base = &packages[3];
+        assert_eq!(base.explicit, Some(true));
+        assert!(base.depends_on.iter().any(|d| d == "glibc"));
+        assert!(base.depends_on.iter().any(|d| d == "pacman"));
+    }
+
+    #[test]
+    fn pacman_sizes_and_constraints_parse() {
+        assert_eq!(parse_pacman_size("0.00 B"), Some(0));
+        assert_eq!(parse_pacman_size("512.00 KiB"), Some(512 * 1024));
+        assert_eq!(parse_pacman_size("1.50 GiB"), Some(1_610_612_736));
+        assert_eq!(parse_pacman_size("lots"), None);
+        assert_eq!(dependency_name("glibc>=2.39"), "glibc");
+        assert_eq!(dependency_name("libreadline.so=8-64"), "libreadline.so");
+    }
+
+    #[test]
+    fn captured_dpkg_output_parses_with_auto_installed_marks() {
+        let text = fixture("dpkg_query.txt");
+        let (query, states) = text.split_once("---\n").expect("two parts");
+        let auto = parse_extended_states(states);
+        assert!(auto.contains("libdb5.3t64"));
+        let packages = parse_dpkg_query(query, Some(&auto));
+        assert_eq!(packages.len(), 5);
+        let bash = packages.iter().find(|p| p.name == "bash").unwrap();
+        assert!(bash.essential_flag);
+        assert_eq!(bash.priority.as_deref(), Some("required"));
+        assert_eq!(bash.installed_bytes, Some(1900 * 1024));
+        assert_eq!(bash.explicit, Some(true));
+        let libc = packages.iter().find(|p| p.name == "libc6").unwrap();
+        assert!(!libc.essential_flag);
+        // Without extended_states the reason is unknown, not guessed.
+        assert!(parse_dpkg_query(query, None)
+            .iter()
+            .all(|p| p.explicit.is_none()));
+    }
+
+    #[test]
+    fn dpkg_lines_not_installed_are_skipped() {
+        let text = "gone\t1.0\t10\tno\toptional\trc \tremoved, config kept\n";
+        assert!(parse_dpkg_query(text, None).is_empty());
+    }
+
+    #[test]
+    fn captured_rpm_output_and_protected_list_parse() {
+        let text = fixture("rpm_query.txt");
+        let (query, protected) = text.split_once("---\n").expect("two parts");
+        let packages = parse_rpm_query(query);
+        assert_eq!(packages.len(), 6);
+        let glibc = packages.iter().find(|p| p.name == "glibc").unwrap();
+        assert_eq!(glibc.version, "2.44-2.fc45");
+        assert_eq!(glibc.installed_bytes, Some(7_486_751));
+        assert_eq!(glibc.explicit, None);
+        assert_eq!(parse_protected_list(protected), ["setup", "sudo"]);
+        let with_epoch = parse_rpm_query("perl\t4\t5.40.0-1\tx86_64\t10\t1\tPerl\n");
+        assert_eq!(with_epoch[0].version, "4:5.40.0-1");
+    }
+}

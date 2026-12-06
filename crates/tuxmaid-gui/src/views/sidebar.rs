@@ -39,6 +39,7 @@ pub enum NavTab {
     History,
     Services,
     Startup,
+    Packages,
     Settings,
 }
 
@@ -66,6 +67,7 @@ const ANALYSIS_TABS: &[NavTab] = &[
 const SYSTEM_TABS: &[NavTab] = &[
     NavTab::Services,
     NavTab::Startup,
+    NavTab::Packages,
     NavTab::History,
     NavTab::Settings,
 ];
@@ -89,6 +91,7 @@ impl NavTab {
                 Self::History => "History & Recovery",
                 Self::Services => "Services",
                 Self::Startup => "Startup Apps",
+                Self::Packages => "Packages",
                 Self::Settings => "Settings",
             },
             language,
@@ -112,6 +115,7 @@ impl NavTab {
             Self::History => Icon::History,
             Self::Services => Icon::Service,
             Self::Startup => Icon::Startup,
+            Self::Packages => Icon::Package,
             Self::Settings => Icon::Settings,
         }
     }

@@ -1,0 +1,96 @@
+Installed From  : None
+Name            : bash
+Version         : 5.3.20-2
+Description     : The GNU Bourne Again shell
+Architecture    : x86_64_v3
+URL             : https://www.gnu.org/software/bash/bash.html
+Licenses        : GPL-3.0-or-later
+Groups          : None
+Provides        : sh
+Depends On      : readline  libreadline.so=8-64  glibc  ncurses
+Optional Deps   : bash-completion: for tab completion [installed]
+Required By     : base  pacman  systemd
+Optional For    : None
+Conflicts With  : None
+Replaces        : None
+Installed Size  : 9.68 MiB
+Packager        : CachyOS <admin@cachyos.org>
+Build Date      : Sat Sep 26 14:53:47 2026
+Install Date    : Wed Oct 28 16:55:06 2026
+Install Reason  : Installed as a dependency for another package
+Install Script  : Yes
+Validated By    : Signature
+
+Installed From  : cachyos
+Name            : pacman
+Version         : 7.1.0.r9.g54d9411-6
+Description     : A library-based package manager with dependency support. CachyOS fork.
+Architecture    : x86_64
+URL             : https://www.archlinux.org/pacman/
+Licenses        : GPL-2.0-or-later
+Groups          : None
+Provides        : libalpm.so=16-64
+Depends On      : bash  coreutils  curl  libcurl.so=4-64  gawk  gettext  glibc  gnupg  gpgme  libgpgme.so=45-64  grep  libarchive  libarchive.so=13-64  openssl  libcrypto.so=4-64  pacman-mirrorlist  systemd  libmakepkg-dropins
+Optional Deps   : base-devel: required to use makepkg [installed]
+                  perl-locale-gettext: translation support in makepkg-template
+                  ttf-firacode-nerd: for a pretty progress bar in makepkg
+                  ttf-iosevka-nerd: for a pretty progress bar in makepkg
+                  ttf-juliamono-nerd-font: for a pretty progress bar in makepkg
+Required By     : base
+Optional For    : None
+Conflicts With  : None
+Replaces        : None
+Installed Size  : 10.15 MiB
+Packager        : CachyOS <admin@cachyos.org>
+Build Date      : Sat Nov  7 11:16:50 2026
+Install Date    : Wed Nov 11 21:50:54 2026
+Install Reason  : Installed as a dependency for another package
+Install Script  : No
+Validated By    : Signature
+
+Installed From  : None
+Name            : linux-api-headers
+Version         : 1:7.1-1
+Description     : Kernel headers sanitized for use in userspace
+Architecture    : x86_64_v3
+URL             : https://www.gnu.org/software/libc
+Licenses        : GPL-2.0-only
+Groups          : None
+Provides        : None
+Depends On      : None
+Optional Deps   : None
+Required By     : glibc
+Optional For    : None
+Conflicts With  : None
+Replaces        : None
+Installed Size  : 6.95 MiB
+Packager        : CachyOS <admin@cachyos.org>
+Build Date      : Sat Jun 27 14:14:58 2026
+Install Date    : Wed Oct 28 16:55:05 2026
+Install Reason  : Installed as a dependency for another package
+Install Script  : No
+Validated By    : Signature
+
+Installed From  : core
+Name            : base
+Version         : 3-3
+Description     : Minimal package set to define a basic Arch Linux installation
+Architecture    : any
+URL             : https://www.archlinux.org
+Licenses        : GPL
+Groups          : None
+Provides        : None
+Depends On      : filesystem  gcc-libs  glibc  bash  coreutils  file  findutils  gawk  grep  procps-ng  sed  tar  gettext  pciutils  psmisc  shadow  util-linux  bzip2  gzip  xz  licenses  pacman  archlinux-keyring  systemd  systemd-sysvcompat  iputils  iproute2
+Optional Deps   : linux: bare metal support
+Required By     : None
+Optional For    : None
+Conflicts With  : None
+Replaces        : None
+Installed Size  : 0.00 B
+Packager        : Jan Alexander Steffens (heftig) <heftig@archlinux.org>
+Build Date      : Fri Feb  6 10:32:26 2026
+Install Date    : Wed Oct 28 16:55:08 2026
+Install Reason  : Explicitly installed
+Install Script  : No
+Validated By    : Signature
+

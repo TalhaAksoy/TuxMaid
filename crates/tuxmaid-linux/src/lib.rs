@@ -12,6 +12,7 @@ pub mod dmi;
 pub mod gpu;
 pub mod host;
 pub mod monitor;
+pub mod packages;
 pub mod power;
 pub mod process;
 pub mod procfs;

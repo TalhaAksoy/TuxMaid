@@ -27,6 +27,7 @@ use crate::views::history::{render_history_view, HistoryAction, HistoryViewState
 use crate::views::large_files::{render_large_files_view, LargeFilesAction, LargeFilesViewState};
 use crate::views::memory::{render_memory_view, MemoryAction, MemoryViewState};
 use crate::views::monitor::{render_monitor_view, MonitorAction};
+use crate::views::packages::{render_packages_view, PackagesAction, PackagesViewState};
 use crate::views::project_purge::{
     render_project_purge_view, ProjectPurgeAction, ProjectPurgeViewState,
 };
@@ -125,6 +126,12 @@ enum WorkerMessage {
     ServiceJournalLoaded(String, Result<String, String>),
     ReviewStaged(Box<Result<StagedOperation, String>>),
     StartupLoaded(Vec<tuxmaid_linux::autostart::AutostartEntry>),
+    PackagesLoaded(
+        Vec<(
+            tuxmaid_linux::packages::Manager,
+            Result<tuxmaid_core::packages::PackageInventory, String>,
+        )>,
+    ),
     GpuSampled(Vec<GpuStatus>),
     HardwareLoaded(Result<Box<HardwareInfo>, String>),
     OperationFinished(Result<OperationReport, String>),
@@ -192,6 +199,7 @@ pub struct TuxMaidGuiApp {
     pub monitor_state: MonitorState,
     pub services_state: ServicesViewState,
     pub startup_state: StartupViewState,
+    pub packages_state: PackagesViewState,
     /// How many Storage Treemap walks were started; lets tests observe a rescan even when the
     /// walk already finished before the assertion runs.
     #[cfg(test)]
@@ -251,6 +259,7 @@ impl TuxMaidGuiApp {
             monitor_state: MonitorState::default(),
             services_state: ServicesViewState::default(),
             startup_state: StartupViewState::default(),
+            packages_state: PackagesViewState::default(),
             #[cfg(test)]
             treemap_scans_started: 0,
             system_monitor: Arc::new(std::sync::Mutex::new(
@@ -556,6 +565,18 @@ impl TuxMaidGuiApp {
                 });
             }
         }
+    }
+
+    fn start_packages_load(&mut self, ctx: &egui::Context) {
+        if self.packages_state.loading {
+            return;
+        }
+        self.packages_state.loading = true;
+        self.spawn(ctx, |tx| {
+            let inventories =
+                std::panic::catch_unwind(tuxmaid_core::packages::load_all).unwrap_or_default();
+            let _ = tx.send(WorkerMessage::PackagesLoaded(inventories));
+        });
     }
 
     fn start_startup_load(&mut self, ctx: &egui::Context) {
@@ -1249,6 +1270,11 @@ impl TuxMaidGuiApp {
                     self.startup_state.loaded = true;
                     self.startup_state.entries = entries;
                 }
+                WorkerMessage::PackagesLoaded(inventories) => {
+                    self.packages_state.loading = false;
+                    self.packages_state.loaded = true;
+                    self.packages_state.inventories = inventories;
+                }
                 WorkerMessage::MonitorSampled(result) => {
                     self.monitor_state.sampling = false;
                     match result {
@@ -1417,6 +1443,7 @@ impl TuxMaidGuiApp {
             NavTab::History => self.history_state.is_loading,
             NavTab::Services => self.services_state.loading,
             NavTab::Startup => self.startup_state.loading,
+            NavTab::Packages => self.packages_state.loading,
             NavTab::Settings => false,
         };
         if busy {
@@ -1448,6 +1475,7 @@ impl TuxMaidGuiApp {
             NavTab::History => self.start_history_load(ctx),
             NavTab::Services => self.start_services_load(ctx),
             NavTab::Startup => self.start_startup_load(ctx),
+            NavTab::Packages => self.start_packages_load(ctx),
             NavTab::Settings => {}
         }
     }
@@ -1503,6 +1531,7 @@ impl TuxMaidGuiApp {
             NavTab::History => self.start_history_load(ctx),
             NavTab::Services => self.start_services_load(ctx),
             NavTab::Startup => self.start_startup_load(ctx),
+            NavTab::Packages => self.start_packages_load(ctx),
             _ => {}
         }
     }
@@ -2054,6 +2083,16 @@ impl TuxMaidGuiApp {
                             self.language,
                         );
                         self.handle_startup_action(action, ctx);
+                    }
+                    NavTab::Packages => {
+                        if let PackagesAction::Refresh = render_packages_view(
+                            ui,
+                            &self.theme_mode,
+                            &mut self.packages_state,
+                            self.language,
+                        ) {
+                            self.start_packages_load(ctx);
+                        }
                     }
                     NavTab::Settings => {
                         let action = render_settings_view(

@@ -9,6 +9,7 @@ pub mod history;
 pub mod large_files;
 pub mod memory;
 pub mod monitor;
+pub mod packages;
 pub mod project_purge;
 pub mod services;
 pub mod settings;

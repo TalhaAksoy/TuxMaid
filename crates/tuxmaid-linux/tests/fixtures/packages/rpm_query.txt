@@ -1,0 +1,9 @@
+bash	(none)	5.3.15-2.fc45	x86_64	8865529	1793515654	The GNU Bourne Again shell
+coreutils	(none)	9.11-6.fc45	x86_64	6168509	1793515655	A set of basic GNU tools commonly used in shell scripts
+glibc	(none)	2.44-2.fc45	x86_64	7486751	1793515654	The GNU libc libraries
+rpm	(none)	6.1.0-1.fc45	x86_64	3203411	1793515658	The RPM package management system
+setup	(none)	2.15.1-2.fc45	noarch	743055	1793515654	A set of system configuration and setup files
+dnf5	(none)	5.4.6.0-3.fc45	x86_64	3603804	1793515658	Command-line package manager
+---
+setup
+sudo

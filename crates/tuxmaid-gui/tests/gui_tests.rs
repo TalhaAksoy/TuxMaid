@@ -594,7 +594,8 @@ fn original_logo_is_embedded_and_transparent_padding_is_removed() {
 #[test]
 fn sidebar_navigation_covers_every_view_once() {
     let tabs = navigation_tabs().collect::<Vec<_>>();
-    assert_eq!(tabs.len(), 16, "all 16 views must stay in the sidebar");
+    assert_eq!(tabs.len(), 17, "all 17 views must stay in the sidebar");
+    assert!(tabs.contains(&NavTab::Packages), "Packages is reachable");
     for tab in &tabs {
         assert_eq!(
             tabs.iter().filter(|candidate| *candidate == tab).count(),

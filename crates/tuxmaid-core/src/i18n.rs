@@ -1013,6 +1013,40 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         );
         // END catalogue block: REVIEW_GUARD
 
+        // BEGIN catalogue block: packages
+        for (en, tr) in [
+            ("Packages", "Paketler"),
+            ("Installed packages, read from your distribution's own package manager. Read-only in this version: nothing is installed, removed or cleaned.", "Kurulu paketler, dağıtımınızın kendi paket yöneticisinden okunur. Bu sürümde yalnızca okunur: hiçbir şey kurulmaz, kaldırılmaz veya temizlenmez."),
+            ("Reading the package database…", "Paket veritabanı okunuyor…"),
+            ("No supported package manager was found (pacman, dpkg or rpm).", "Desteklenen bir paket yöneticisi bulunamadı (pacman, dpkg veya rpm)."),
+            ("The package list could not be read", "Paket listesi okunamadı"),
+            ("packages", "paket"),
+            ("essential", "temel"),
+            ("orphans", "sahipsiz"),
+            ("Installed size reported by the package manager:", "Paket yöneticisinin bildirdiği kurulu boyut:"),
+            ("Download cache:", "İndirme önbelleği:"),
+            ("unavailable", "kullanılamıyor"),
+            ("Installed on request", "İstekle kurulanlar"),
+            ("Dependencies", "Bağımlılıklar"),
+            ("Orphans", "Sahipsizler"),
+            ("Essential", "Temel"),
+            ("No package matches.", "Eşleşen paket yok."),
+            ("installed on request", "istekle kuruldu"),
+            ("dependency", "bağımlılık"),
+            ("install reason not recorded", "kurulma nedeni kayıtlı değil"),
+            ("orphan: nothing requires it", "sahipsiz: hiçbir paket gerektirmiyor"),
+            ("size unknown", "boyut bilinmiyor"),
+            ("part of the base system", "temel sistemin parçası"),
+            ("an installed kernel", "kurulu bir çekirdek"),
+            ("marked Essential by the distribution", "dağıtım tarafından Essential olarak işaretli"),
+            ("required priority", "required önceliğinde"),
+            ("protected by the package manager", "paket yöneticisi tarafından korunuyor"),
+            ("core of the system", "sistemin çekirdek bileşeni"),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: packages
+
         m
     });
 

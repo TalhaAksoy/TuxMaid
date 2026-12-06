@@ -1,0 +1,10 @@
+apt	2.8.4ubuntu0.1	4108	no	required	ii 	commandline package manager
+bash	5.2.21-2ubuntu4	1900	yes	required	ii 	GNU Bourne Again SHell
+coreutils	9.4-3ubuntu6.3	6944	yes	required	ii 	GNU core utilities
+gzip	1.12-1ubuntu3.2	244	yes	required	ii 	GNU compression utilities
+libc6	2.39-0ubuntu8.12	13433	no	optional	ii 	GNU C Library: Shared libraries
+---
+Package: libdb5.3t64
+Architecture: amd64
+Auto-Installed: 1
+

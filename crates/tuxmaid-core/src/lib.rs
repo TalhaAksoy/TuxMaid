@@ -13,6 +13,7 @@ pub mod large_files;
 pub mod memory;
 pub mod models;
 pub mod operations;
+pub mod packages;
 pub mod purge;
 pub mod recovery;
 pub mod reporting;
