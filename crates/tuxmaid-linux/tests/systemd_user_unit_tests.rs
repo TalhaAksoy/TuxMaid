@@ -7,7 +7,14 @@ use std::time::{Duration, Instant};
 use tuxmaid_linux::systemd::{apply, list_units, unit_details, Scope, UnitAction};
 
 fn user_manager_available() -> bool {
-    tuxmaid_linux::systemd::available() && list_units(Scope::User).is_ok()
+    let available = tuxmaid_linux::systemd::available() && list_units(Scope::User).is_ok();
+    // On a developer machine the real path must run: set TUXMAID_REQUIRE_USER_MANAGER=1 so a
+    // silent skip becomes a failure.
+    assert!(
+        available || std::env::var_os("TUXMAID_REQUIRE_USER_MANAGER").is_none(),
+        "TUXMAID_REQUIRE_USER_MANAGER is set but no systemd user manager is reachable"
+    );
+    available
 }
 
 fn wait_for_state(unit: &str, wanted: &[&str]) -> String {

@@ -10,6 +10,7 @@ pub mod large_files;
 pub mod memory;
 pub mod monitor;
 pub mod project_purge;
+pub mod services;
 pub mod settings;
 pub mod sidebar;
 pub mod smart_clean;

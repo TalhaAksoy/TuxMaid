@@ -19,6 +19,7 @@ pub mod review;
 pub mod safety;
 pub mod scan_utils;
 pub mod scanner;
+pub mod services;
 pub mod smart_downloads;
 pub mod system;
 pub mod trash;

@@ -921,6 +921,63 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         }
         // END catalogue block: phase3-smart
 
+        // BEGIN catalogue block: phase4-services
+        for (en, tr) in [
+            ("Conflicts with", "Çakıştığı birimler"),
+            ("No journal entries visible to you.", "Size görünür günlük kaydı yok."),
+            ("Reading systemd units…", "systemd birimleri okunuyor…"),
+            ("Required by", "Gerektiren birimler"),
+            ("Requires", "Gerektirdikleri"),
+            ("Select a unit to see its state, dependencies and logs.", "Durumunu, bağımlılıklarını ve günlüklerini görmek için bir birim seçin."),
+            ("Services", "Servisler"),
+            ("Services are unavailable", "Servisler kullanılamıyor"),
+            ("Show recent logs", "Son günlükleri göster"),
+            ("Startup", "Başlangıç"),
+            ("systemd services and timers. Every change is reviewed; essential services cannot be stopped.", "systemd servisleri ve zamanlayıcıları. Her değişiklik incelenir; temel servisler durdurulamaz."),
+            ("units", "birim"),
+            ("User", "Kullanıcı"),
+            ("Wanted by", "İsteyen birimler"),
+            ("Wants", "İstedikleri"),
+            ("system message bus", "sistem mesaj yolu"),
+            ("core systemd service", "temel systemd servisi"),
+            ("authorization service", "yetkilendirme servisi"),
+            ("user session manager", "kullanıcı oturum yöneticisi"),
+            ("early boot service", "erken önyükleme servisi"),
+            ("recovery service", "kurtarma servisi"),
+            ("session message bus", "oturum mesaj yolu"),
+            ("desktop session", "masaüstü oturumu"),
+            ("audio and screen sharing", "ses ve ekran paylaşımı"),
+            ("desktop portal", "masaüstü portalı"),
+            ("credential agent", "kimlik bilgisi aracısı"),
+            ("Can disrupt networking", "Ağ bağlantısını kesebilir"),
+            ("Can disrupt logins", "Oturum açmayı engelleyebilir"),
+            ("Can end the graphical session", "Grafik oturumu sonlandırabilir"),
+            ("Can disrupt storage", "Depolamayı aksatabilir"),
+            ("Can change booting", "Önyüklemeyi değiştirebilir"),
+            ("Running", "Çalışan"),
+            ("Timers", "Zamanlayıcılar"),
+            ("Start", "Başlat"),
+            ("Restart", "Yeniden başlat"),
+            ("Enable", "Etkinleştir"),
+            ("Disable", "Devre dışı bırak"),
+            ("Start service", "Servisi başlat"),
+            ("Stop service", "Servisi durdur"),
+            ("Restart service", "Servisi yeniden başlat"),
+            ("Enable at startup", "Başlangıçta etkinleştir"),
+            ("Disable at startup", "Başlangıçta devre dışı bırak"),
+            ("systemd asks for administrator authorization in your desktop's own dialog. TuxMaid never uses sudo.", "systemd, masaüstünüzün kendi penceresinde yönetici yetkisi ister. TuxMaid asla sudo kullanmaz."),
+            ("Runs in your user session; no administrator authorization is needed.", "Kullanıcı oturumunuzda çalışır; yönetici yetkisi gerekmez."),
+            ("Nothing is deleted. The opposite action restores the previous state.", "Hiçbir şey silinmez. Ters işlem önceki durumu geri getirir."),
+            ("I understand this can disconnect the network, including remote sessions.", "Bunun uzak oturumlar dahil ağ bağlantısını kesebileceğini anlıyorum."),
+            ("I understand this can end logins or prevent new ones.", "Bunun oturumları sonlandırabileceğini veya yeni oturum açmayı engelleyebileceğini anlıyorum."),
+            ("I understand this can end the graphical session immediately.", "Bunun grafik oturumu hemen sonlandırabileceğini anlıyorum."),
+            ("I understand this can detach or stop managing disks and volumes.", "Bunun diskleri ve birimleri ayırabileceğini veya yönetimini durdurabileceğini anlıyorum."),
+            ("I understand this can change how the system boots.", "Bunun sistemin nasıl önyükleneceğini değiştirebileceğini anlıyorum."),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: phase4-services
+
         m
     });
 

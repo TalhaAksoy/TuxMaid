@@ -39,13 +39,14 @@ reuse plan, Stacer feature surface.
 - [x] GPU providers (NVIDIA via nvidia-smi, AMD sysfs, Intel frequency) that never wake a sleeping GPU
 - [x] Hardware & Health: machine/firmware (DMI), CPU, memory, GPUs, disks, battery, hwmon sensors
 - [ ] Process manager: tree view, per-process CPU history
-- [ ] SMART/NVMe health via UDisks2 and smartctl JSON; user-initiated self-tests
+- [x] SMART/NVMe health via UDisks2 (NVMe verified, ATA unverified)
+- [ ] User-initiated self-tests; smartctl JSON for drives UDisks2 cannot read
 
 ## Phase 4 — System administration
 
 - [ ] Package providers: pacman, APT, DNF, Zypper, Flatpak, Snap (read-only first)
 - [ ] Reviewed uninstall and cache cleaning through a minimal Polkit-authorized helper
-- [ ] systemd system/user services and timers over D-Bus (Polkit), logs, dependency inspection
+- [x] systemd system/user services and timers over D-Bus, logs, dependency inspection, reviewed actions (system-unit mutations unverified)
 - [ ] XDG autostart manager; hosts editor with validation, backup and atomic write
 
 ## Phase 5 — Advanced

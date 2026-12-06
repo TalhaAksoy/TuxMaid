@@ -30,6 +30,7 @@ use crate::views::monitor::{render_monitor_view, MonitorAction};
 use crate::views::project_purge::{
     render_project_purge_view, ProjectPurgeAction, ProjectPurgeViewState,
 };
+use crate::views::services::{render_services_view, ServicesAction, ServicesViewState};
 use crate::views::settings::{render_settings_view, SettingsAction, SettingsViewState};
 use crate::views::sidebar::{
     render_sidebar_with_status, NavTab, SidebarDiskSummary, SIDEBAR_WIDTH,
@@ -112,6 +113,13 @@ enum WorkerMessage {
     BrowserScanned(u64, Result<Vec<BrowserProfileReport>, String>),
     HistoryLoaded(HistoryResult),
     MonitorSampled(Result<Box<LiveSnapshot>, String>),
+    ServicesLoaded(
+        tuxmaid_linux::systemd::Scope,
+        Result<Vec<tuxmaid_core::services::ServiceRow>, String>,
+    ),
+    ServiceDetailsLoaded(String, Result<tuxmaid_linux::systemd::UnitDetails, String>),
+    ServiceJournalLoaded(String, Result<String, String>),
+    ReviewStaged(Box<Result<StagedOperation, String>>),
     GpuSampled(Vec<GpuStatus>),
     HardwareLoaded(Result<Box<HardwareInfo>, String>),
     OperationFinished(Result<OperationReport, String>),
@@ -177,6 +185,7 @@ pub struct TuxMaidGuiApp {
     worker_rx: Receiver<WorkerMessage>,
     auto_started: HashSet<NavTab>,
     pub monitor_state: MonitorState,
+    pub services_state: ServicesViewState,
     /// How many Storage Treemap walks were started; lets tests observe a rescan even when the
     /// walk already finished before the assertion runs.
     #[cfg(test)]
@@ -234,6 +243,7 @@ impl TuxMaidGuiApp {
             worker_rx,
             auto_started: HashSet::new(),
             monitor_state: MonitorState::default(),
+            services_state: ServicesViewState::default(),
             #[cfg(test)]
             treemap_scans_started: 0,
             system_monitor: Arc::new(std::sync::Mutex::new(
@@ -461,6 +471,75 @@ impl TuxMaidGuiApp {
         }
         if !self.monitor_state.paused {
             ctx.request_repaint_after(self.monitor_state.refresh.duration());
+        }
+    }
+
+    fn start_services_load(&mut self, ctx: &egui::Context) {
+        if self.services_state.loading {
+            return;
+        }
+        self.services_state.loading = true;
+        self.invalidate_reviews_for("services");
+        let scope = self.services_state.scope;
+        self.spawn(ctx, move |tx| {
+            let result = std::panic::catch_unwind(move || tuxmaid_core::services::list(scope))
+                .unwrap_or_else(|_| Err("service listing panicked".into()));
+            let _ = tx.send(WorkerMessage::ServicesLoaded(scope, result));
+        });
+    }
+
+    fn start_service_details(&mut self, unit: String, ctx: &egui::Context) {
+        self.services_state.details_loading = true;
+        self.services_state.journal = None;
+        let scope = self.services_state.scope;
+        self.spawn(ctx, move |tx| {
+            let result =
+                std::panic::catch_unwind(|| tuxmaid_linux::systemd::unit_details(scope, &unit))
+                    .unwrap_or_else(|_| Err("unit details panicked".into()));
+            let _ = tx.send(WorkerMessage::ServiceDetailsLoaded(unit, result));
+        });
+    }
+
+    fn handle_services_action(&mut self, action: ServicesAction, ctx: &egui::Context) {
+        match action {
+            ServicesAction::None => {}
+            ServicesAction::Refresh => self.start_services_load(ctx),
+            ServicesAction::SetScope(scope) => {
+                if self.services_state.scope != scope {
+                    self.services_state.scope = scope;
+                    self.services_state.rows.clear();
+                    self.services_state.selected = None;
+                    self.services_state.details = None;
+                    self.services_state.journal = None;
+                    self.start_services_load(ctx);
+                }
+            }
+            ServicesAction::Select(unit) => {
+                self.services_state.selected = Some(unit.clone());
+                self.start_service_details(unit, ctx);
+            }
+            ServicesAction::LoadJournal(unit) => {
+                self.services_state.journal_loading = true;
+                let scope = self.services_state.scope;
+                self.spawn(ctx, move |tx| {
+                    let result = std::panic::catch_unwind(|| {
+                        tuxmaid_linux::systemd::journal(scope, &unit, 200)
+                    })
+                    .unwrap_or_else(|_| Err("journal reader panicked".into()));
+                    let _ = tx.send(WorkerMessage::ServiceJournalLoaded(unit, result));
+                });
+            }
+            ServicesAction::Stage(unit, verb) => {
+                let scope = self.services_state.scope;
+                // Staging asks systemd for the unit's current state, so it runs on a worker.
+                self.spawn(ctx, move |tx| {
+                    let staged = std::panic::catch_unwind(|| {
+                        OperationService::default().stage_service(scope, &unit, verb)
+                    })
+                    .unwrap_or_else(|_| Err("service staging panicked".into()));
+                    let _ = tx.send(WorkerMessage::ReviewStaged(Box::new(staged)));
+                });
+            }
         }
     }
 
@@ -1084,6 +1163,43 @@ impl TuxMaidGuiApp {
                         Err(error) => self.set_error(error),
                     }
                 }
+                WorkerMessage::ServicesLoaded(scope, result) => {
+                    if scope != self.services_state.scope {
+                        continue;
+                    }
+                    self.services_state.loading = false;
+                    match result {
+                        Ok(rows) => {
+                            self.services_state.rows = rows;
+                            self.services_state.error = None;
+                        }
+                        Err(error) => self.services_state.error = Some(error),
+                    }
+                }
+                WorkerMessage::ServiceDetailsLoaded(unit, result) => {
+                    if self.services_state.selected.as_deref() != Some(unit.as_str()) {
+                        continue;
+                    }
+                    self.services_state.details_loading = false;
+                    match result {
+                        Ok(details) => self.services_state.details = Some(details),
+                        Err(error) => {
+                            self.services_state.details = None;
+                            self.set_error(error);
+                        }
+                    }
+                }
+                WorkerMessage::ServiceJournalLoaded(unit, result) => {
+                    if self.services_state.selected.as_deref() != Some(unit.as_str()) {
+                        continue;
+                    }
+                    self.services_state.journal_loading = false;
+                    match result {
+                        Ok(text) => self.services_state.journal = Some(text),
+                        Err(error) => self.services_state.journal = Some(error),
+                    }
+                }
+                WorkerMessage::ReviewStaged(staged) => self.open_review(*staged, false),
                 WorkerMessage::MonitorSampled(result) => {
                     self.monitor_state.sampling = false;
                     match result {
@@ -1250,6 +1366,7 @@ impl TuxMaidGuiApp {
             NavTab::SmartDownloads => self.downloads_state.is_scanning,
             NavTab::BrowserPrivacy => self.browser_state.is_scanning,
             NavTab::History => self.history_state.is_loading,
+            NavTab::Services => self.services_state.loading,
             NavTab::Settings => false,
         };
         if busy {
@@ -1279,6 +1396,7 @@ impl TuxMaidGuiApp {
             }
             NavTab::BrowserPrivacy => self.start_browser_scan(ctx),
             NavTab::History => self.start_history_load(ctx),
+            NavTab::Services => self.start_services_load(ctx),
             NavTab::Settings => {}
         }
     }
@@ -1303,6 +1421,12 @@ impl TuxMaidGuiApp {
             }
             ("browser", NavTab::BrowserPrivacy) => self.start_browser_scan(ctx),
             ("restore", NavTab::History) => self.start_history_load(ctx),
+            ("services", NavTab::Services) => {
+                self.start_services_load(ctx);
+                if let Some(unit) = self.services_state.selected.clone() {
+                    self.start_service_details(unit, ctx);
+                }
+            }
             _ => {}
         }
     }
@@ -1321,6 +1445,7 @@ impl TuxMaidGuiApp {
             NavTab::MemoryManagement => self.start_memory_refresh(ctx),
             NavTab::BrowserPrivacy => self.start_browser_scan(ctx),
             NavTab::History => self.start_history_load(ctx),
+            NavTab::Services => self.start_services_load(ctx),
             _ => {}
         }
     }
@@ -1573,6 +1698,7 @@ fn operation_headline(report: &OperationReport) -> &'static str {
         || report.reclaimed_bytes > 0
         || !report.removed_entries.is_empty()
         || report.scope == "memory"
+        || report.scope == "services"
         || report.scope == "restore";
     if report.failed == 0 && report.skipped == 0 {
         "Operation completed."
@@ -1840,6 +1966,15 @@ impl eframe::App for TuxMaidGuiApp {
                         );
                         self.handle_history_action(action, ctx);
                     }
+                    NavTab::Services => {
+                        let action = render_services_view(
+                            ui,
+                            &self.theme_mode,
+                            &mut self.services_state,
+                            self.language,
+                        );
+                        self.handle_services_action(action, ctx);
+                    }
                     NavTab::Settings => {
                         let action = render_settings_view(
                             ui,
@@ -1882,6 +2017,9 @@ impl eframe::App for TuxMaidGuiApp {
             || self.downloads_state.is_scanning
             || self.browser_state.is_scanning
             || self.history_state.is_loading
+            || self.services_state.loading
+            || self.services_state.details_loading
+            || self.services_state.journal_loading
         {
             ctx.request_repaint_after(Duration::from_millis(120));
         }

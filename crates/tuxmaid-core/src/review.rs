@@ -323,6 +323,66 @@ pub fn process_plan(proc: &ProcessInfo, force: bool) -> ReviewPlan {
     }
 }
 
+/// Review of one systemd verb on one unit.
+pub fn service_plan(
+    scope: tuxmaid_linux::systemd::Scope,
+    unit: &str,
+    action: tuxmaid_linux::systemd::UnitAction,
+    protection: crate::services::ServiceProtection,
+    details: &tuxmaid_linux::systemd::UnitDetails,
+) -> ReviewPlan {
+    use crate::services::ServiceProtection;
+    use tuxmaid_linux::systemd::{Scope, UnitAction};
+    let (scope_label, impact) = match scope {
+        Scope::System => (
+            "System",
+            "systemd asks for administrator authorization in your desktop's own dialog. TuxMaid never uses sudo.",
+        ),
+        Scope::User => (
+            "User",
+            "Runs in your user session; no administrator authorization is needed.",
+        ),
+    };
+    let action_label = match action {
+        UnitAction::Start => "Start service",
+        UnitAction::Stop => "Stop service",
+        UnitAction::Restart => "Restart service",
+        UnitAction::Enable => "Enable at startup",
+        UnitAction::Disable => "Disable at startup",
+    };
+    let disruptive = matches!(protection, ServiceProtection::Disruptive(_));
+    let opt_in_label = match protection {
+        ServiceProtection::Disruptive(disruption) => disruption.opt_in_key().to_string(),
+        _ => String::new(),
+    };
+    let item = ReviewItem {
+        key: format!("{scope_label}:{unit}:{}", action.name()),
+        label: unit.to_string(),
+        target: format!("{scope_label} · {unit}"),
+        action: action_label.into(),
+        reversibility: Reversibility::Permanent,
+        risk: if disruptive { "AGGRESSIVE" } else { "MODERATE" }.into(),
+        reason: format!(
+            "{} · {} / {} · {}",
+            details.description, details.active_state, details.sub_state, details.unit_file_state
+        ),
+        estimated_bytes: 0,
+        requires_app_closed: None,
+        user_data: false,
+    };
+    ReviewPlan {
+        scope: "services".into(),
+        title: format!("{action_label}: {unit}"),
+        items: vec![item],
+        impact: impact.into(),
+        estimate_note: "Nothing is deleted. The opposite action restores the previous state."
+            .into(),
+        total_bytes: 0,
+        requires_extra_opt_in: disruptive,
+        opt_in_label,
+    }
+}
+
 /// One file or folder a Trash plan moves, with the size measured when it was staged.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrashPlanEntry {

@@ -56,6 +56,12 @@ enum OperationKind {
         trash_path: PathBuf,
         original_path: PathBuf,
     },
+    Service {
+        scope: tuxmaid_linux::systemd::Scope,
+        unit: String,
+        action: tuxmaid_linux::systemd::UnitAction,
+        reviewed: tuxmaid_linux::systemd::UnitDetails,
+    },
     BrowserCaches {
         items: Vec<CleanupItem>,
     },
@@ -260,6 +266,29 @@ impl OperationService {
         self.stage(
             process_plan(&process, force),
             OperationKind::Process { process, force },
+        )
+    }
+
+    /// Review one systemd verb on one unit. Essential units are refused before a plan exists;
+    /// disruptive ones need the opt-in that names the consequence.
+    pub fn stage_service(
+        &self,
+        scope: tuxmaid_linux::systemd::Scope,
+        unit: &str,
+        action: tuxmaid_linux::systemd::UnitAction,
+    ) -> Result<StagedOperation, String> {
+        let protection = crate::services::action_allowed(scope, unit, action)?;
+        let details = tuxmaid_linux::systemd::unit_details(scope, unit)?;
+        crate::services::action_applies(&details, action)?;
+        let plan = crate::review::service_plan(scope, unit, action, protection, &details);
+        self.stage(
+            plan,
+            OperationKind::Service {
+                scope,
+                unit: unit.to_string(),
+                action,
+                reviewed: details,
+            },
         )
     }
 
@@ -504,6 +533,40 @@ impl OperationService {
                         process.name,
                         process.pid
                     ));
+                }
+                OperationKind::Service {
+                    scope,
+                    unit,
+                    action,
+                    reviewed,
+                } => {
+                    crate::services::action_allowed(scope, &unit, action)?;
+                    let current = tuxmaid_linux::systemd::unit_details(scope, &unit)?;
+                    // The unit must still be in the state the user reviewed; a unit that started,
+                    // stopped or changed its enablement since then gets a fresh review instead.
+                    if current.active_state != reviewed.active_state
+                        || current.unit_file_state != reviewed.unit_file_state
+                        || current.load_state != reviewed.load_state
+                    {
+                        return Err(format!(
+                            "{unit} changed since review ({} / {} -> {} / {}); nothing was done",
+                            reviewed.active_state,
+                            reviewed.unit_file_state,
+                            current.active_state,
+                            current.unit_file_state
+                        ));
+                    }
+                    crate::services::action_applies(&current, action)?;
+                    let reply = tuxmaid_linux::systemd::apply(scope, &unit, action)?;
+                    report
+                        .details
+                        .push(format!("{} {unit}: {reply}", action.name()));
+                    if let Ok(after) = tuxmaid_linux::systemd::unit_details(scope, &unit) {
+                        report.details.push(format!(
+                            "{unit} is now {} / {}",
+                            after.active_state, after.unit_file_state
+                        ));
+                    }
                 }
                 OperationKind::Restore {
                     trash_path,
