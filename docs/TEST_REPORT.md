@@ -46,7 +46,8 @@ No package was installed on any machine or published. AppImage and Flatpak are n
 
 | Run | Result |
 |---|---|
-| Reviewed short self-test on a Samsung 980 PRO through `smart_selftest_tests`, user-approved, 2026-12-06 | The KDE polkit agent showed the authentication dialog. It was not answered within busctl's 120 s, so it was cancelled, the operation failed, and the drive's self-test state stayed `success` / no percentage. **Nothing started** (fail-closed path verified with a real agent). The success path has **not** been run yet. |
+| Run 1: reviewed short self-test on a Samsung 980 PRO through `smart_selftest_tests`, user-approved, 2026-12-06 17:51 | The KDE polkit agent showed the authentication dialog. It was not answered within busctl's 120 s, so it was cancelled, the operation failed, and the drive's self-test state stayed `success` / no percentage. **Nothing started** (fail-closed path verified with a real agent). |
+| Run 2: the same, with the dialog approved, 18:21 | **Pass.** The agent logged "Dialog accepted … Completed: true" 3 s after the request. The operation was authorized, executed and audited, and the drive ran its short self-test for about two minutes. The test polled until the drive stopped reporting `inprogress`, and the drive's result was `success`. UDisks2's `SmartUpdated` timestamp is from the end of the run. Total 133 s. |
 
 ## P0 failure scenarios
 
@@ -68,7 +69,7 @@ No package was installed on any machine or published. AppImage and Flatpak are n
 | Concurrent instances | `concurrent_movers_of_the_same_name_never_overwrite_each_other` (4 movers on a barrier) | isolated home | pass 30/30. 19 of 20 runs failed before the creation-race fix |
 | Privileged: polkit no agent / deny / allow | `a_system_service_change_follows_the_polkit_decision` | systemd + polkit container | pass in all three phases |
 | Privileged: protected units refused before polkit | `protected_and_terminating_units_are_refused_before_polkit_is_asked` | container | pass |
-| Privileged: an interactive agent that is not approved | `smart_selftest_tests` (UDisks2 self-test) | this KDE desktop, real polkit agent | dialog shown, not answered in time, cancelled; nothing started on the drive. A deliberate "Cancel" click and a wrong password were not tried separately; system-service changes with a real agent: not run |
+| Privileged: interactive agent, not approved / approved | `smart_selftest_tests` (UDisks2 self-test) | this KDE desktop, real polkit agent | Not approved: the dialog was cancelled at the timeout and nothing started. Approved: the test started and ran to `success`. A deliberate "Cancel" click, a wrong password, and system-service changes with a real agent were not tried |
 | PID reuse | `process` tests with real children (changed start time is never signalled) | host | pass |
 
 ## Suites by crate

@@ -42,7 +42,9 @@ reuse plan, Stacer feature surface.
 - [x] Hardware & Health: machine/firmware (DMI), CPU, memory, GPUs, disks, battery, hwmon sensors
 - [x] Process manager: parent/child tree view, per-process CPU history next to memory history
 - [x] SMART/NVMe health via UDisks2 (NVMe verified, ATA unverified)
-- [ ] User-initiated self-tests; smartctl JSON for drives UDisks2 cannot read
+- [x] User-initiated short self-test, reviewed, through UDisks2 and polkit (NVMe verified on real
+      hardware; ATA path unverified)
+- [ ] Extended self-tests; smartctl JSON for drives UDisks2 cannot read
 
 ## Phase 4 — System administration
 

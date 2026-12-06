@@ -47,7 +47,7 @@ a person on a real desktop with real data.
 | Smart Downloads | Done | Linux installer suffixes |
 | Browser Privacy | Done | Chromium family + Firefox Linux layouts; site data never selectable |
 | Memory & CPU | Done | procfs sampler, cgroup app grouping, desktop-entry icons, pidfd termination |
-| Health & Doctor | Replaced | Hardware & Health: machine, CPU, memory, GPU, disks, battery, sensors, SMART via UDisks2 (NVMe verified; ATA unverified; self-tests not offered) |
+| Health & Doctor | Replaced | Hardware & Health: machine, CPU, memory, GPU, disks, battery, sensors, Btrfs allocation, SMART via UDisks2 (NVMe verified; ATA unverified); reviewed short self-test (verified on a real NVMe with the desktop's polkit agent; ATA self-test unverified) |
 | Time Machine snapshot thinning | Won't (replaced) | Replaced by Btrfs/Snapper/Timeshift module (Phase 5) |
 | History & Recovery | Done | Operations and "Restore from Trash" side by side; restores only items TuxMaid moved, to their recorded origin, while the Trash still holds that very object |
 | Settings, whitelist | Done | XDG config location |

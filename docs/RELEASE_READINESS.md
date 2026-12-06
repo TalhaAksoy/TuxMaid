@@ -28,10 +28,10 @@ try on disposable data and on the verified configuration below. It is not ready 
 
 ## What blocks BETA READY
 
-1. **Polkit with a real interactive agent.** One real-desktop run exists: the KDE agent's dialog
-   for the SMART self-test went unanswered and was cancelled, and nothing started. The approved
-   path, a wrong password, and system-service changes with a real agent are not yet run.
-   Container runs cover no-agent/deny/allow rules.
+1. **Polkit with a real interactive agent.** On this KDE desktop the SMART self-test has gone
+   through the real agent both ways. Unanswered: cancelled at the timeout, nothing started.
+   Approved: the test ran to `success`. Still not run: a wrong password, and system-service changes
+   with a real agent (containers covered no-agent, deny and allow for those).
 2. **Graphical sessions beyond KDE Wayland on the reference machine.** At least GNOME Wayland, an
    X11 session, and one non-Arch distribution, each run by a person on disposable data.
 3. **Package mutations.** Reviewed removal and cache cleaning are not implemented. Nothing should
