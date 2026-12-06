@@ -11,6 +11,7 @@ description = "Typed, read-only Linux platform providers for TuxMaid (procfs, sy
 
 [dependencies]
 libc = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]

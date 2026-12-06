@@ -15,7 +15,8 @@ use std::time::Duration;
 use crate::command::{run, CommandSpec};
 
 /// A native package manager whose database TuxMaid can read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Manager {
     Pacman,
     Dpkg,
@@ -161,6 +162,101 @@ pub fn pacman_orphans() -> Result<Vec<String>, String> {
             .collect()),
         1 if output.stdout.trim().is_empty() => Ok(Vec::new()),
         _ => Err(output.stderr.trim().to_string()),
+    }
+}
+
+/// A package name as the managers spell them: letters, digits and `@._+-:`, not starting with
+/// `-` (so it can never be read as an option).
+pub fn valid_package_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 256
+        && !name.starts_with('-')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '@' | '.' | '_' | '+' | '-' | ':'))
+}
+
+fn require_names(names: &[String]) -> Result<(), String> {
+    if names.is_empty() {
+        return Err("no package selected".into());
+    }
+    match names.iter().find(|name| !valid_package_name(name)) {
+        Some(bad) => Err(format!("{bad:?} is not a package name")),
+        None => Ok(()),
+    }
+}
+
+/// What `pacman -R` (no cascade) would remove: exactly the targets, or pacman's own refusal
+/// (for instance "removing X breaks dependency X required by Y"). Read-only.
+pub fn pacman_removal_preview(names: &[String]) -> Result<Vec<(String, String)>, String> {
+    require_names(names)?;
+    let mut args = vec!["-Rp", "--print-format", "%n %v"];
+    args.extend(names.iter().map(String::as_str));
+    let output = query("pacman", &args)?;
+    if !output.success() {
+        // pacman prints the reason ("removing X breaks dependency X required by Y") on stdout.
+        return Err(
+            format!("{}\n{}", output.stderr.trim(), output.stdout.trim())
+                .trim()
+                .to_string(),
+        );
+    }
+    Ok(parse_name_version_lines(&output.stdout))
+}
+
+pub fn parse_name_version_lines(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|line| {
+            let (name, version) = line.trim().split_once(' ')?;
+            Some((name.to_string(), version.trim().to_string()))
+        })
+        .collect()
+}
+
+/// What `dpkg --remove` would remove (`--simulate`): the package names, or dpkg's refusal
+/// ("dependency problems prevent removal"). Read-only.
+pub fn dpkg_removal_preview(names: &[String]) -> Result<Vec<String>, String> {
+    require_names(names)?;
+    let mut args = vec!["--simulate", "--remove"];
+    args.extend(names.iter().map(String::as_str));
+    let output = query("dpkg", &args)?;
+    let messages = without_dpkg_log_warning(&output.stderr);
+    if !output.success() {
+        return Err(messages);
+    }
+    Ok(parse_dpkg_simulated_removals(&output.stdout))
+}
+
+/// An unprivileged `dpkg --simulate` cannot open its log; that line is noise, not a refusal.
+fn without_dpkg_log_warning(stderr: &str) -> String {
+    stderr
+        .lines()
+        .filter(|line| !line.contains("could not open log"))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string()
+}
+
+/// `Would remove or purge nano (7.2-2ubuntu0.2) ...` → `nano`.
+pub fn parse_dpkg_simulated_removals(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|line| line.trim().strip_prefix("Would remove or purge "))
+        .filter_map(|rest| rest.split_whitespace().next())
+        .map(|name| name.split(':').next().unwrap_or(name).to_string())
+        .collect()
+}
+
+/// Whether `rpm -e` (no cascade) would succeed: `rpm -e --test`. Read-only.
+pub fn rpm_removal_check(names: &[String]) -> Result<(), String> {
+    require_names(names)?;
+    let mut args = vec!["-e", "--test"];
+    args.extend(names.iter().map(String::as_str));
+    let output = query("rpm", &args)?;
+    if output.success() {
+        Ok(())
+    } else {
+        Err(output.stderr.trim().to_string())
     }
 }
 
@@ -361,6 +457,42 @@ mod tests {
             env!("CARGO_MANIFEST_DIR")
         ))
         .expect("fixture")
+    }
+
+    #[test]
+    fn package_names_never_look_like_options() {
+        for good in [
+            "nano",
+            "lib32-glibc",
+            "gtk+3",
+            "python3.12",
+            "libc6:amd64",
+            "g++",
+        ] {
+            assert!(valid_package_name(good), "{good}");
+        }
+        for bad in ["", "-Rns", "--noconfirm", "a b", "a;b", "a/b", "$(x)"] {
+            assert!(!valid_package_name(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn captured_removal_previews_parse() {
+        // Captured in disposable Arch and Ubuntu containers.
+        assert_eq!(
+            parse_name_version_lines("nano 9.3-1\n"),
+            [("nano".to_string(), "9.3-1".to_string())]
+        );
+        assert_eq!(
+            parse_dpkg_simulated_removals(
+                "(Reading database ... 4454 files and directories currently installed.)\nWould remove or purge nano (7.2-2ubuntu0.2) ...\n"
+            ),
+            ["nano"]
+        );
+        assert_eq!(
+            without_dpkg_log_warning("dpkg: could not open log '/var/log/dpkg.log': Permission denied\ndpkg: dependency problems prevent removal of libtinfo6:amd64:"),
+            "dpkg: dependency problems prevent removal of libtinfo6:amd64:"
+        );
     }
 
     #[test]

@@ -12,7 +12,7 @@ use std::path::Path;
 
 use tuxmaid_core::privileged::{Request, Response, BACKUP_DIR, MAX_REQUEST_BYTES};
 
-const VERBS: &[&str] = &["hosts-write", "package-cache-clean"];
+const VERBS: &[&str] = &["hosts-write", "package-cache-clean", "package-remove"];
 /// Previous versions kept per file.
 const KEEP_BACKUPS: usize = 10;
 
@@ -80,7 +80,92 @@ fn run() -> Result<Response, String> {
             manager,
             expected_sha256,
         } => package_cache_clean(manager, &expected_sha256),
+        Request::PackageRemove { manager, targets } => package_remove(manager, &targets),
     }
+}
+
+/// Remove exactly the reviewed packages: each still installed in the reviewed version, none
+/// essential, the manager's simulation clean, then the manager's own non-cascading removal, and
+/// afterwards exactly these packages gone.
+fn package_remove(
+    manager: tuxmaid_linux::packages::Manager,
+    targets: &[tuxmaid_core::packages::RemovalTarget],
+) -> Result<Response, String> {
+    use tuxmaid_linux::command::{run, CommandSpec};
+    use tuxmaid_linux::packages::Manager;
+    let names: Vec<String> = targets.iter().map(|t| t.name.clone()).collect();
+    // Recomputes, as root, everything the review showed: installed, not essential, and the
+    // manager's own simulation removes exactly these.
+    let preview = tuxmaid_core::packages::removal_preview(manager, &names)?;
+    for target in targets {
+        let current = preview
+            .targets
+            .iter()
+            .find(|t| t.name == target.name)
+            .ok_or_else(|| format!("{} is no longer part of the plan", target.name))?;
+        if current.version != target.version {
+            return Err(format!(
+                "{} is now version {}, not the reviewed {}; nothing was removed",
+                target.name, current.version, target.version
+            ));
+        }
+    }
+    let (program, mut args): (&str, Vec<&str>) = match manager {
+        Manager::Pacman => {
+            if Path::new("/var/lib/pacman/db.lck").exists() {
+                return Err(
+                    "pacman is running (its database is locked); nothing was removed".into(),
+                );
+            }
+            ("pacman", vec!["-R", "--noconfirm"])
+        }
+        Manager::Dpkg => ("dpkg", vec!["--remove"]),
+        Manager::Rpm => ("rpm", vec!["-e"]),
+    };
+    args.extend(names.iter().map(String::as_str));
+    let before: std::collections::HashSet<String> = tuxmaid_linux::packages::installed(manager)?
+        .into_iter()
+        .map(|p| p.name)
+        .collect();
+    let spec = CommandSpec::system(program)
+        .ok_or_else(|| format!("{program} is not installed"))?
+        .args(&args)
+        .timeout(std::time::Duration::from_secs(900))
+        .output_limit(4 * 1024 * 1024);
+    let output = run(&spec).map_err(|e| e.to_string())?;
+    let after: std::collections::HashSet<String> = tuxmaid_linux::packages::installed(manager)?
+        .into_iter()
+        .map(|p| p.name)
+        .collect();
+    let mut removed: Vec<String> = before.difference(&after).cloned().collect();
+    removed.sort();
+    if !output.success() {
+        return Err(format!(
+            "{program} failed ({}); removed: {}",
+            output.stderr.trim(),
+            if removed.is_empty() {
+                "nothing".to_string()
+            } else {
+                removed.join(", ")
+            }
+        ));
+    }
+    let mut expected = names.clone();
+    expected.sort();
+    Ok(Response {
+        ok: removed == expected,
+        message: if removed == expected {
+            format!("{program} removed {}", removed.join(", "))
+        } else {
+            format!(
+                "{program} removed {} but the review was {}",
+                removed.join(", "),
+                expected.join(", ")
+            )
+        },
+        backup: None,
+        removed,
+    })
 }
 
 /// Run the manager's own cache cleaning if the cache is exactly as reviewed and the manager is

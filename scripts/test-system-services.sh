@@ -96,9 +96,13 @@ run_phase() {
     echo "-- phase $phase"
     phase_status=0
     for tests in "$@"; do
+        # "binary" runs every ignored test of the binary; "binary:name" runs only that test.
+        bin=${tests%%:*}
+        filter=""
+        [ "$bin" = "$tests" ] || filter="--exact ${tests#*:}"
         out=$(docker exec "$name" setpriv --reuid=1000 --regid=1000 --init-groups env -i \
             PATH=/usr/bin:/bin HOME=/home/tester TMPDIR=/tmp TUXMAID_POLKIT_PHASE="$phase" \
-            "/opt/tuxmaid/$tests" --ignored --test-threads=1 --nocapture 2>&1) && rc=0 || rc=$?
+            "/opt/tuxmaid/$bin" --ignored --test-threads=1 --nocapture $filter 2>&1) && rc=0 || rc=$?
         if [ $rc = 0 ]; then
             printf '%s\n' "$out" | grep -E '^test |test result|RELOAD_DENIAL'
         else
@@ -170,6 +174,17 @@ polkit.addRule(function(action, subject) {
 });
 EOF
 run_phase cache-allow privileged_helper_tests || status=1
+
+# Only package removal is allowed (last: it uninstalls `which` for good).
+set_rule <<'EOF'
+polkit.addRule(function(action, subject) {
+    if (subject.user == "tester" && action.id == "io.devopen.tuxmaid.package-remove") {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
+EOF
+run_phase remove-allow privileged_helper_tests:package_removal_follows_polkit_and_never_cascades || status=1
 
 echo "system service verification: $([ $status = 0 ] && echo passed || echo FAILED)"
 exit $status

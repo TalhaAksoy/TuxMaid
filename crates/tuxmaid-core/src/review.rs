@@ -439,6 +439,46 @@ pub fn hosts_plan(changes: &[String]) -> ReviewPlan {
     }
 }
 
+pub const OPT_IN_PACKAGE_REMOVAL: &str =
+    "I understand these packages are uninstalled and programs that use them may stop working.";
+
+/// Review of removing exactly these packages with the native manager (no cascade).
+pub fn package_removal_plan(preview: &crate::packages::RemovalPreview) -> ReviewPlan {
+    use tuxmaid_linux::packages::Manager;
+    let command = match preview.manager {
+        Manager::Pacman => "pacman -R",
+        Manager::Dpkg => "dpkg --remove",
+        Manager::Rpm => "rpm -e",
+    };
+    let items = preview
+        .targets
+        .iter()
+        .map(|target| ReviewItem {
+            key: format!("package:{}", target.name),
+            label: format!("{} {}", target.name, target.version),
+            target: target.name.clone(),
+            action: "Uninstall package".into(),
+            reversibility: Reversibility::Permanent,
+            risk: "AGGRESSIVE".into(),
+            reason: "No other installed package needs it (checked by the package manager)".into(),
+            estimated_bytes: target.bytes.unwrap_or(0),
+            requires_app_closed: None,
+            user_data: false,
+            identity: None,
+        })
+        .collect();
+    ReviewPlan {
+        scope: "packages".into(),
+        title: "Uninstall packages".into(),
+        items,
+        impact: format!("{command} removes exactly these packages, with administrator authorization. Nothing else is removed: the package manager refuses instead if another package needs one of them."),
+        estimate_note: "Reinstalling restores the programs; configuration changes you made may be kept or removed depending on the package manager.".into(),
+        total_bytes: preview.targets.iter().filter_map(|t| t.bytes).sum(),
+        requires_extra_opt_in: true,
+        opt_in_label: OPT_IN_PACKAGE_REMOVAL.into(),
+    }
+}
+
 /// Review of cleaning a package manager's download cache: one item per file the manager's own
 /// command will remove.
 pub fn package_cache_plan(preview: &crate::packages::CacheCleanPreview) -> ReviewPlan {

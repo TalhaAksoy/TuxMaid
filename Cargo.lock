@@ -3052,6 +3052,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tuxmaid-core",
+ "tuxmaid-linux",
 ]
 
 [[package]]
@@ -3059,6 +3060,7 @@ name = "tuxmaid-linux"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "serde",
  "serde_json",
  "tempfile",
 ]

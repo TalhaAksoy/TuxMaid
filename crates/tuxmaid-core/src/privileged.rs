@@ -29,6 +29,11 @@ pub enum Request {
         manager: crate::packages::CacheManager,
         expected_sha256: String,
     },
+    /// Remove exactly these installed packages (name and reviewed version) without cascading.
+    PackageRemove {
+        manager: tuxmaid_linux::packages::Manager,
+        targets: Vec<crate::packages::RemovalTarget>,
+    },
 }
 
 impl Request {
@@ -37,6 +42,7 @@ impl Request {
         match self {
             Self::HostsWrite { .. } => "hosts-write",
             Self::PackageCacheClean { .. } => "package-cache-clean",
+            Self::PackageRemove { .. } => "package-remove",
         }
     }
 }

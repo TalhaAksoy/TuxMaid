@@ -1174,6 +1174,20 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         }
         // END catalogue block: package-cache
 
+        // BEGIN catalogue block: package-removal
+        for (en, tr) in [
+            ("Remove…", "Kaldır…"),
+            ("Review removal of these orphans", "Bu sahipsiz paketlerin kaldırılmasını incele"),
+            ("Uninstall package", "Paketi kaldır"),
+            ("Uninstall packages", "Paketleri kaldır"),
+            ("No other installed package needs it (checked by the package manager)", "Başka hiçbir kurulu paket buna ihtiyaç duymuyor (paket yöneticisi denetledi)"),
+            ("Reinstalling restores the programs; configuration changes you made may be kept or removed depending on the package manager.", "Yeniden kurmak programları geri getirir; yaptığınız yapılandırma değişiklikleri paket yöneticisine göre korunabilir veya kaldırılabilir."),
+            ("I understand these packages are uninstalled and programs that use them may stop working.", "Bu paketlerin kaldırılacağını ve onları kullanan programların çalışmayı durdurabileceğini anlıyorum."),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: package-removal
+
         m
     });
 

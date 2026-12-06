@@ -2166,6 +2166,16 @@ impl TuxMaidGuiApp {
                         ) {
                             PackagesAction::None => {}
                             PackagesAction::Refresh => self.start_packages_load(ctx),
+                            PackagesAction::StageRemoval(manager, names) => {
+                                self.spawn(ctx, move |tx| {
+                                    let staged = std::panic::catch_unwind(|| {
+                                        OperationService::default()
+                                            .stage_package_removal(manager, &names)
+                                    })
+                                    .unwrap_or_else(|_| Err("removal staging panicked".into()));
+                                    let _ = tx.send(WorkerMessage::ReviewStaged(Box::new(staged)));
+                                });
+                            }
                             PackagesAction::StageCacheClean(manager) => {
                                 self.spawn(ctx, move |tx| {
                                     let staged = std::panic::catch_unwind(|| {

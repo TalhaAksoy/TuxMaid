@@ -40,4 +40,19 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/tuxmaid/tuxmaid-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">package-cache-clean</annotate>
   </action>
+
+  <action id="io.devopen.tuxmaid.package-remove">
+    <description>Uninstall packages</description>
+    <description xml:lang="tr">Paketleri kaldır</description>
+    <message>Authentication is required to uninstall the reviewed packages</message>
+    <message xml:lang="tr">İncelenen paketleri kaldırmak için kimlik doğrulama gerekiyor</message>
+    <icon_name>io.devopen.tuxmaid</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/tuxmaid/tuxmaid-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">package-remove</annotate>
+  </action>
 </policyconfig>

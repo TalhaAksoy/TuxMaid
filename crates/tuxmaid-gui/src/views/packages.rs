@@ -34,6 +34,8 @@ pub enum PackagesAction {
     Refresh,
     /// Review cleaning this manager's download cache with its own command.
     StageCacheClean(tuxmaid_core::packages::CacheManager),
+    /// Review uninstalling exactly these packages.
+    StageRemoval(Manager, Vec<String>),
 }
 
 fn matches(row: &PackageRow, filter: PackageFilter, search: &str) -> bool {
@@ -206,6 +208,25 @@ pub fn render_packages_view(
         ui.label(RichText::new(t("No package matches.")).color(theme.text_secondary()));
         return action;
     }
+    // Orphans are only ever removed by this explicit, reviewed choice.
+    if state.filter == PackageFilter::Orphans {
+        let orphans: Vec<String> = visible
+            .iter()
+            .filter(|row| row.essential.is_none())
+            .map(|row| row.name.clone())
+            .collect();
+        let label = format!(
+            "{} ({})",
+            t("Review removal of these orphans"),
+            orphans.len()
+        );
+        if !orphans.is_empty()
+            && crate::views::widgets::quiet_button(ui, theme, &label, true).clicked()
+        {
+            action = PackagesAction::StageRemoval(inventory.manager, orphans);
+        }
+        ui.add_space(space::XS);
+    }
 
     let row_height = 46.0;
     egui::ScrollArea::vertical()
@@ -257,6 +278,20 @@ pub fn render_packages_view(
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
+                                    if row.essential.is_none()
+                                        && crate::views::widgets::quiet_button(
+                                            ui,
+                                            theme,
+                                            t("Remove…"),
+                                            true,
+                                        )
+                                        .clicked()
+                                    {
+                                        action = PackagesAction::StageRemoval(
+                                            inventory.manager,
+                                            vec![row.name.clone()],
+                                        );
+                                    }
                                     ui.label(
                                         RichText::new(
                                             row.bytes

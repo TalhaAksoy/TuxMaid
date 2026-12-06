@@ -574,3 +574,82 @@ mod cache_tests {
         assert_eq!(preview.keep, 1);
     }
 }
+
+// ── Package removal ─────────────────────────────────────────────────────────────────────────────
+//
+// Removal never cascades: pacman -R, dpkg --remove and rpm -e remove exactly the named packages
+// and refuse (without removing anything) when another installed package still needs one of them,
+// which was verified in disposable containers. The review is the native simulation of that exact
+// set; essential packages are refused before any simulation.
+
+/// One package the review removes.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RemovalTarget {
+    pub name: String,
+    pub version: String,
+    pub bytes: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemovalPreview {
+    pub manager: Manager,
+    pub targets: Vec<RemovalTarget>,
+}
+
+/// Plan removing exactly `names`: each must be installed and not essential, and the manager's
+/// own simulation must agree to remove exactly these packages and nothing else.
+pub fn removal_preview(manager: Manager, names: &[String]) -> Result<RemovalPreview, String> {
+    let mut names: Vec<String> = names.to_vec();
+    names.sort();
+    names.dedup();
+    let inventory = build_inventory(
+        manager,
+        provider::installed(manager)?,
+        &[],
+        &if manager == Manager::Rpm {
+            provider::dnf_protected()
+        } else {
+            Vec::new()
+        },
+    );
+    let mut targets = Vec::new();
+    for name in &names {
+        let row = inventory
+            .rows
+            .iter()
+            .find(|row| &row.name == name)
+            .ok_or_else(|| format!("{name} is not installed"))?;
+        if let Some(reason) = row.essential {
+            return Err(format!(
+                "{name} is {reason} and is never removed by TuxMaid"
+            ));
+        }
+        targets.push(RemovalTarget {
+            name: name.clone(),
+            version: row.version.clone(),
+            bytes: row.bytes,
+        });
+    }
+    let simulated: Vec<String> = match manager {
+        Manager::Pacman => provider::pacman_removal_preview(&names)?
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect(),
+        Manager::Dpkg => provider::dpkg_removal_preview(&names)?,
+        Manager::Rpm => {
+            provider::rpm_removal_check(&names)?;
+            names.clone()
+        }
+    };
+    let mut simulated = simulated;
+    simulated.sort();
+    simulated.dedup();
+    if simulated != names {
+        return Err(format!(
+            "the package manager would remove {} instead of exactly {}; nothing is offered",
+            simulated.join(", "),
+            names.join(", ")
+        ));
+    }
+    Ok(RemovalPreview { manager, targets })
+}

@@ -143,3 +143,54 @@ fn a_package_cache_clean_removes_exactly_the_reviewed_files() {
         assert_eq!(after, before, "{phase}: nothing was removed");
     }
 }
+
+#[test]
+#[ignore = "uninstalls a package in the container through pkexec; run scripts/test-system-services.sh"]
+fn package_removal_follows_polkit_and_never_cascades() {
+    use tuxmaid_linux::packages::{installed, Manager};
+    const TEST_NAME: &str = "package_removal_follows_polkit_and_never_cascades";
+    let phase = phase();
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let service = OperationService::default();
+    let is_installed = |name: &str| {
+        installed(Manager::Pacman)
+            .unwrap()
+            .iter()
+            .any(|p| p.name == name)
+    };
+    // Refused before any authorization: pacman itself says bash needs readline, and base is
+    // essential.
+    let error = match service.stage_package_removal(Manager::Pacman, &["readline".into()]) {
+        Ok(_) => panic!("readline is needed by bash"),
+        Err(error) => error,
+    };
+    assert!(error.contains("required by bash"), "{error}");
+    let error = match service.stage_package_removal(Manager::Pacman, &["base".into()]) {
+        Ok(_) => panic!("base is essential"),
+        Err(error) => error,
+    };
+    assert!(error.contains("never removed"), "{error}");
+
+    let staged = service
+        .stage_package_removal(Manager::Pacman, &["which".into()])
+        .expect("which can be removed on its own");
+    assert!(staged.plan().requires_extra_opt_in);
+    let packages_before = installed(Manager::Pacman).unwrap().len();
+    let outcome = service.execute(staged, true);
+    if phase == "remove-allow" {
+        let report = outcome.expect("authorized");
+        assert_eq!(report.failed, 0, "{:?}", report.details);
+        assert!(!is_installed("which"));
+        assert!(is_installed("bash") && is_installed("readline"));
+        assert_eq!(
+            installed(Manager::Pacman).unwrap().len(),
+            packages_before - 1,
+            "exactly one package was removed"
+        );
+    } else {
+        assert!(outcome.is_err(), "{phase}: {outcome:?}");
+        assert!(is_installed("which"), "{phase}: nothing was removed");
+    }
+}

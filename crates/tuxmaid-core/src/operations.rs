@@ -80,6 +80,7 @@ enum OperationKind {
         contents: String,
     },
     PackageCacheClean(crate::packages::CacheCleanPreview),
+    PackageRemove(crate::packages::RemovalPreview),
 }
 
 #[derive(Debug, Clone)]
@@ -116,7 +117,8 @@ impl ReviewedIdentities {
             | OperationKind::Service { .. }
             | OperationKind::SmartSelftest { .. }
             | OperationKind::Hosts { .. }
-            | OperationKind::PackageCacheClean(_) => Vec::new(),
+            | OperationKind::PackageCacheClean(_)
+            | OperationKind::PackageRemove(_) => Vec::new(),
         };
         let mut identities = std::collections::HashMap::with_capacity(targets.len());
         for target in targets {
@@ -518,6 +520,17 @@ impl OperationService {
         )
     }
 
+    /// Review uninstalling exactly `names` with the native manager (never cascading).
+    pub fn stage_package_removal(
+        &self,
+        manager: tuxmaid_linux::packages::Manager,
+        names: &[String],
+    ) -> Result<StagedOperation, String> {
+        let preview = crate::packages::removal_preview(manager, names)?;
+        let plan = crate::review::package_removal_plan(&preview);
+        self.stage(plan, OperationKind::PackageRemove(preview))
+    }
+
     /// Review cleaning a package manager's download cache with its own command.
     pub fn stage_package_cache_clean(
         &self,
@@ -857,6 +870,27 @@ impl OperationService {
                     report
                         .details
                         .push(format!("Restored: {}", restored.display()));
+                }
+                OperationKind::PackageRemove(preview) => {
+                    let names: Vec<String> =
+                        preview.targets.iter().map(|t| t.name.clone()).collect();
+                    let current = crate::packages::removal_preview(preview.manager, &names)?;
+                    if current.targets != preview.targets {
+                        return Err(
+                            "the packages changed since they were reviewed; nothing was removed"
+                                .into(),
+                        );
+                    }
+                    let response = crate::privileged::run_helper(
+                        &crate::privileged::Request::PackageRemove {
+                            manager: preview.manager,
+                            targets: preview.targets.clone(),
+                        },
+                    )?;
+                    report.details.push(response.message.clone());
+                    if !response.ok {
+                        return Err(response.message);
+                    }
                 }
                 OperationKind::PackageCacheClean(preview) => {
                     let current = crate::packages::cache_clean_preview(preview.manager)?;
