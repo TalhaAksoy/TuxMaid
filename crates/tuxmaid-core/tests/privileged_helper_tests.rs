@@ -194,3 +194,35 @@ fn package_removal_follows_polkit_and_never_cascades() {
         assert!(is_installed("which"), "{phase}: nothing was removed");
     }
 }
+
+#[test]
+#[ignore = "runs journald's vacuum in the container through pkexec; run scripts/test-system-services.sh"]
+fn the_journal_vacuum_verb_follows_its_own_polkit_action() {
+    use tuxmaid_core::privileged::{run_helper, Request};
+    let phase = phase();
+    // The container's journal is far below the 64 MiB floor, so journald removes nothing; this
+    // proves the authorization chain and the command, not that files are removed.
+    let outcome = run_helper(&Request::JournalVacuum {
+        max_bytes: tuxmaid_core::review::MIN_JOURNAL_BYTES,
+    });
+    if phase == "journal-allow" {
+        let response = outcome.expect("authorized");
+        assert!(response.ok, "{response:?}");
+        assert!(response.message.contains("Vacuuming done"), "{response:?}");
+    } else {
+        let refused = match outcome {
+            Ok(response) => !response.ok,
+            Err(_) => true,
+        };
+        assert!(
+            refused,
+            "{phase}: journal-vacuum must not run without its own action"
+        );
+    }
+    // Below the floor the helper refuses whatever polkit says.
+    let below = run_helper(&Request::JournalVacuum { max_bytes: 1024 });
+    assert!(match below {
+        Ok(response) => !response.ok,
+        Err(_) => true,
+    });
+}

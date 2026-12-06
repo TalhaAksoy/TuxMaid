@@ -29,6 +29,9 @@ pub enum Request {
         manager: crate::packages::CacheManager,
         expected_sha256: String,
     },
+    /// `journalctl --vacuum-size`: remove archived journal files, oldest first, until the journal
+    /// takes at most `max_bytes`. journald never removes the files it is writing to.
+    JournalVacuum { max_bytes: u64 },
     /// Remove exactly these installed packages (name and reviewed version) without cascading.
     PackageRemove {
         manager: tuxmaid_linux::packages::Manager,
@@ -43,6 +46,7 @@ impl Request {
             Self::HostsWrite { .. } => "hosts-write",
             Self::PackageCacheClean { .. } => "package-cache-clean",
             Self::PackageRemove { .. } => "package-remove",
+            Self::JournalVacuum { .. } => "journal-vacuum",
         }
     }
 }

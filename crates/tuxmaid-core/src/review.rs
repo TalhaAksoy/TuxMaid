@@ -479,6 +479,65 @@ pub fn package_removal_plan(preview: &crate::packages::RemovalPreview) -> Review
     }
 }
 
+/// Review of removing Docker's unused build cache with `docker builder prune`.
+pub fn docker_build_cache_plan(reclaimable_bytes: u64) -> ReviewPlan {
+    ReviewPlan {
+        scope: "docker".into(),
+        title: "Remove Docker build cache".into(),
+        items: vec![ReviewItem {
+            key: "docker:build-cache".into(),
+            label: "Build Cache".into(),
+            target: "docker builder prune".into(),
+            action: "Remove unused build cache".into(),
+            reversibility: Reversibility::Permanent,
+            risk: "SAFE".into(),
+            reason: "Docker keeps cache that a running build uses; images, containers and volumes are not touched".into(),
+            estimated_bytes: reclaimable_bytes,
+            requires_app_closed: None,
+            user_data: false,
+            identity: None,
+        }],
+        impact: "Docker's own command removes the build cache it reports as unused. The next build may take longer.".into(),
+        estimate_note: "The size is what Docker reported as reclaimable when this review was made.".into(),
+        total_bytes: reclaimable_bytes,
+        requires_extra_opt_in: false,
+        opt_in_label: String::new(),
+    }
+}
+
+/// The smallest journal size TuxMaid offers to vacuum down to.
+pub const MIN_JOURNAL_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Review of shrinking the systemd journal to `max_bytes` with journald's own vacuum.
+pub fn journal_vacuum_plan(current_bytes: u64, max_bytes: u64) -> ReviewPlan {
+    ReviewPlan {
+        scope: "journal".into(),
+        title: "Shrink the system journal".into(),
+        items: vec![ReviewItem {
+            key: format!("journal:{max_bytes}"),
+            label: format!(
+                "{} → {}",
+                crate::system::human_bytes(current_bytes),
+                crate::system::human_bytes(max_bytes)
+            ),
+            target: "/var/log/journal".into(),
+            action: "Vacuum archived journal files".into(),
+            reversibility: Reversibility::Permanent,
+            risk: "MODERATE".into(),
+            reason: "Oldest archived log files go first; the files journald is writing to are never removed".into(),
+            estimated_bytes: current_bytes.saturating_sub(max_bytes),
+            requires_app_closed: None,
+            user_data: false,
+            identity: None,
+        }],
+        impact: "journalctl --vacuum-size runs with administrator authorization. Older log entries can no longer be read afterwards.".into(),
+        estimate_note: "The size shown is what this user can read; the system total can be larger, and journald decides which archived files reach the target.".into(),
+        total_bytes: current_bytes.saturating_sub(max_bytes),
+        requires_extra_opt_in: false,
+        opt_in_label: String::new(),
+    }
+}
+
 /// Review of cleaning a package manager's download cache: one item per file the manager's own
 /// command will remove.
 pub fn package_cache_plan(preview: &crate::packages::CacheCleanPreview) -> ReviewPlan {
@@ -882,6 +941,8 @@ impl AuthorizationManager {
             "hosts",
             "snapshots",
             "smart",
+            "journal",
+            "docker",
         ] {
             self.bump_generation(scope);
         }

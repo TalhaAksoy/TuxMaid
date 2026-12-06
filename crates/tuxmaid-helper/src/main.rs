@@ -12,7 +12,12 @@ use std::path::Path;
 
 use tuxmaid_core::privileged::{Request, Response, BACKUP_DIR, MAX_REQUEST_BYTES};
 
-const VERBS: &[&str] = &["hosts-write", "package-cache-clean", "package-remove"];
+const VERBS: &[&str] = &[
+    "hosts-write",
+    "package-cache-clean",
+    "package-remove",
+    "journal-vacuum",
+];
 /// Previous versions kept per file.
 const KEEP_BACKUPS: usize = 10;
 
@@ -81,7 +86,40 @@ fn run() -> Result<Response, String> {
             expected_sha256,
         } => package_cache_clean(manager, &expected_sha256),
         Request::PackageRemove { manager, targets } => package_remove(manager, &targets),
+        Request::JournalVacuum { max_bytes } => journal_vacuum(max_bytes),
     }
+}
+
+/// journald's own vacuum down to `max_bytes`; never below the floor TuxMaid offers.
+fn journal_vacuum(max_bytes: u64) -> Result<Response, String> {
+    use tuxmaid_linux::command::{run, CommandSpec};
+    if max_bytes < tuxmaid_core::review::MIN_JOURNAL_BYTES {
+        return Err("TuxMaid keeps at least 64 MiB of journal".into());
+    }
+    let spec = CommandSpec::system("journalctl")
+        .ok_or("journalctl is not installed")?
+        .arg(format!("--vacuum-size={max_bytes}"))
+        .timeout(std::time::Duration::from_secs(300))
+        .output_limit(1024 * 1024);
+    let output = run(&spec).map_err(|e| e.to_string())?;
+    if !output.success() {
+        return Err(format!("journalctl failed: {}", output.stderr.trim()));
+    }
+    // journalctl reports what it removed on stderr ("Vacuuming done, freed … of archived journals").
+    let summary = output
+        .stderr
+        .lines()
+        .chain(output.stdout.lines())
+        .find(|line| line.contains("Vacuuming done"))
+        .unwrap_or("journal vacuumed")
+        .trim()
+        .to_string();
+    Ok(Response {
+        ok: true,
+        message: summary,
+        backup: None,
+        removed: Vec::new(),
+    })
 }
 
 /// Remove exactly the reviewed packages: each still installed in the reviewed version, none

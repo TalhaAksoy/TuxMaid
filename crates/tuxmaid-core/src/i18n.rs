@@ -1188,6 +1188,25 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         }
         // END catalogue block: package-removal
 
+        // BEGIN catalogue block: maintenance-actions
+        for (en, tr) in [
+            ("Review build cache removal", "Derleme önbelleği kaldırmasını incele"),
+            ("Review shrinking to", "Küçültmeyi incele:"),
+            ("Remove Docker build cache", "Docker derleme önbelleğini kaldır"),
+            ("Remove unused build cache", "Kullanılmayan derleme önbelleğini kaldır"),
+            ("Docker keeps cache that a running build uses; images, containers and volumes are not touched", "Docker, çalışan bir derlemenin kullandığı önbelleği korur; imajlara, konteynerlere ve birimlere dokunulmaz"),
+            ("Docker's own command removes the build cache it reports as unused. The next build may take longer.", "Docker'ın kendi komutu kullanılmadığını bildirdiği derleme önbelleğini kaldırır. Sonraki derleme daha uzun sürebilir."),
+            ("The size is what Docker reported as reclaimable when this review was made.", "Boyut, bu inceleme yapılırken Docker'ın geri kazanılabilir olarak bildirdiği değerdir."),
+            ("Shrink the system journal", "Sistem günlüğünü küçült"),
+            ("Vacuum archived journal files", "Arşivlenmiş günlük dosyalarını temizle"),
+            ("Oldest archived log files go first; the files journald is writing to are never removed", "Önce en eski arşivlenmiş günlük dosyaları gider; journald'ın yazdığı dosyalar asla kaldırılmaz"),
+            ("journalctl --vacuum-size runs with administrator authorization. Older log entries can no longer be read afterwards.", "journalctl --vacuum-size yönetici yetkisiyle çalışır. Sonrasında eski günlük kayıtları artık okunamaz."),
+            ("The size shown is what this user can read; the system total can be larger, and journald decides which archived files reach the target.", "Gösterilen boyut bu kullanıcının okuyabildiğidir; sistem toplamı daha büyük olabilir ve hedefe hangi arşiv dosyalarıyla ulaşılacağına journald karar verir."),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: maintenance-actions
+
         m
     });
 

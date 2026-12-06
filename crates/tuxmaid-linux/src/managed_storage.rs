@@ -74,6 +74,28 @@ pub fn docker_disk_usage() -> Result<Vec<EngineUsage>, String> {
     Ok(parse_docker_df(&output.stdout))
 }
 
+/// Remove Docker's unused build cache (`docker builder prune --force`); returns Docker's summary
+/// line. Images, containers and volumes are not part of this command.
+pub fn docker_prune_build_cache() -> Result<String, String> {
+    let spec = CommandSpec::system("docker")
+        .ok_or_else(|| "Docker is not installed".to_string())?
+        .args(["builder", "prune", "--force"])
+        .timeout(Duration::from_secs(600))
+        .output_limit(1024 * 1024);
+    let output = run(&spec).map_err(|error| error.to_string())?;
+    if !output.success() {
+        return Err(output.stderr.trim().to_string());
+    }
+    Ok(output
+        .stdout
+        .lines()
+        // Older Docker prints "Total reclaimed space: …", newer "Total:\t…".
+        .find(|line| line.contains("reclaimed") || line.starts_with("Total"))
+        .unwrap_or("build cache removed")
+        .trim()
+        .to_string())
+}
+
 /// A size as journalctl prints it: binary units with a single-letter suffix (`48.4M`, `1.2G`).
 pub fn parse_journal_size(text: &str) -> Option<u64> {
     let text = text.trim();

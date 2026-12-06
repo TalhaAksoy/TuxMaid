@@ -1560,6 +1560,7 @@ impl TuxMaidGuiApp {
             ("smart", NavTab::Hardware) => self.start_hardware_load(ctx),
             ("hosts", NavTab::Hosts) => self.start_hosts_load(ctx),
             ("packages", NavTab::Packages) => self.start_packages_load(ctx),
+            ("journal" | "docker", NavTab::DeveloperStorage) => self.start_developer_scan(ctx),
             ("startup", NavTab::Startup) => {
                 self.startup_state.new_name.clear();
                 self.startup_state.new_exec.clear();
@@ -1629,6 +1630,25 @@ impl TuxMaidGuiApp {
                 OperationService::default().stage_developer_clean(section),
                 false,
             ),
+            // Both ask a tool for its current state first, so they stage on a worker.
+            DeveloperStorageAction::StageJournalVacuum(max_bytes) => {
+                self.spawn(ctx, move |tx| {
+                    let staged = std::panic::catch_unwind(|| {
+                        OperationService::default().stage_journal_vacuum(max_bytes)
+                    })
+                    .unwrap_or_else(|_| Err("journal staging panicked".into()));
+                    let _ = tx.send(WorkerMessage::ReviewStaged(Box::new(staged)));
+                });
+            }
+            DeveloperStorageAction::StageDockerBuildCache => {
+                self.spawn(ctx, |tx| {
+                    let staged = std::panic::catch_unwind(|| {
+                        OperationService::default().stage_docker_build_cache()
+                    })
+                    .unwrap_or_else(|_| Err("Docker staging panicked".into()));
+                    let _ = tx.send(WorkerMessage::ReviewStaged(Box::new(staged)));
+                });
+            }
         }
     }
 

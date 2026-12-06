@@ -175,6 +175,17 @@ polkit.addRule(function(action, subject) {
 EOF
 run_phase cache-allow privileged_helper_tests || status=1
 
+# Only the journal vacuum is allowed.
+set_rule <<'EOF'
+polkit.addRule(function(action, subject) {
+    if (subject.user == "tester" && action.id == "io.devopen.tuxmaid.journal-vacuum") {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
+EOF
+run_phase journal-allow privileged_helper_tests:the_journal_vacuum_verb_follows_its_own_polkit_action || status=1
+
 # Only package removal is allowed (last: it uninstalls `which` for good).
 set_rule <<'EOF'
 polkit.addRule(function(action, subject) {

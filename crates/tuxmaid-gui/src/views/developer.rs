@@ -41,6 +41,7 @@ fn render_managed_storage(
     theme: &ThemeMode,
     managed: &ManagedStorage,
     language: Language,
+    action: &mut DeveloperStorageAction,
 ) {
     let t = |key| translate(key, language);
     card_frame(theme, 12).show(ui, |ui| {
@@ -75,6 +76,22 @@ fn render_managed_storage(
                         .size(10.0)
                         .color(theme.text_secondary()),
                 );
+                let build_cache = usage
+                    .iter()
+                    .find(|u| u.kind == "Build Cache")
+                    .map(|u| u.reclaimable_bytes)
+                    .unwrap_or(0);
+                if build_cache > 0
+                    && crate::views::widgets::quiet_button(
+                        ui,
+                        theme,
+                        t("Review build cache removal"),
+                        true,
+                    )
+                    .clicked()
+                {
+                    *action = DeveloperStorageAction::StageDockerBuildCache;
+                }
             }
             Err(error) => {
                 ui.label(
@@ -100,6 +117,21 @@ fn render_managed_storage(
                         .size(10.0)
                         .color(theme.text_secondary()),
                 );
+                let current = *bytes;
+                ui.horizontal(|ui| {
+                    // Only targets below the current size are offered; journald never goes below
+                    // what it is writing to.
+                    for mebibytes in [256u64, 512, 1024] {
+                        let target = mebibytes * 1024 * 1024;
+                        if target >= current {
+                            continue;
+                        }
+                        let label = format!("{} {}", t("Review shrinking to"), human_bytes(target));
+                        if crate::views::widgets::quiet_button(ui, theme, &label, true).clicked() {
+                            *action = DeveloperStorageAction::StageJournalVacuum(target);
+                        }
+                    }
+                });
             }
             Err(error) => {
                 ui.label(
@@ -116,6 +148,9 @@ pub enum DeveloperStorageAction {
     None,
     TriggerScan,
     StageClean(DeveloperSection),
+    /// Review shrinking the journal to this many bytes.
+    StageJournalVacuum(u64),
+    StageDockerBuildCache,
 }
 
 pub use render_developer_view as render_developer_storage_view;
@@ -283,7 +318,7 @@ pub fn render_developer_view(
         }
         if let Some(managed) = &state.managed {
             ui.add_space(4.0);
-            render_managed_storage(ui, theme, managed, language);
+            render_managed_storage(ui, theme, managed, language, &mut action);
         }
     });
 

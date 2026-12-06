@@ -81,6 +81,10 @@ enum OperationKind {
     },
     PackageCacheClean(crate::packages::CacheCleanPreview),
     PackageRemove(crate::packages::RemovalPreview),
+    JournalVacuum {
+        max_bytes: u64,
+    },
+    DockerBuildCache,
 }
 
 #[derive(Debug, Clone)]
@@ -118,7 +122,9 @@ impl ReviewedIdentities {
             | OperationKind::SmartSelftest { .. }
             | OperationKind::Hosts { .. }
             | OperationKind::PackageCacheClean(_)
-            | OperationKind::PackageRemove(_) => Vec::new(),
+            | OperationKind::PackageRemove(_)
+            | OperationKind::JournalVacuum { .. }
+            | OperationKind::DockerBuildCache => Vec::new(),
         };
         let mut identities = std::collections::HashMap::with_capacity(targets.len());
         for target in targets {
@@ -520,6 +526,33 @@ impl OperationService {
         )
     }
 
+    /// Review removing Docker's unused build cache.
+    pub fn stage_docker_build_cache(&self) -> Result<StagedOperation, String> {
+        let reclaimable = tuxmaid_linux::managed_storage::docker_disk_usage()?
+            .into_iter()
+            .find(|usage| usage.kind == "Build Cache")
+            .map(|usage| usage.reclaimable_bytes)
+            .unwrap_or(0);
+        if reclaimable == 0 {
+            return Err("Docker reports no reclaimable build cache".into());
+        }
+        let plan = crate::review::docker_build_cache_plan(reclaimable);
+        self.stage(plan, OperationKind::DockerBuildCache)
+    }
+
+    /// Review shrinking the systemd journal to `max_bytes` (journald's own vacuum).
+    pub fn stage_journal_vacuum(&self, max_bytes: u64) -> Result<StagedOperation, String> {
+        if max_bytes < crate::review::MIN_JOURNAL_BYTES {
+            return Err("TuxMaid keeps at least 64 MiB of journal".into());
+        }
+        let current = tuxmaid_linux::managed_storage::journal_disk_usage()?;
+        if current <= max_bytes {
+            return Err("the journal is already within that size".into());
+        }
+        let plan = crate::review::journal_vacuum_plan(current, max_bytes);
+        self.stage(plan, OperationKind::JournalVacuum { max_bytes })
+    }
+
     /// Review uninstalling exactly `names` with the native manager (never cascading).
     pub fn stage_package_removal(
         &self,
@@ -870,6 +903,20 @@ impl OperationService {
                     report
                         .details
                         .push(format!("Restored: {}", restored.display()));
+                }
+                OperationKind::DockerBuildCache => {
+                    report
+                        .details
+                        .push(tuxmaid_linux::managed_storage::docker_prune_build_cache()?);
+                }
+                OperationKind::JournalVacuum { max_bytes } => {
+                    let response = crate::privileged::run_helper(
+                        &crate::privileged::Request::JournalVacuum { max_bytes },
+                    )?;
+                    if !response.ok {
+                        return Err(response.message);
+                    }
+                    report.details.push(response.message);
                 }
                 OperationKind::PackageRemove(preview) => {
                     let names: Vec<String> =
