@@ -357,8 +357,7 @@ pub fn apply(scope: Scope, unit: &str, action: UnitAction) -> Result<String, Str
                 Some("asbb"),
                 &["1", unit, "false", "false"],
             )?;
-            manager_call(scope, "Reload", None, &[])?;
-            reply
+            reload_after_unit_file_change(scope, reply)
         }
         UnitAction::Disable => {
             let reply = manager_call(
@@ -367,11 +366,23 @@ pub fn apply(scope: Scope, unit: &str, action: UnitAction) -> Result<String, Str
                 Some("asb"),
                 &["1", unit, "false"],
             )?;
-            manager_call(scope, "Reload", None, &[])?;
-            reply
+            reload_after_unit_file_change(scope, reply)
         }
     };
     Ok(reply.trim().to_string())
+}
+
+/// Ask systemd to reload after its unit files changed. The change has already happened when this
+/// runs, so a failed reload (a second polkit prompt that was cancelled, for instance) is reported
+/// alongside the change instead of turning it into a failure the user would try to repeat.
+fn reload_after_unit_file_change(scope: Scope, reply: String) -> String {
+    match manager_call(scope, "Reload", None, &[]) {
+        Ok(_) => reply,
+        Err(error) => format!(
+            "{} (unit files changed; systemd's configuration reload failed: {error}; it applies at the next reload or reboot)",
+            reply.trim()
+        ),
+    }
 }
 
 /// The last `lines` journal entries of one unit, oldest first.

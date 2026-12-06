@@ -103,6 +103,31 @@ impl Cleaner {
                 }
             }
 
+            // A target that no longer exists was not cleaned by this operation; reporting it as
+            // a success with its estimate would claim space that was never freed here.
+            if let Some(path) = item.path.as_deref() {
+                if matches!(
+                    std::fs::symlink_metadata(path),
+                    Err(ref error) if error.kind() == io::ErrorKind::NotFound
+                ) {
+                    result.skipped += 1;
+                    let msg = "already gone before this operation; nothing was done";
+                    result.details.push(format!("{}: {msg}", item.label));
+                    let _ = self.logger.log_item(
+                        item,
+                        "skipped",
+                        Some(msg),
+                        &operation_id,
+                        None,
+                        0,
+                        0,
+                        None,
+                    );
+                    progress(index, items.len(), item, "skipped");
+                    continue;
+                }
+            }
+
             let measured_path = if item.action.kind != ActionType::MoveToTrash {
                 item.path.as_deref()
             } else {
@@ -256,7 +281,12 @@ impl Cleaner {
                 if item.category == CleanupCategory::Trash {
                     // A permanently deleted Trash item takes its `.trashinfo` with it, so the
                     // Trash never lists an entry whose file is gone.
-                    crate::trash::remove_info_for(path).map_err(|e| e.to_string())?;
+                    // If that fails the item is gone anyway: say so instead of a bare error.
+                    crate::trash::remove_info_for(path).map_err(|e| {
+                        format!(
+                            "the item was permanently deleted, but its Trash information file could not be removed ({e}); the file manager may list a stale entry"
+                        )
+                    })?;
                 }
                 Ok(None)
             }

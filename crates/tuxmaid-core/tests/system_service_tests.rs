@@ -112,6 +112,20 @@ fn a_system_service_change_follows_the_polkit_decision() {
             }
             assert!(audited("completed"), "each change is audited as completed");
         }
+        "no-reload" => {
+            // Unit files may change but the daemon reload is denied: the change happened, so it
+            // must be reported as done (with the reload failure), never as a failure.
+            let staged = service
+                .stage_service(Scope::System, FIXTURE, UnitAction::Disable)
+                .expect("stage disable");
+            let report = service.execute(staged, false).expect("disable applied");
+            assert_eq!(report.failed, 0, "{:?}", report.details);
+            assert_eq!(state().1, "disabled", "the unit files did change");
+            // Whether systemd honours the reload denial depends on its version; say which branch
+            // ran instead of pretending the failure path was exercised.
+            let reload_failed = report.details.iter().any(|d| d.contains("reload failed"));
+            println!("RELOAD_DENIAL_HONOURED={reload_failed}");
+        }
         other => panic!("unknown phase {other}"),
     }
 }

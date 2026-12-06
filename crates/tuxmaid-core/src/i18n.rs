@@ -1121,6 +1121,18 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         }
         // END catalogue block: smart-selftest
 
+        // BEGIN catalogue block: temp-inspection
+        for (en, tr) in [
+            (
+                "Old temporary item that no inspectable process uses",
+                "İncelenebilen hiçbir sürecin kullanmadığı eski geçici öğe",
+            ),
+            ("Not inspectable", "İncelenemeyen süreçler"),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: temp-inspection
+
         m
     });
 

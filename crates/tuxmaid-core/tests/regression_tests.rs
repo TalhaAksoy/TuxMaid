@@ -610,3 +610,37 @@ fn spawn_borrowed_child(test_name: &str, home: &Path, tmp: &Path) {
         "borrowed home child `{test_name}` did not complete its assertions\nstdout:\n{stdout}\nstderr:\n{stderr}"
     );
 }
+
+#[test]
+fn a_target_gone_before_execution_is_skipped_not_reported_as_freed() {
+    const TEST_NAME: &str = "a_target_gone_before_execution_is_skipped_not_reported_as_freed";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = isolated_home::home();
+    let gone = home.join(".cache/vanished-app");
+    let item = tuxmaid_core::models::CleanupItem::new(
+        tuxmaid_core::models::CleanupCategory::UserCaches,
+        "vanished-app",
+        Some(gone),
+        5 * 1024 * 1024,
+        tuxmaid_core::models::RiskLevel::Safe,
+        "test",
+        tuxmaid_core::models::CleanupAction::remove_path(),
+    );
+    let result = Cleaner::default()
+        .execute(&[item], true, false, |_, _, _, _| {})
+        .expect("runs");
+    assert_eq!(result.skipped, 1, "{:?}", result.details);
+    assert_eq!(result.failed, 0);
+    assert_eq!(
+        result.processed_estimated_bytes, 0,
+        "no estimate is claimed"
+    );
+    assert_eq!(result.freed, 0);
+    let history = tuxmaid_core::reporting::AuditLogger::default().read_history(10);
+    assert!(history.iter().any(|r| r.status == "skipped"));
+    assert!(!history
+        .iter()
+        .any(|r| r.status == "success" && r.label.as_deref() == Some("vanished-app")));
+}

@@ -366,6 +366,15 @@ impl Scanner {
         if include_system_temp {
             progress(92, "Scanning Temporary Files", "/tmp, /var/tmp");
             let in_use = temp_entries_in_use();
+            let uninspected = uninspectable_own_processes();
+            let reason = if uninspected.is_empty() {
+                "Old temporary item that no running process uses".to_string()
+            } else {
+                format!(
+                    "Old temporary item that no inspectable process uses · Not inspectable · {}",
+                    uninspected.join(", ")
+                )
+            };
             for root in crate::safety::SHARED_TEMP_ROOTS {
                 let root = Path::new(root);
                 let Ok(entries) = fs::read_dir(root) else {
@@ -402,7 +411,7 @@ impl Scanner {
                             Some(path),
                             bytes,
                             RiskLevel::Moderate,
-                            "Old temporary item that no running process uses",
+                            reason.clone(),
                             CleanupAction::remove_path(),
                         ));
                     }
@@ -646,12 +655,46 @@ pub fn is_temp_sweep_candidate(name: &str) -> bool {
         && !name.ends_with(".sock")
 }
 
-/// Whether a temporary entry is old enough that no running work is likely to own it.
+/// Whether a temporary entry is old enough that no running work is likely to own it. The newer
+/// of the modification and status-change times counts: unpacking an archive or `cp -a` sets an
+/// old modification time, but the status-change time is when the entry was really written.
 fn is_old_enough_for_temp_cleanup(meta: &fs::Metadata) -> bool {
-    meta.modified()
-        .ok()
-        .and_then(|modified| SystemTime::now().duration_since(modified).ok())
-        .is_some_and(|age| age >= TEMP_MIN_AGE)
+    let changed = std::time::UNIX_EPOCH
+        + Duration::new(
+            u64::try_from(meta.ctime()).unwrap_or(0),
+            u32::try_from(meta.ctime_nsec()).unwrap_or(0),
+        );
+    let newest = meta
+        .modified()
+        .map_or(changed, |modified| modified.max(changed));
+    SystemTime::now()
+        .duration_since(newest)
+        .is_ok_and(|age| age >= TEMP_MIN_AGE)
+}
+
+/// Names of the current user's processes whose open files TuxMaid cannot read (non-dumpable
+/// programs such as the compositor or the authentication agent). The in-use check cannot see what
+/// they use, so the review says which ones were not inspected.
+pub fn uninspectable_own_processes() -> Vec<String> {
+    let uid = unsafe { libc::getuid() };
+    let mut names: Vec<String> = tuxmaid_linux::procfs::list_pids()
+        .into_iter()
+        .filter(|pid| {
+            tuxmaid_linux::procfs::read_status(*pid)
+                .map(|s| s.real_uid)
+                .ok()
+                == Some(uid)
+        })
+        .filter(|pid| fs::read_dir(format!("/proc/{pid}/fd")).is_err())
+        .filter_map(|pid| {
+            tuxmaid_linux::procfs::read_stat(pid)
+                .ok()
+                .map(|stat| stat.comm)
+        })
+        .collect();
+    names.sort();
+    names.dedup();
+    names
 }
 
 /// The top-level `/tmp` and `/var/tmp` entries a process of the current user still uses: an open
@@ -891,6 +934,23 @@ mod tests {
         for name in ["Tool.AppImage", "notes.txt", "archive.tar.zst"] {
             assert!(!is_installer_name(name), "{name}");
         }
+    }
+
+    #[test]
+    fn an_unpacked_entry_with_an_old_modification_time_is_not_old_enough() {
+        // `tar x` / `cp -a` keep the archived modification time; the status-change time is now.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("unpacked");
+        fs::write(&path, b"x").unwrap();
+        let file = fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.set_modified(SystemTime::now() - Duration::from_secs(30 * 86400))
+            .unwrap();
+        drop(file);
+        let meta = fs::symlink_metadata(&path).unwrap();
+        assert!(
+            !is_old_enough_for_temp_cleanup(&meta),
+            "a just-written entry is not old because its mtime says so"
+        );
     }
 
     #[test]

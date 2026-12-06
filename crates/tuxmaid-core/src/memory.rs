@@ -132,9 +132,46 @@ pub const PROTECTED_PROCESS_NAMES: &[&str] = &[
     "polkit-gnome-authentication-agent-1",
     "polkitd",
     "NetworkManager",
+    // Other compositors and window managers, their session managers and launchers.
+    "sway",
+    "Hyprland",
+    "niri",
+    "labwc",
+    "river",
+    "wayfire",
+    "cosmic-comp",
+    "cosmic-session",
+    "xfwm4",
+    "xfce4-session",
+    "cinnamon",
+    "cinnamon-session",
+    "cinnamon-session-binary",
+    "muffin",
+    "marco",
+    "mate-session",
+    "budgie-wm",
+    "lxqt-session",
+    "openbox",
+    "i3",
+    "uwsm",
+    // Authentication agents and secret services of other desktops.
+    "lxpolkit",
+    "lxqt-policykit-agent",
+    "polkit-mate-authentication-agent-1",
+    "xfce-polkit",
+    "hyprpolkitagent",
+    "cosmic-osd",
+    "ksecretd",
     "tuxmaid",
     "TuxMaid",
 ];
+
+/// NixOS runs programs through wrappers named `.<name>-wrapped`; compare the wrapped name.
+fn unwrapped(name: &str) -> &str {
+    name.strip_prefix('.')
+        .and_then(|rest| rest.strip_suffix("-wrapped"))
+        .unwrap_or(name)
+}
 
 pub struct MemoryService {
     history: Mutex<HashMap<u32, ProcessHistory>>,
@@ -514,8 +551,9 @@ pub fn is_protected_process<S: std::hash::BuildHasher>(
 ) -> bool {
     let executable_name = Path::new(executable.trim_end_matches(" (deleted)"))
         .file_name()
-        .map(|file| file.to_string_lossy().to_string())
+        .map(|file| unwrapped(&file.to_string_lossy()).to_string())
         .unwrap_or_default();
+    let name = unwrapped(name);
     protected_names.contains(name)
         || name.starts_with("systemd")
         || (!executable_name.is_empty() && protected_names.contains(executable_name.as_str()))
@@ -692,6 +730,34 @@ mod tests {
             &names,
             "firefox",
             "/usr/lib/firefox/firefox"
+        ));
+    }
+
+    #[test]
+    fn compositors_session_managers_and_agents_beyond_kde_and_gnome_are_protected() {
+        let names: HashSet<&'static str> = PROTECTED_PROCESS_NAMES.iter().copied().collect();
+        for (name, exe) in [
+            ("sway", "/usr/bin/sway"),
+            ("Hyprland", "/usr/bin/Hyprland"),
+            ("niri", "/usr/bin/niri"),
+            ("labwc", "/usr/bin/labwc"),
+            ("cosmic-comp", "/usr/bin/cosmic-comp"),
+            ("xfwm4", "/usr/bin/xfwm4"),
+            ("xfce4-session", "/usr/bin/xfce4-session"),
+            ("cinnamon", "/usr/bin/cinnamon"),
+            ("ksecretd", "/usr/bin/ksecretd"),
+            ("lxpolkit", "/usr/bin/lxpolkit"),
+            ("hyprpolkitagent", "/usr/lib/hyprpolkitagent"),
+            ("uwsm", "/usr/bin/uwsm"),
+            // NixOS wraps binaries as `.<name>-wrapped`.
+            (".sway-wrapped", "/nix/store/abc-sway/bin/.sway-wrapped"),
+        ] {
+            assert!(is_protected_process(&names, name, exe), "{name}");
+        }
+        assert!(!is_protected_process(
+            &names,
+            ".firefox-wrapped",
+            "/nix/store/x/.firefox-wrapped"
         ));
     }
 

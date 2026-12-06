@@ -74,7 +74,7 @@ run_phase() {
         PATH=/usr/bin:/bin HOME=/home/tester TMPDIR=/tmp TUXMAID_POLKIT_PHASE="$phase" \
         /opt/tuxmaid/system_service_tests --ignored --test-threads=1 --nocapture 2>&1) && rc=0 || rc=$?
     if [ $rc = 0 ]; then
-        printf '%s\n' "$out" | grep -E '^test |test result'
+        printf '%s\n' "$out" | grep -E '^test |test result|RELOAD_DENIAL'
     else
         printf '%s\n' "$out" | grep -v '^$' | tail -n 25
     fi
@@ -109,6 +109,16 @@ polkit.addRule(function(action, subject) {
 });
 EOF
 run_phase allow || status=1
+
+set_rule <<'EOF'
+polkit.addRule(function(action, subject) {
+    if (subject.user != "tester") { return polkit.Result.NOT_HANDLED; }
+    if (action.id == "org.freedesktop.systemd1.manage-unit-files") { return polkit.Result.YES; }
+    if (action.id == "org.freedesktop.systemd1.reload-daemon") { return polkit.Result.NO; }
+    return polkit.Result.NOT_HANDLED;
+});
+EOF
+run_phase no-reload || status=1
 
 echo "system service verification: $([ $status = 0 ] && echo passed || echo FAILED)"
 exit $status
