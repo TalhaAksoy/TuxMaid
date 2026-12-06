@@ -38,11 +38,11 @@ for image in $images; do
             apt-get install -y -qq --no-install-recommends build-essential curl ca-certificates \
                 procps util-linux passwd >/dev/null 2>&1
         elif command -v dnf >/dev/null; then
-            dnf install -y -q gcc curl procps-ng findutils util-linux shadow-utils >/dev/null 2>&1
+            dnf install -y -q gcc curl procps-ng findutils util-linux shadow-utils gawk >/dev/null 2>&1
         elif command -v zypper >/dev/null; then
-            zypper -q -n install gcc curl procps findutils gzip tar util-linux shadow >/dev/null 2>&1
+            zypper -q -n install gcc curl procps findutils gzip tar util-linux shadow gawk >/dev/null 2>&1
         elif command -v pacman >/dev/null; then
-            pacman -Sy --noconfirm --needed gcc curl procps-ng util-linux >/dev/null 2>&1
+            pacman -Sy --noconfirm --needed gcc curl procps-ng util-linux gawk >/dev/null 2>&1
         fi
         useradd -m builder
         exec setpriv --reuid=builder --regid=builder --init-groups \
