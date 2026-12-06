@@ -396,7 +396,7 @@ impl Scanner {
                     }
                     let file_name = entry.file_name().to_string_lossy().to_string();
                     if !is_temp_sweep_candidate(&file_name)
-                        || !is_old_enough_for_temp_cleanup(&meta)
+                        || !temp_entry_is_old(&path, &meta)
                         || in_use.contains(&path)
                         || self.config.is_protected(&path).unwrap_or(true)
                         || self.safety.validate_deletion_path(&path).is_err()
@@ -672,6 +672,45 @@ fn is_old_enough_for_temp_cleanup(meta: &fs::Metadata) -> bool {
         .is_ok_and(|age| age >= TEMP_MIN_AGE)
 }
 
+/// The most entries a temporary directory may hold for its age to be judged; a bigger one is kept.
+const TEMP_AGE_WALK_LIMIT: usize = 100_000;
+
+/// Whether a temporary entry is old as a whole: for a directory, every entry below it (on the same
+/// filesystem) must be old enough too, so a project still being edited below an old top-level
+/// folder is never offered. A walk that fails or exceeds its limit keeps the entry.
+fn temp_entry_is_old(path: &Path, meta: &fs::Metadata) -> bool {
+    temp_entry_is_old_by(path, meta, &is_old_enough_for_temp_cleanup)
+}
+
+fn temp_entry_is_old_by(
+    path: &Path,
+    meta: &fs::Metadata,
+    is_old_enough_for_temp_cleanup: &dyn Fn(&fs::Metadata) -> bool,
+) -> bool {
+    if !is_old_enough_for_temp_cleanup(meta) {
+        return false;
+    }
+    if !meta.is_dir() {
+        return true;
+    }
+    let mut seen = 0usize;
+    for entry in walkdir::WalkDir::new(path)
+        .follow_links(false)
+        .same_file_system(true)
+        .min_depth(1)
+    {
+        seen += 1;
+        let Ok(entry) = entry else { return false };
+        let Ok(meta) = entry.metadata() else {
+            return false;
+        };
+        if seen > TEMP_AGE_WALK_LIMIT || !is_old_enough_for_temp_cleanup(&meta) {
+            return false;
+        }
+    }
+    true
+}
+
 /// Names of the current user's processes whose open files TuxMaid cannot read (non-dumpable
 /// programs such as the compositor or the authentication agent). The in-use check cannot see what
 /// they use, so the review says which ones were not inspected.
@@ -852,8 +891,8 @@ fn revalidate_with(
                 && is_temp_sweep_candidate(&name)
                 && path
                     .as_deref()
-                    .and_then(|path| fs::symlink_metadata(path).ok())
-                    .is_some_and(|meta| is_old_enough_for_temp_cleanup(&meta))
+                    .and_then(|path| fs::symlink_metadata(path).ok().map(|meta| (path, meta)))
+                    .is_some_and(|(path, meta)| temp_entry_is_old(path, &meta))
                 && path.as_ref().is_some_and(|path| {
                     !temp_in_use
                         .get_or_insert_with(temp_entries_in_use)
@@ -934,6 +973,27 @@ mod tests {
         for name in ["Tool.AppImage", "notes.txt", "archive.tar.zst"] {
             assert!(!is_installer_name(name), "{name}");
         }
+    }
+
+    #[test]
+    fn a_folder_with_fresh_files_below_it_is_not_old_enough() {
+        use std::os::unix::fs::MetadataExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let work = dir.path().join("work");
+        fs::create_dir_all(work.join("sub")).unwrap();
+        fs::write(work.join("sub/old.txt"), b"old").unwrap();
+        fs::write(work.join("sub/fresh.txt"), b"being edited").unwrap();
+        let fresh = fs::symlink_metadata(work.join("sub/fresh.txt"))
+            .unwrap()
+            .ino();
+        let meta = fs::symlink_metadata(&work).unwrap();
+        // Everything counts as old except the one fresh file deep below.
+        let all_old_but_fresh = |m: &fs::Metadata| m.ino() != fresh;
+        assert!(
+            !temp_entry_is_old_by(&work, &meta, &all_old_but_fresh),
+            "one fresh descendant keeps the whole folder"
+        );
+        assert!(temp_entry_is_old_by(&work, &meta, &|_: &fs::Metadata| true));
     }
 
     #[test]

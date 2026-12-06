@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 use crate::config::Config;
-use crate::fs_ops::{remove_reviewed_path, remove_validated_path};
+use crate::fs_ops::remove_reviewed_path;
 use crate::models::{
     ActionType, CleanupAction, CleanupCategory, CleanupItem, OperationResult, RiskLevel,
 };
@@ -293,7 +293,8 @@ impl Cleaner {
             ActionType::RemoveChildren => {
                 let path = item.path.as_ref().ok_or("missing path")?;
                 require_reviewed_root(path, expected).map_err(|e| e.to_string())?;
-                self.remove_children(path).map_err(|e| e.to_string())?;
+                self.remove_children_reviewed(path, expected)
+                    .map_err(|e| e.to_string())?;
                 Ok(None)
             }
             ActionType::MoveToTrash => {
@@ -323,7 +324,7 @@ impl Cleaner {
                     return Err("manual cache fallback path rejected by strict allowlist".into());
                 }
                 require_reviewed_root(path, expected).map_err(|e| e.to_string())?;
-                self.remove_manual_children(path)
+                self.remove_manual_children(path, expected)
                     .map_err(|e| e.to_string())?;
                 Ok(None)
             }
@@ -354,6 +355,11 @@ impl Cleaner {
     }
 
     pub fn remove_children(&self, raw: &Path) -> io::Result<()> {
+        self.remove_children_reviewed(raw, None)
+    }
+
+    /// [`Self::remove_children`] bound to the identity the review recorded for the root.
+    pub fn remove_children_reviewed(&self, raw: &Path, expected: Option<&str>) -> io::Result<()> {
         let root = self
             .safety
             .validate_deletion_path(raw)
@@ -377,10 +383,10 @@ impl Cleaner {
             return Ok(());
         }
 
-        self.remove_children_from_root(&self.safety, &root)
+        self.remove_children_from_root(&self.safety, &root, expected)
     }
 
-    fn remove_manual_children(&self, raw: &Path) -> io::Result<()> {
+    fn remove_manual_children(&self, raw: &Path, expected: Option<&str>) -> io::Result<()> {
         let custom_safety = PathSafety::new(vec![raw.to_path_buf()]);
         let root = custom_safety
             .validate_deletion_path(raw)
@@ -390,35 +396,31 @@ impl Cleaner {
             .require_unprotected(&root)
             .map_err(|e| io::Error::new(io::ErrorKind::PermissionDenied, e.to_string()))?;
 
-        self.remove_children_from_root(&custom_safety, &root)
+        self.remove_children_from_root(&custom_safety, &root, expected)
     }
 
-    fn remove_children_from_root(&self, safety: &PathSafety, root: &Path) -> io::Result<()> {
+    fn remove_children_from_root(
+        &self,
+        safety: &PathSafety,
+        root: &Path,
+        expected: Option<&str>,
+    ) -> io::Result<()> {
         // Fail before the first removal when a live rule protects any descendant. Per-child
         // checks alone miss a glob that matches only a nested path, and deleting the direct child
         // would then remove the protected data inside it.
         self.require_no_protected_descendant(root)?;
-        // A mount, bind mount or foreign entry anywhere below refuses the whole root before
-        // its first child is removed.
-        crate::fs_ops::require_whole_tree_removable(root)?;
-        let entries = std::fs::read_dir(root)?;
-        let mut failures = Vec::new();
-        for entry in entries {
-            let entry = entry?;
-            let child = entry.path();
-            let authorize = || -> Result<(), PathSafetyError> {
-                safety.validate_deletion_path(&child)?;
-                self.config.require_unprotected(&child)?;
-                Ok(())
-            };
-            if let Err(error) = authorize() {
-                failures.push(format!("{}: {error}", child.display()));
-                continue;
-            }
-            if let Err(error) = remove_validated_path(&child, authorize) {
-                failures.push(format!("{}: {error}", child.display()));
-            }
-        }
+        // The root is opened once and bound to its reviewed identity; the whole-tree check (a
+        // mount, bind mount or foreign entry anywhere below refuses it whole), the listing and
+        // every removal then go through that descriptor, never through the path again.
+        let failures = crate::fs_ops::remove_children_reviewed(root, expected, |child| {
+            safety
+                .validate_deletion_path(child)
+                .map(|_| ())
+                .map_err(|e| e.to_string())?;
+            self.config
+                .require_unprotected(child)
+                .map_err(|e| e.to_string())
+        })?;
         if failures.is_empty() {
             Ok(())
         } else {

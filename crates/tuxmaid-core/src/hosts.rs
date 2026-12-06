@@ -305,6 +305,23 @@ pub fn validate_replacement(current: &str, replacement: &str) -> Result<(), Stri
             ));
         }
     }
+    // A new entry naming localhost may only point at a loopback address: one placed before the
+    // protected lines would otherwise redirect "localhost" for resolvers that take the first match.
+    let existing = HostsFile::parse(current);
+    for line in &new.lines {
+        if let HostsLine::Entry { address, names, .. } = line {
+            let names_localhost = names.iter().any(|n| {
+                let n = n.to_ascii_lowercase();
+                n == "localhost" || n.starts_with("localhost.") || n.ends_with(".localhost")
+            });
+            if names_localhost && !address.is_loopback() && !existing.lines.contains(line) {
+                return Err(format!(
+                    "{:?} would send localhost to an address that is not this computer",
+                    line.raw().trim()
+                ));
+            }
+        }
+    }
     Ok(())
 }
 
@@ -419,5 +436,11 @@ mod tests {
         let without = SAMPLE.replace("127.0.0.1  localhost\n", "");
         assert!(validate_replacement(SAMPLE, &without).is_err());
         assert!(validate_replacement(SAMPLE, "127.0.0.1 localhost\0").is_err());
+        // Shadowing localhost ahead of the protected lines is refused; loopback aliases are fine.
+        assert!(validate_replacement(SAMPLE, &format!("203.0.113.7 localhost\n{SAMPLE}")).is_err());
+        assert!(
+            validate_replacement(SAMPLE, &format!("{SAMPLE}203.0.113.7 LocalHost.lan\n")).is_err()
+        );
+        validate_replacement(SAMPLE, &format!("{SAMPLE}127.0.0.2 localhost.dev\n")).unwrap();
     }
 }

@@ -92,6 +92,16 @@ if command -v dnf5 >/dev/null; then
     expect ok "$(repo dnf updates-testing false)" "updates-testing disabled again"
     expect refused "$(repo dnf no-such-repo true)" "unknown repository refused"
     expect refused "$(repo dnf 'tuxmaid-*' true)" "glob ID refused"
+    # Signature checks turned off outside the repository's own line (review finding).
+    printf '[tuxmaid-no]\nname=no\nbaseurl=file:///nonexistent\nenabled=0\ngpgcheck=no\n' > /etc/yum.repos.d/tuxmaid-no.repo
+    expect refused "$(repo dnf tuxmaid-no true)" "gpgcheck=no is never enabled"
+    mkdir -p /etc/dnf/repos.override.d
+    printf '[tuxmaid-signed]\ngpgcheck=0\n' > /etc/dnf/repos.override.d/50-local.repo
+    out=$(repo dnf tuxmaid-signed true)
+    expect refused "$out" "signature check turned off by an override is never enabled"
+    echo "$out" | grep -q "pkg_gpgcheck" || { echo "FAIL: refused for another reason"; exit 1; }
+    ! enabled tuxmaid-signed
+    rm -f /etc/dnf/repos.override.d/50-local.repo
 elif command -v zypper >/dev/null; then
     zypper -n ar -d --no-gpgcheck file:///nonexistent tuxmaid-unsigned >/dev/null
     zypper -n ar -d file:///nonexistent tuxmaid-signed >/dev/null
@@ -106,10 +116,28 @@ elif command -v zypper >/dev/null; then
     ls /var/lib/tuxmaid/backups/repositories-*.bak >/dev/null
     expect refused "$(repo zypper no-such-repo true)" "unknown repository refused"
     expect refused "$(repo zypper 1 false)" "repository number refused"
+    expect refused "$(repo zypper +1 true)" "+N position refused"
+    # A repository whose display name is another repository's alias (review finding).
+    zypper -n ar -d --no-gpgcheck -n tuxmaid-vendor file:///nonexistent tuxmaid-mirror >/dev/null
+    zypper -n ar -d file:///nonexistent tuxmaid-vendor >/dev/null
+    out=$(repo zypper tuxmaid-vendor true)
+    expect refused "$out" "alias shared with another repository's name refused"
+    echo "$out" | grep -q "also called" || { echo "FAIL: refused for another reason"; exit 1; }
+    ! enabled tuxmaid-mirror
+    ! enabled tuxmaid-vendor
 elif command -v apt-get >/dev/null; then
     expect refused "$(repo apt ubuntu true)" "APT repositories are read-only"
 else
     expect refused "$(repo pacman core false)" "pacman repositories are read-only"
+    # A second CacheDir would be cleaned unseen (review finding): the clean is refused.
+    mkdir -p /srv/extra-cache
+    touch /srv/extra-cache/keepme-2-1-x86_64.pkg.tar.zst
+    sed -i 's|^#\?CacheDir.*|CacheDir = /var/cache/pacman/pkg/\nCacheDir = /srv/extra-cache/|' /etc/pacman.conf
+    out=$(printf '{"verb":"package-cache-clean","manager":"pacman","expected_sha256":"x"}' \
+        | env -i PATH=/usr/bin:/bin PKEXEC_UID=1000 "$helper" package-cache-clean || true)
+    expect refused "$out" "pacman with two cache directories is not cleaned"
+    echo "$out" | grep -q "cache directories" || { echo "FAIL: refused for another reason"; exit 1; }
+    [ -f /srv/extra-cache/keepme-2-1-x86_64.pkg.tar.zst ] || { echo "FAIL: extra cache touched"; exit 1; }
 fi
 
 echo "root checks passed ($manager)"

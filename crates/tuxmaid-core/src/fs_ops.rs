@@ -812,6 +812,11 @@ where
         require_reviewed_identity(dir_fd, &c_name, expected)?;
     }
     let target = EntryIdentity::at(dir_fd, &c_name)?;
+    // The identity check and this measurement are two lookups: the object measured here (and
+    // walked below) must be the reviewed one, not whatever the name was swapped to in between.
+    if let Some(expected) = expected {
+        require_same_object(expected, target)?;
+    }
     let uid = unsafe { libc::getuid() };
     if target.owner != uid {
         return Err(io::Error::new(
@@ -866,6 +871,28 @@ where
 /// the first violation refuses the whole item. The removal walk repeats every check, so a change
 /// after this pass still fails closed.
 fn precheck_tree(parent_fd: RawFd, dir_name: &CStr, expected: EntryIdentity) -> io::Result<()> {
+    precheck_tree_at_depth(parent_fd, dir_name, expected, 0)
+}
+
+/// How deep the deletion walk goes. Each level holds a descriptor and a stack frame; a tree deeper
+/// than this is refused whole by the read-only precheck, before anything is removed, instead of
+/// exhausting descriptors or the stack half way through.
+pub const MAX_REMOVAL_DEPTH: usize = 256;
+
+fn precheck_tree_at_depth(
+    parent_fd: RawFd,
+    dir_name: &CStr,
+    expected: EntryIdentity,
+    depth: usize,
+) -> io::Result<()> {
+    if depth >= MAX_REMOVAL_DEPTH {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!(
+                "the folder is nested more than {MAX_REMOVAL_DEPTH} levels deep; nothing was removed"
+            ),
+        ));
+    }
     let dir_fd = unsafe {
         libc::openat(
             parent_fd,
@@ -915,7 +942,7 @@ fn precheck_tree(parent_fd: RawFd, dir_name: &CStr, expected: EntryIdentity) -> 
             ));
         }
         if entry.kind == AnchoredEntryKind::Directory {
-            precheck_tree(guard.fd(), &name, entry)?;
+            precheck_tree_at_depth(guard.fd(), &name, entry, depth + 1)?;
         }
     }
     Ok(())
@@ -940,6 +967,151 @@ pub fn require_whole_tree_removable(path: &Path) -> io::Result<()> {
     precheck_tree(dir.fd(), &c_name, target)
 }
 
+/// Refuse when `found` is not the object whose reviewed identity is `expected`: the device and
+/// inode it starts with. Two objects that exist at once never share both.
+fn require_same_object(expected: &str, found: EntryIdentity) -> io::Result<()> {
+    let mut parts = expected.split(':');
+    let reviewed = (parts.next(), parts.next());
+    let measured = (found.device.to_string(), found.inode.to_string());
+    if reviewed != (Some(measured.0.as_str()), Some(measured.1.as_str())) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the item changed while it was checked; nothing was removed",
+        ));
+    }
+    Ok(())
+}
+
+/// Remove every child of the reviewed directory `root`, all through one descriptor.
+///
+/// The root's name is resolved once: its identity must be `expected` (when given), the measured
+/// object must be that same reviewed object, the whole tree is checked read-only, and the root is
+/// then opened and bound to that measurement. Listing and every removal happen relative to that
+/// descriptor, so renaming or exchanging the root afterwards cannot redirect the removal into
+/// another directory. `authorize_child` judges each child's path (protection rules); a child it
+/// refuses, or one that fails, is reported and the others are still removed.
+pub fn remove_children_reviewed<F>(
+    root: &Path,
+    expected: Option<&str>,
+    authorize_child: F,
+) -> io::Result<Vec<String>>
+where
+    F: Fn(&Path) -> Result<(), String>,
+{
+    let parent = root
+        .parent()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no parent"))?;
+    let name = root
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no file name"))?;
+    let c_name = CString::new(name.as_bytes())
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+    let parent_dir = directory_fd(parent)?;
+    if let Some(expected) = expected {
+        require_reviewed_identity(parent_dir.fd(), &c_name, expected)?;
+    }
+    let target = EntryIdentity::at(parent_dir.fd(), &c_name)?;
+    if let Some(expected) = expected {
+        require_same_object(expected, target)?;
+    }
+    if target.kind != AnchoredEntryKind::Directory {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the cleanup root is not a directory",
+        ));
+    }
+    if target.owner != unsafe { libc::getuid() } {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the cleanup root is not owned by the current user",
+        ));
+    }
+    require_same_device(EntryIdentity::of_descriptor(parent_dir.fd())?, target)
+        .map_err(RecursionRefusal::into_io_error)?;
+    precheck_tree(parent_dir.fd(), &c_name, target)?;
+
+    let root_fd = unsafe {
+        libc::openat(
+            parent_dir.fd(),
+            c_name.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        )
+    };
+    if root_fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let root_guard = DirFdGuard(root_fd);
+    require_opened_directory(target, EntryIdentity::of_descriptor(root_guard.fd())?)
+        .map_err(RecursionRefusal::into_io_error)?;
+
+    let names = {
+        let dup_fd = duplicate_for_stream(root_guard.fd())?;
+        let stream = unsafe { libc::fdopendir(dup_fd) };
+        if stream.is_null() {
+            let error = io::Error::last_os_error();
+            unsafe {
+                libc::close(dup_fd);
+            }
+            return Err(error);
+        }
+        let stream_guard = DirStreamGuard(stream);
+        let mut names = Vec::new();
+        while let Some(bytes) = next_entry_name(stream_guard.0)? {
+            if bytes != b"." && bytes != b".." {
+                names.push(bytes);
+            }
+        }
+        names
+    };
+
+    let mut failures = Vec::new();
+    for bytes in names {
+        let child = root.join(OsStr::from_bytes(&bytes));
+        if let Err(error) = authorize_child(&child) {
+            failures.push(format!("{}: {error}", child.display()));
+            continue;
+        }
+        let result = c_child_name(OsStr::from_bytes(&bytes))
+            .and_then(|c_child| remove_entry_at(root_guard.fd(), &c_child, target));
+        if let Err(error) = result {
+            failures.push(format!("{}: {error}", child.display()));
+        }
+    }
+    Ok(failures)
+}
+
+/// Remove one entry `name` of the pinned directory `dir_fd` (whose identity is `parent`).
+fn remove_entry_at(dir_fd: RawFd, name: &CStr, parent: EntryIdentity) -> io::Result<()> {
+    let entry = match EntryIdentity::at(dir_fd, name) {
+        Ok(entry) => entry,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    if entry.owner != unsafe { libc::getuid() } {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "not owned by the current user",
+        ));
+    }
+    if entry.device != parent.device || entry.mount != parent.mount {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "refusing to cross a filesystem or mount boundary",
+        ));
+    }
+    if entry.kind == AnchoredEntryKind::Directory {
+        remove_dir_contents_fd(dir_fd, name, entry)?;
+        let rechecked = EntryIdentity::at(dir_fd, name)?;
+        require_name_unchanged(entry, rechecked).map_err(RecursionRefusal::into_io_error)?;
+        if unsafe { libc::unlinkat(dir_fd, name.as_ptr(), libc::AT_REMOVEDIR) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+    } else if unsafe { libc::unlinkat(dir_fd, name.as_ptr(), 0) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 /// Remove the contents of the directory `dir_name` inside `parent_fd`.
 ///
 /// `expected` is the identity that was measured for that name before this call. The descriptor
@@ -952,6 +1124,22 @@ fn remove_dir_contents_fd(
     dir_name: &CStr,
     expected: EntryIdentity,
 ) -> io::Result<()> {
+    remove_dir_contents_at_depth(parent_fd, dir_name, expected, 0)
+}
+
+fn remove_dir_contents_at_depth(
+    parent_fd: RawFd,
+    dir_name: &CStr,
+    expected: EntryIdentity,
+    depth: usize,
+) -> io::Result<()> {
+    // The precheck refuses deeper trees; this holds even if the tree grew after it.
+    if depth >= MAX_REMOVAL_DEPTH {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("the folder became nested more than {MAX_REMOVAL_DEPTH} levels deep"),
+        ));
+    }
     let child_dir_fd = unsafe {
         libc::openat(
             parent_fd,
@@ -1005,7 +1193,7 @@ fn remove_dir_contents_fd(
         }
 
         if entry.kind == AnchoredEntryKind::Directory {
-            remove_dir_contents_fd(child_guard.fd(), &d_name, entry)?;
+            remove_dir_contents_at_depth(child_guard.fd(), &d_name, entry, depth + 1)?;
 
             // Measure the name again immediately before removing it, so a directory swapped for
             // another one while it was emptied is refused rather than removed.
@@ -1568,5 +1756,23 @@ mod deletion_fixture_tests {
             directory.open_child(OsStr::new("child")).is_ok(),
             "one normal basename still names the child"
         );
+    }
+}
+
+#[cfg(test)]
+mod reviewed_object_tests {
+    use super::*;
+
+    #[test]
+    fn a_measurement_of_another_object_never_passes_for_the_reviewed_one() {
+        let fixture = tempfile::tempdir().unwrap();
+        std::fs::create_dir(fixture.path().join("reviewed")).unwrap();
+        std::fs::create_dir(fixture.path().join("decoy")).unwrap();
+        let reviewed = identity_of(&fixture.path().join("reviewed")).unwrap();
+        let dir = directory_fd(fixture.path()).unwrap();
+        let same = EntryIdentity::at(dir.fd(), &CString::new("reviewed").unwrap()).unwrap();
+        let decoy = EntryIdentity::at(dir.fd(), &CString::new("decoy").unwrap()).unwrap();
+        assert!(require_same_object(&reviewed, same).is_ok());
+        assert!(require_same_object(&reviewed, decoy).is_err());
     }
 }

@@ -439,7 +439,8 @@ pub fn plan_cache_clean(
                 // Not a package file: pacman leaves it alone.
                 None => false,
             },
-            CacheManager::Apt => name.ends_with(".deb"),
+            // `apt-get clean` empties the archive directory except its lock file.
+            CacheManager::Apt => name != "lock",
         };
         if removed {
             remove.push((name.clone(), *bytes));
@@ -469,6 +470,18 @@ pub fn plan_cache_clean(
 
 /// The preview from the running system (as the user, read-only).
 pub fn cache_clean_preview(manager: CacheManager) -> Result<CacheCleanPreview, String> {
+    // The native command cleans every cache directory it is configured with; TuxMaid reviews
+    // exactly one, so any other configuration is refused rather than cleaned unseen.
+    let configured = provider::configured_cache_dirs(match manager {
+        CacheManager::Pacman => Manager::Pacman,
+        CacheManager::Apt => Manager::Dpkg,
+    })?;
+    let expected = manager.cache_dir();
+    if configured.len() != 1 || configured[0].trim_end_matches('/') != expected {
+        return Err(format!(
+            "the package manager is configured with the cache directories {configured:?}; TuxMaid only cleans {expected} when it is the only one"
+        ));
+    }
     let listing = cache_listing(std::path::Path::new(manager.cache_dir()));
     match manager {
         CacheManager::Pacman => {
@@ -568,9 +581,17 @@ mod cache_tests {
         let listing = vec![
             ("lock".to_string(), 0),
             ("nano_7.2_amd64.deb".to_string(), 10),
+            ("notes.txt".to_string(), 3),
         ];
         let preview = plan_cache_clean(CacheManager::Apt, &listing, &Default::default(), &[], &[]);
-        assert_eq!(preview.remove, [("nano_7.2_amd64.deb".to_string(), 10)]);
+        assert_eq!(
+            preview.remove,
+            [
+                ("nano_7.2_amd64.deb".to_string(), 10),
+                ("notes.txt".to_string(), 3)
+            ],
+            "apt-get clean removes every file but the lock"
+        );
         assert_eq!(preview.keep, 1);
     }
 }

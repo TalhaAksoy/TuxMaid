@@ -262,6 +262,12 @@ fn snapshot_delete(
     date: &str,
     description: &str,
 ) -> Result<Response, String> {
+    // Only a configuration Snapper itself lists is ever passed to it as -c.
+    if !snapper_configs()?.iter().any(|(name, _)| name == config) {
+        return Err(format!(
+            "there is no Snapper configuration named {config:?}"
+        ));
+    }
     let snapshots = snapper_snapshots(config)?;
     let snapshot = snapshots
         .iter()
@@ -394,6 +400,38 @@ fn repo_set_enabled(
             "signature checking is off for repository {id}; TuxMaid never enables such a repository"
         ));
     }
+    match manager {
+        // The file alone does not decide: dnf.conf [main] and repos.override.d can turn package
+        // signature checks off, so ask DNF for the effective value and fail closed without one.
+        RepoManager::Dnf if enabled => {
+            let dump = tool(
+                "dnf5",
+                &[&format!("--dump-repo-config={id}"), "repo", "list", "-C"],
+            )?;
+            let effective = dump
+                .lines()
+                .find_map(|line| line.trim().strip_prefix("pkg_gpgcheck = "))
+                .map(str::trim);
+            if effective != Some("1") {
+                return Err(format!(
+                    "DNF does not report package signature checking as on for repository {id} (pkg_gpgcheck = {}); TuxMaid never enables such a repository",
+                    effective.unwrap_or("not reported")
+                ));
+            }
+        }
+        // Zypper also matches a repository by its name: an ID that is another repository's
+        // name could select that one instead.
+        RepoManager::Zypper
+            if before
+                .iter()
+                .any(|r| r.id != id && (r.name == id || r.id.eq_ignore_ascii_case(id))) =>
+        {
+            return Err(format!(
+                "another repository is also called {id:?}; Zypper could change that one, so nothing was changed"
+            ));
+        }
+        _ => {}
+    }
     let file = match manager {
         RepoManager::Dnf => {
             std::path::PathBuf::from("/etc/dnf/repos.override.d/99-config_manager.repo")
@@ -405,7 +443,8 @@ fn repo_set_enabled(
     };
     let backup = match std::fs::read(&file) {
         Ok(bytes) => Some(save_backup(Path::new(BACKUP_DIR), "repositories", &bytes)?),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        // DNF writes its override file on first use; Zypper's repository file must exist.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && manager == RepoManager::Dnf => None,
         Err(e) => {
             return Err(format!(
                 "cannot read {}: {e}; nothing was changed",

@@ -260,6 +260,42 @@ pub fn rpm_removal_check(names: &[String]) -> Result<(), String> {
     }
 }
 
+/// The download cache directories the manager is configured with: `pacman-conf CacheDir`, or
+/// APT's `Dir::Cache::archives` (`apt-config shell`).
+pub fn configured_cache_dirs(manager: Manager) -> Result<Vec<String>, String> {
+    match manager {
+        Manager::Pacman => {
+            let output = query("pacman-conf", &["CacheDir"])?;
+            if !output.success() {
+                return Err(format!("pacman-conf: {}", output.stderr.trim()));
+            }
+            Ok(output
+                .stdout
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .map(str::to_string)
+                .collect())
+        }
+        Manager::Dpkg => {
+            let output = query("apt-config", &["shell", "DIR", "Dir::Cache::archives/d"])?;
+            if !output.success() {
+                return Err(format!("apt-config: {}", output.stderr.trim()));
+            }
+            parse_apt_config_shell(&output.stdout)
+                .map(|dir| vec![dir])
+                .ok_or_else(|| "apt-config did not report the archive directory".into())
+        }
+        Manager::Rpm => Ok(Vec::new()),
+    }
+}
+
+/// `apt-config shell DIR Dir::Cache::archives/d` prints `DIR='/var/cache/apt/archives/'`.
+pub fn parse_apt_config_shell(text: &str) -> Option<String> {
+    let value = text.lines().find_map(|l| l.trim().strip_prefix("DIR="))?;
+    Some(value.trim_matches('\'').to_string()).filter(|v| !v.is_empty())
+}
+
 /// The repositories pacman is configured to use (`pacman-conf --repo-list`).
 pub fn pacman_repositories() -> Result<Vec<String>, String> {
     let output = query("pacman-conf", &["--repo-list"])?;
@@ -445,6 +481,20 @@ pub fn parse_rpm_query(text: &str) -> Vec<InstalledPackage> {
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod cache_dir_tests {
+    use super::*;
+
+    #[test]
+    fn apt_config_shell_output_parses() {
+        assert_eq!(
+            parse_apt_config_shell("DIR='/var/cache/apt/archives/'\n").as_deref(),
+            Some("/var/cache/apt/archives/")
+        );
+        assert_eq!(parse_apt_config_shell(""), None);
+    }
 }
 
 #[cfg(test)]

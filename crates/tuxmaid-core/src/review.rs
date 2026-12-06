@@ -685,7 +685,11 @@ pub fn package_cache_plan(preview: &crate::packages::CacheCleanPreview) -> Revie
         title: format!("Clean the {tool} download cache"),
         items,
         impact: format!("{command} runs with administrator authorization. Installed packages and their cached files stay; the files are downloaded again if a downgrade or reinstall needs them."),
-        estimate_note: "The list is the manager's own rule applied to the cache as it is now; nothing runs if the cache changes before you authorize.".into(),
+        estimate_note: match preview.manager {
+            crate::packages::CacheManager::Apt => "The list is the manager's own rule applied to the cache as it is now; nothing runs if the cache changes before you authorize. APT also removes unfinished downloads in partial/ and its package-list caches (pkgcache.bin, srcpkgcache.bin), which it rebuilds.",
+            crate::packages::CacheManager::Pacman => "The list is the manager's own rule applied to the cache as it is now; nothing runs if the cache changes before you authorize.",
+        }
+        .into(),
         total_bytes: preview.remove_bytes(),
         requires_extra_opt_in: false,
         opt_in_label: String::new(),

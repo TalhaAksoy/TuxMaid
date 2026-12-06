@@ -473,9 +473,23 @@ where
     require_private_pinned(info_dir.fd(), trash.info_identity, &trash.info)?;
     authorize().map_err(|error| permission(error.to_string()))?;
 
-    let source_stat = stat_at(source_dir.fd(), &c_source)?;
     if let Some(expected) = expected {
         crate::fs_ops::require_reviewed_identity(source_dir.fd(), &c_source, expected)?;
+    }
+    // Measured after the identity check, and required to be that same reviewed object: the
+    // object found in the Trash after the move is compared with this measurement.
+    let source_stat = stat_at(source_dir.fd(), &c_source)?;
+    if let Some(expected) = expected {
+        let mut parts = expected.split(':');
+        let measured = (
+            source_stat.st_dev.to_string(),
+            source_stat.st_ino.to_string(),
+        );
+        if (parts.next(), parts.next()) != (Some(measured.0.as_str()), Some(measured.1.as_str())) {
+            return Err(permission(
+                "the item changed while it was checked; nothing was moved",
+            ));
+        }
     }
     if source_stat.st_uid != uid() {
         return Err(permission(
@@ -526,9 +540,28 @@ where
 
         let moved = stat_at(files_dir.fd(), &c_name)?;
         if (moved.st_dev, moved.st_ino) != (source_stat.st_dev, source_stat.st_ino) {
-            return Err(io::Error::other(
-                "Trash target identity changed during move",
-            ));
+            // Something else took the reviewed name just before the rename. Put it back where it
+            // was (never over anything) and withdraw the information file written for it.
+            let restored = unsafe {
+                libc::syscall(
+                    libc::SYS_renameat2,
+                    files_dir.fd(),
+                    c_name.as_ptr(),
+                    source_dir.fd(),
+                    c_source.as_ptr(),
+                    libc::RENAME_NOREPLACE,
+                )
+            } == 0;
+            if restored {
+                withdraw_reservation(info_dir.fd(), &c_info, reservation);
+                return Err(io::Error::other(
+                    "the item changed during the move; it was put back and nothing was moved",
+                ));
+            }
+            return Err(io::Error::other(format!(
+                "the item changed during the move and could not be put back; it is in the Trash as {}",
+                OsStr::from_bytes(&name).to_string_lossy()
+            )));
         }
         if stat_at(source_dir.fd(), &c_source).is_ok() {
             return Err(io::Error::other("Trash source still exists after move"));

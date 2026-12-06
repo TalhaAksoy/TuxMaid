@@ -78,7 +78,8 @@ pub fn valid_repo_id(manager: RepoManager, id: &str) -> bool {
     };
     !id.is_empty()
         && id.len() <= 200
-        && !id.starts_with(['-', '.'])
+        // `+N`/`-N` are positions to Zypper, and a leading dash is an option to everything.
+        && !id.starts_with(['-', '.', '+'])
         && id.chars().all(allowed)
         && !(manager == RepoManager::Zypper && id.chars().all(|c| c.is_ascii_digit()))
 }
@@ -265,7 +266,9 @@ pub fn parse_ini_repos(text: &str, file: &Path, manager: RepoManager) -> Vec<Rep
                 "enabled" => repo.enabled = value == "1" || value.eq_ignore_ascii_case("true"),
                 "baseurl" | "metalink" | "mirrorlist" => repo.urls.push(value.to_string()),
                 "gpgcheck" | "pkg_gpgcheck"
-                    if value == "0" || value.eq_ignore_ascii_case("false") =>
+                    if ["0", "false", "no", "off"]
+                        .iter()
+                        .any(|off| value.eq_ignore_ascii_case(off)) =>
                 {
                     repo.signature = SignatureCheck::Disabled(format!("{}={value}", key.trim()));
                 }
@@ -478,6 +481,19 @@ mod tests {
             "a number selects by position"
         );
         assert!(!valid_repo_id(RepoManager::Zypper, "cd:x"));
+        assert!(
+            !valid_repo_id(RepoManager::Zypper, "+1"),
+            "+N is a position too"
+        );
+        assert!(matches!(
+            parse_ini_repos(
+                "[tno]\nenabled=0\ngpgcheck=no\n",
+                Path::new("/x.repo"),
+                RepoManager::Dnf
+            )[0]
+            .signature,
+            SignatureCheck::Disabled(_)
+        ));
         assert_eq!(
             set_enabled_command(RepoManager::Dnf, "copr:a.b:c:d", false).unwrap(),
             (

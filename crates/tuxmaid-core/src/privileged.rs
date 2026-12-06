@@ -16,7 +16,7 @@ pub const BACKUP_DIR: &str = "/var/lib/tuxmaid/backups";
 pub const MAX_REQUEST_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "verb", rename_all = "kebab-case")]
+#[serde(tag = "verb", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Request {
     /// Replace `/etc/hosts` with `contents`, only if it still hashes to `expected_sha256`.
     HostsWrite {
@@ -111,7 +111,10 @@ pub fn run_helper(request: &Request) -> Result<Response, String> {
         .ok_or_else(|| "pkexec (polkit) is not installed".to_string())?
         .args([HELPER_PATH, request.verb()])
         .stdin(body)
-        .timeout(Duration::from_secs(300))
+        // Longer than the password dialog plus the helper's own longest tool timeout (900 s):
+        // the GUI must never report a failure while the change is still running as root, where
+        // it could not stop it anyway.
+        .timeout(Duration::from_secs(1500))
         .output_limit(256 * 1024);
     let output = run(&spec).map_err(|error| error.to_string())?;
     match serde_json::from_str::<Response>(output.stdout.trim()) {
@@ -143,5 +146,25 @@ mod tests {
         assert_eq!(serde_json::from_str::<Request>(&json).unwrap(), request);
         // An unknown verb or an extra command field is not a request.
         assert!(serde_json::from_str::<Request>(r#"{"verb":"run","command":"rm -rf /"}"#).is_err());
+    }
+}
+
+#[cfg(test)]
+mod request_tests {
+    use super::*;
+
+    #[test]
+    fn a_request_with_an_unknown_field_is_refused() {
+        assert!(serde_json::from_str::<Request>(
+            r#"{"verb":"journal-vacuum","max_bytes":67108864}"#
+        )
+        .is_ok());
+        assert!(
+            serde_json::from_str::<Request>(
+                r#"{"verb":"journal-vacuum","max_bytes":67108864,"command":"rm -rf /"}"#
+            )
+            .is_err(),
+            "fields the helper does not know are never silently dropped"
+        );
     }
 }
