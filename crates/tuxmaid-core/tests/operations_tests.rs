@@ -170,6 +170,7 @@ fn reviewed_cleanup_executes_once_and_audits_a_disposable_cache() {
         config,
         safety: PathSafety::default(),
         logger,
+        warnings: Default::default(),
     };
     let service = OperationService::with_cleaner(cleaner);
     let item = CleanupItem::new(
@@ -326,6 +327,7 @@ fn analyzer_trash_execution_records_verified_removed_entries() {
         config,
         safety: PathSafety::default(),
         logger,
+        warnings: Default::default(),
     });
 
     let staged = service

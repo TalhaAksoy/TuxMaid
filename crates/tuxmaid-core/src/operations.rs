@@ -1225,6 +1225,7 @@ impl OperationService {
             Ok(())
         })();
 
+        report.details.extend(self.cleaner.take_warnings());
         if let Err(error) = execution {
             report.failed += 1;
             report.details.push(error.clone());

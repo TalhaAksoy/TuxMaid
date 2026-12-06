@@ -6,7 +6,7 @@ a path, signal a process or change the system.
 ## Reporting a vulnerability
 
 Do not open a public issue for a security problem. Report it through GitHub Security Advisories
-on `DevOpen-io/TuxMaid`. Include the TuxMaid version, distribution, desktop/session type, impact
+on `TalhaAksoy/TuxMaid`. Include the TuxMaid version, distribution, desktop/session type, impact
 and the smallest reproduction you can provide.
 
 ## Execution invariants

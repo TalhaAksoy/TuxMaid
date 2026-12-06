@@ -52,6 +52,23 @@ esac
 qemu_common="-enable-kvm -cpu host -m 6144 -smp 4 -vga std -display none -nic user,model=virtio-net-pci"
 golden="$vm/golden-desktop-$distro.qcow2"
 
+# What this script starts or creates, and nothing else, is stopped or removed on exit, Ctrl-C,
+# TERM or HUP.
+child=""
+seeddir=""
+run=""
+cleanup() {
+    if [ -n "$child" ]; then
+        kill "$child" 2>/dev/null || true
+        wait "$child" 2>/dev/null || true
+    fi
+    [ -n "$seeddir" ] && rm -rf "$seeddir"
+    [ -n "$run" ] && rm -rf "$run"
+    rm -f "$golden.tmp.$$"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+
 # The service test binary, built against glibc 2.35 (Ubuntu 22.04) so it runs in both guests.
 service_tests="$vm/bin/system_service_tests-$(git rev-parse --short HEAD)"
 if [ ! -x "$service_tests" ]; then
@@ -59,7 +76,7 @@ if [ ! -x "$service_tests" ]; then
     snapshot=$(mktemp -d)
     git archive HEAD | tar -x -C "$snapshot"
     chmod -R a+rX "$snapshot"
-    docker run --rm --name "tuxmaid-vmbin-$$" -v "$snapshot:/src:ro" -v "$vm/bin:/out" ubuntu:22.04 sh -eu -c '
+    docker run --rm --init --name "tuxmaid-vmbin-$$" -v "$snapshot:/src:ro" -v "$vm/bin:/out" ubuntu:22.04 sh -eu -c '
         export DEBIAN_FRONTEND=noninteractive
         apt-get update -qq >/dev/null
         apt-get install -y -qq --no-install-recommends build-essential curl ca-certificates >/dev/null 2>&1
@@ -149,19 +166,25 @@ EOF
     truncate -s 16M "$seeddir/seed.img"
     mkfs.vfat -n CIDATA "$seeddir/seed.img" >/dev/null
     mcopy -i "$seeddir/seed.img" "$seeddir/user-data" "$seeddir/meta-data" ::
-    qemu-img create -q -f qcow2 -b "$base" -F qcow2 "$golden.tmp"
-    qemu-img resize -q "$golden.tmp" 24G
+    qemu-img create -q -f qcow2 -b "$base" -F qcow2 "$golden.tmp.$$"
+    qemu-img resize -q "$golden.tmp.$$" 24G
     log="$vm/provision-$distro.log"
     # shellcheck disable=SC2086
-    timeout 5400 qemu-system-x86_64 $qemu_common \
-        -drive "file=$golden.tmp,if=virtio" -drive "file=$seeddir/seed.img,if=virtio,format=raw" \
-        -serial "file:$log" || true
+    qemu-system-x86_64 $qemu_common \
+        -drive "file=$golden.tmp.$$,if=virtio" -drive "file=$seeddir/seed.img,if=virtio,format=raw" \
+        -serial "file:$log" &
+    child=$!
+    waited=0
+    while kill -0 "$child" 2>/dev/null && [ "$waited" -lt 5400 ]; do sleep 5; waited=$((waited + 5)); done
+    kill "$child" 2>/dev/null || true
+    wait "$child" 2>/dev/null || true
+    child=""
     rm -rf "$seeddir"
+    seeddir=""
     if grep -q TUXMAID-PROVISIONED "$log"; then
-        mv "$golden.tmp" "$golden"
+        mv "$golden.tmp.$$" "$golden"
         echo "-- provisioned"
     else
-        rm -f "$golden.tmp"
         tail -n 40 "$log"
         echo "-- provisioning FAILED (log: $log)"
         exit 1
@@ -171,7 +194,6 @@ fi
 echo "== $distro $session ($(basename "$package"))"
 mkdir -p "$vm/runs"
 run=$(mktemp -d "$vm/runs/desktop-XXXXXX")
-trap 'rm -rf "$run"' EXIT INT TERM
 qemu-img create -q -f qcow2 -b "$golden" -F qcow2 "$run/overlay.qcow2"
 truncate -s 160M "$run/seed.img"
 mkfs.vfat -n TUXSEED "$run/seed.img" >/dev/null
@@ -185,7 +207,10 @@ rm -rf "$shots"
 python3 scripts/vm/vm-driver.py "$shots" "$run/serial.log" 2400 \
     "$password" -- $qemu_common -drive "file=$run/overlay.qcow2,if=virtio" \
     -drive "file=$run/seed.img,if=virtio,format=raw" \
-    -smbios "type=11,value=tuxmaid.session=$session" || status=1
+    -smbios "type=11,value=tuxmaid.session=$session" &
+child=$!
+wait "$child" || status=1
+child=""
 cp "$run/serial.log" "$vm/serial-$distro-$session.log"
 echo "-- $distro $session: $([ $status = 0 ] && echo passed || echo FAILED) (screens: build/vm/shots/$distro-$session)"
 exit $status

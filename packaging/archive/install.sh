@@ -11,7 +11,13 @@ put() { # put <mode> <source> <destination>
     install -Dm"$1" "$here/$2" "$3"
     echo "$3" >> "$manifest.new"
 }
-mkdir -p /usr/lib/tuxmaid
+# A distribution package already owns these paths; the archive never installs over it.
+if [ -e /usr/lib/tuxmaid/tuxmaid-helper ] && [ ! -f "$manifest" ]; then
+    echo "TuxMaid is already installed by a distribution package; remove that first" >&2
+    exit 1
+fi
+umask 022
+install -d -m 755 -o root -g root /usr/lib/tuxmaid
 : > "$manifest.new"
 put 755 bin/tuxmaid /usr/local/bin/tuxmaid
 put 755 lib/tuxmaid-helper /usr/lib/tuxmaid/tuxmaid-helper

@@ -17,6 +17,9 @@ pub struct Cleaner {
     pub config: Config,
     pub safety: PathSafety,
     pub logger: AuditLogger,
+    /// Things that happened but must be said: an item moved to the Trash whose History record
+    /// could not be written. Drained by the caller into its report.
+    pub warnings: std::sync::Mutex<Vec<String>>,
 }
 
 impl Cleaner {
@@ -25,7 +28,13 @@ impl Cleaner {
             config,
             safety: PathSafety::default(),
             logger: AuditLogger::default(),
+            warnings: Default::default(),
         }
+    }
+
+    /// The warnings collected since the last call.
+    pub fn take_warnings(&self) -> Vec<String> {
+        std::mem::take(&mut *self.warnings.lock().unwrap_or_else(|p| p.into_inner()))
     }
 
     pub fn execute<F>(
@@ -525,18 +534,26 @@ impl Cleaner {
         );
 
         let operation_id = Uuid::new_v4().to_string();
-        self.logger
-            .log_item(
-                &item,
-                "success",
-                None,
-                &operation_id,
-                Some(&destination),
-                estimate,
-                0,
-                Some("moved_to_trash_not_reclaimed"),
-            )
-            .map_err(|e| e.to_string())?;
+        if let Err(error) = self.logger.log_item(
+            &item,
+            "success",
+            None,
+            &operation_id,
+            Some(&destination),
+            estimate,
+            0,
+            Some("moved_to_trash_not_reclaimed"),
+        ) {
+            // The move happened: not a failure, but without its record it is missing from
+            // History and cannot be restored from TuxMaid. Say so.
+            self.warnings
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .push(format!(
+                    "{}: moved to the Trash, but its History record could not be written ({error}); restore it from the file manager if needed",
+                    raw.display()
+                ));
+        }
 
         Ok(destination)
     }

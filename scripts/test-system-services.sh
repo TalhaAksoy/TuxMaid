@@ -18,5 +18,6 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 stage=$(mktemp -d "$root/build/system-payload-XXXXXX")
 trap 'rm -rf "$stage"' EXIT
+trap 'exit 130' INT TERM HUP
 scripts/vm/stage-payload.sh "$stage" scripts/vm/inner-system-services.sh
 scripts/vm/run-test-vm.sh "$stage" 2400

@@ -25,6 +25,10 @@ pick() {
     esac 2>/dev/null | tail -n 1
 }
 
+# The one named container this script runs at a time is removed if it is interrupted.
+trap 'docker rm -f "tuxmaid-package-$$" >/dev/null 2>&1 || true' EXIT
+trap 'exit 130' INT TERM HUP
+
 status=0
 for case in $cases; do
     kind=${case%%:*}
@@ -37,7 +41,7 @@ for case in $cases; do
         continue
     fi
     echo "   $(basename "$file")"
-    if docker run --rm -v "$out:/packages:ro" -v "$root/scripts/package-lifecycle.sh:/lifecycle.sh:ro" \
+    if docker run --rm --init --name "tuxmaid-package-$$" -v "$out:/packages:ro" -v "$root/scripts/package-lifecycle.sh:/lifecycle.sh:ro" \
         "$image" sh /lifecycle.sh "$kind" "/packages/$(basename "$file")"; then
         echo "-- $kind on $image: passed"
     else

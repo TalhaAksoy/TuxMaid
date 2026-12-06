@@ -118,6 +118,7 @@ fn a_name_swapped_during_removal_or_a_trash_move_never_costs_the_decoy() {
     std::fs::create_dir_all(&base).unwrap();
     let mut total = 0;
     for (dirs, trash, what) in [
+        (false, false, "permanent removal of a file"),
         (true, false, "permanent removal of a directory"),
         (false, true, "Trash move of a file"),
         (true, true, "Trash move of a directory"),

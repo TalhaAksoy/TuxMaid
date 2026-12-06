@@ -16,4 +16,4 @@ Before anything is published:
   `maintainer@devopen.invalid` (the reserved `.invalid` domain). Replace it with a real one.
 - `source` in the PKGBUILD and `Source0` in the spec point at a local `git archive` tarball,
   because no release exists. Point them at the published release tarball and its checksum.
-- AppImage and Flatpak are not built yet.
+- AppImage and a tar.gz archive are built by `scripts/build-packages.sh appimage archive`. The AppImage cannot make system changes (it carries no root helper, and TuxMaid never runs one from a user-writable location); the archive can, after its `install.sh` is run as root. Flatpak is not built.

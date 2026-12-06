@@ -27,7 +27,9 @@ kinds=${*:-arch deb rpm appimage archive}
 out="$root/build/packages"
 mkdir -p "$out"
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+# Only this run's directory and its one named container are removed, also when interrupted.
+trap 'rm -rf "$work"; docker rm -f "tuxmaid-build-$$" >/dev/null 2>&1 || true' EXIT
+trap 'exit 130' INT TERM HUP
 chmod 755 "$work"
 tarball="tuxmaid-$version.tar.gz"
 git archive --prefix="tuxmaid-$version/" -o "$work/$tarball" "$commit"
@@ -40,9 +42,9 @@ for kind in $kinds; do
     case "$kind" in
     arch)
         sed "s/^sha256sums=('SKIP')/sha256sums=('$sum')/" packaging/arch/PKGBUILD > "$work/PKGBUILD"
-        docker run --rm -v "$work:/work" archlinux:latest sh -eu -c '
+        docker run --rm --init --name "tuxmaid-build-$$" -v "$work:/work" archlinux:latest sh -eu -c '
             pacman -Syu --noconfirm --needed base-devel rust namcap gcc-libs glibc \
-                hicolor-icon-theme polkit libglvnd libx11 libxcursor libxi libxkbcommon libxrandr \
+                hicolor-icon-theme polkit libglvnd libx11 libxcursor libxi libxkbcommon libxkbcommon-x11 libxrandr \
                 vulkan-icd-loader wayland >/dev/null 2>&1
             useradd -m builder
             mkdir /home/builder/pkg
@@ -56,7 +58,7 @@ for kind in $kinds; do
         ' && cp "$work"/tuxmaid-*.pkg.tar.zst "$out/" || status=1
         ;;
     deb)
-        docker run --rm -v "$work:/work" -v "$root/packaging:/packaging:ro" ubuntu:22.04 sh -eu -c '
+        docker run --rm --init --name "tuxmaid-build-$$" -v "$work:/work" -v "$root/packaging:/packaging:ro" ubuntu:22.04 sh -eu -c '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq >/dev/null
             apt-get install -y -qq --no-install-recommends build-essential curl ca-certificates \
@@ -97,7 +99,7 @@ for kind in $kinds; do
         ' && cp "$work"/tuxmaid_*.deb "$out/" || status=1
         ;;
     rpm)
-        docker run --rm -v "$work:/work" -v "$root/packaging:/packaging:ro" fedora:latest sh -eu -c '
+        docker run --rm --init --name "tuxmaid-build-$$" -v "$work:/work" -v "$root/packaging:/packaging:ro" fedora:latest sh -eu -c '
             dnf install -y -q rpm-build rpmlint rust cargo gcc util-linux >/dev/null 2>&1
             echo "rustc: $(rustc --version)"
             useradd -m builder
@@ -113,7 +115,7 @@ for kind in $kinds; do
         ' && cp "$work"/tuxmaid-*.rpm "$out/" || status=1
         ;;
     appimage|archive)
-        docker run --rm -e KIND="$kind" -v "$work:/work" ubuntu:22.04 sh -eu -c '
+        docker run --rm --init --name "tuxmaid-build-$$" -e KIND="$kind" -v "$work:/work" ubuntu:22.04 sh -eu -c '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq >/dev/null
             apt-get install -y -qq --no-install-recommends build-essential curl ca-certificates \

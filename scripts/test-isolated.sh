@@ -4,7 +4,11 @@
 #   - the whole host filesystem is mounted READ-ONLY,
 #   - /home is replaced by an empty tmpfs (the developer's files are not visible at all),
 #   - /tmp and /var/tmp are private tmpfs mounts,
-#   - HOME is a fresh directory in that tmpfs and every XDG_* variable is unset.
+#   - HOME is a fresh directory in that tmpfs and every XDG_* variable is unset,
+#   - /run is a private tmpfs (no session or system bus socket, no systemd control socket),
+#   - private IPC, network, UTS and cgroup namespaces.
+# The host's process table stays visible (no PID namespace): process-signal tests rely on PID 1
+# belonging to another user, and they only ever signal children they spawn themselves.
 #
 # A test that escaped its fixture could therefore neither see nor change a real file. This is the
 # runner for destructive integration tests on a developer machine (no root needed: bubblewrap uses
@@ -38,6 +42,8 @@ for binary in $binaries; do
         --tmpfs /tmp \
         --tmpfs /var/tmp \
         --tmpfs /home \
+        --tmpfs /run \
+        --unshare-ipc --unshare-net --unshare-uts --unshare-cgroup-try \
         --ro-bind "$root" "$root" \
         --dir /home/tester \
         --setenv HOME /home/tester \

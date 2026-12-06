@@ -30,8 +30,8 @@
     </ul>
   </description>
   <launchable type="desktop-id">io.devopen.tuxmaid.desktop</launchable>
-  <url type="homepage">https://github.com/DevOpen-io/TuxMaid</url>
-  <url type="bugtracker">https://github.com/DevOpen-io/TuxMaid/issues</url>
+  <url type="homepage">https://github.com/TalhaAksoy/TuxMaid</url>
+  <url type="bugtracker">https://github.com/TalhaAksoy/TuxMaid/issues</url>
   <provides>
     <binary>tuxmaid</binary>
   </provides>

@@ -843,6 +843,12 @@ where
         if rmdir_res != 0 {
             return Err(io::Error::last_os_error());
         }
+    } else if let Some(expected) = expected {
+        // Checking a name and then unlinking it is two lookups: another object exchanged into
+        // the name in between would be removed instead. So the name is first moved to a private
+        // name (never over anything), the full reviewed identity is checked there, and only the
+        // reviewed object is unlinked; anything else is put back where it was.
+        return remove_reviewed_non_directory(dir_fd, &c_name, expected);
     } else {
         let unlink_res = unsafe { libc::unlinkat(dir_fd, c_name.as_ptr(), 0) };
         if unlink_res != 0 {
@@ -864,6 +870,54 @@ where
     }
 
     Ok(())
+}
+
+/// Prefix of the private name a reviewed file is moved to just before it is unlinked. An
+/// interrupted run (power loss, kill -9 in that window) can leave one behind; it is the reviewed
+/// file, intact, next to where it was.
+pub const REMOVING_PREFIX: &str = ".tuxmaid-removing-";
+
+fn remove_reviewed_non_directory(dir_fd: RawFd, name: &CStr, expected: &str) -> io::Result<()> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let unique = format!(
+        "{REMOVING_PREFIX}{}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos()),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    );
+    let private =
+        CString::new(unique).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+    rename_noreplace(dir_fd, name, dir_fd, &private)?;
+    match identity_at(dir_fd, &private) {
+        Ok(found) if found == expected => {
+            if unsafe { libc::unlinkat(dir_fd, private.as_ptr(), 0) } != 0 {
+                let error = io::Error::last_os_error();
+                let _ = rename_noreplace(dir_fd, &private, dir_fd, name);
+                return Err(error);
+            }
+            Ok(())
+        }
+        _ => match rename_noreplace(dir_fd, &private, dir_fd, name) {
+            Ok(()) => Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!(
+                    "{} changed while it was being removed; it was put back and nothing was removed",
+                    name.to_string_lossy()
+                ),
+            )),
+            Err(_) => Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!(
+                    "{} changed while it was being removed and its name is taken again; it was kept as {} next to it",
+                    name.to_string_lossy(),
+                    private.to_string_lossy()
+                ),
+            )),
+        },
+    }
 }
 
 /// Read-only pass over the directory `dir_name` inside `parent_fd`: every entry must belong to

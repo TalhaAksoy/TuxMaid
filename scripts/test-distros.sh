@@ -23,7 +23,9 @@ cd "$root"
 commit=$(git rev-parse --short "${COMMIT:-HEAD}")
 images=${*:-ubuntu:24.04 ubuntu:22.04 debian:12 fedora:latest opensuse/tumbleweed opensuse/leap:15.6 archlinux:latest}
 snapshot=$(mktemp -d)
-trap 'rm -rf "$snapshot"' EXIT
+# Only this run's snapshot and its one named container are removed, also when interrupted.
+trap 'rm -rf "$snapshot"; docker rm -f "tuxmaid-distro-$$" >/dev/null 2>&1 || true' EXIT
+trap 'exit 130' INT TERM HUP
 git archive "$commit" | tar -x -C "$snapshot"
 chmod 755 "$snapshot"
 echo "commit $commit"
@@ -31,7 +33,7 @@ echo "commit $commit"
 status=0
 for image in $images; do
     echo "== $image"
-    if docker run --rm -v "$snapshot:/src:ro" "$image" sh -eu -c '
+    if docker run --rm --init --name "tuxmaid-distro-$$" -v "$snapshot:/src:ro" "$image" sh -eu -c '
         if command -v apt-get >/dev/null; then
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq >/dev/null

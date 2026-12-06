@@ -27,11 +27,30 @@ monitor_path = os.path.join(shots, "monitor.sock")
 if os.path.exists(monitor_path):
     os.unlink(monitor_path)
 
+import signal
+
+qemu = None
+
+
+def stop(signum, frame):
+    # Only the QEMU this driver started is stopped.
+    if qemu is not None and qemu.poll() is None:
+        qemu.terminate()
+        try:
+            qemu.wait(30)
+        except subprocess.TimeoutExpired:
+            qemu.kill()
+    sys.exit(128 + signum)
+
+
+for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    signal.signal(sig, stop)
+
 qemu = subprocess.Popen(
     ["qemu-system-x86_64", *qemu_args,
      "-serial", f"file:{serial_log}",
      "-monitor", f"unix:{monitor_path},server,nowait"],
-    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def monitor(command):
@@ -79,9 +98,11 @@ while time.time() < deadline and qemu.poll() is None:
         message = line.split("TUXMAID-VM ", 1)[1].strip()
         print("vm:", message, flush=True)
         words = message.split()
-        if words[0] == "SCREENSHOT":
+        if not words:
+            continue
+        if words[0] == "SCREENSHOT" and len(words) > 1:
             screenshot(words[1])
-        elif words[0] == "AGENT":
+        elif words[0] == "AGENT" and len(words) > 2:
             label, action = words[1], words[2]
             time.sleep(8)  # the agent dialog appears and takes focus
             screenshot(f"agent-{label}")
@@ -120,7 +141,7 @@ if qemu.poll() is None:
 for r in results:
     print("RESULT", r)
 if qemu.returncode not in (0, None):
-    print("qemu:", qemu.stderr.read().decode(errors="replace")[-2000:])
+    print("qemu exited with status", qemu.returncode)
 failed = not done or any("FAILED" in r for r in results)
 if not done and time.time() >= deadline:
     print("TIMEOUT")

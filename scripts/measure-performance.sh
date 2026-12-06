@@ -24,6 +24,7 @@ cargo build --release -q -p tuxmaid-gui --example ui_capture
 bin="$root/target/release/examples/ui_capture"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+trap 'exit 130' INT TERM HUP
 hz=$(getconf CLK_TCK)
 
 ticks() { awk '{print $14 + $15, $16 + $17}' "/proc/$1/stat"; }

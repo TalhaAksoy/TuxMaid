@@ -26,7 +26,49 @@ vm="$root/build/vm"
 base="$vm/cache/Arch-Linux-x86_64-cloudimg-20261201.633489.qcow2"
 base_sha256=5f4797b16fa8a3eb8a0fcb1bb14ba779e5f229122a23c605715ad43a4d57f361
 golden="$vm/golden-arch-test.qcow2"
-qemu_common="-enable-kvm -cpu host -m 4096 -smp 4 -display none -vga none -nic user,model=virtio-net-pci"
+qemu_common="-enable-kvm -cpu host -m 4096 -smp 4 -display none -vga none"
+# Provisioning downloads packages; test runs get a network that cannot reach this machine's own
+# loopback services (restrict=on).
+net_provision="-nic user,model=virtio-net-pci"
+net_run="-nic user,model=virtio-net-pci,restrict=on"
+
+# Everything this script creates is tracked here and removed (and its QEMU stopped) on exit,
+# Ctrl-C, TERM or HUP; nothing else is touched.
+qemu_pid=""
+seed=""
+run=""
+cleanup() {
+    if [ -n "$qemu_pid" ]; then
+        kill "$qemu_pid" 2>/dev/null || true
+        wait "$qemu_pid" 2>/dev/null || true
+    fi
+    [ -n "$seed" ] && rm -rf "$seed"
+    [ -n "$run" ] && rm -rf "$run"
+    [ -n "$golden" ] && rm -f "$golden.tmp.$$"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+
+# Start QEMU in the background and wait for it to power off, at most $1 seconds.
+run_qemu() {
+    limit=$1
+    shift
+    qemu-system-x86_64 "$@" &
+    qemu_pid=$!
+    waited=0
+    while kill -0 "$qemu_pid" 2>/dev/null && [ "$waited" -lt "$limit" ]; do
+        sleep 5
+        waited=$((waited + 5))
+    done
+    if kill -0 "$qemu_pid" 2>/dev/null; then
+        kill "$qemu_pid"
+        wait "$qemu_pid" 2>/dev/null || true
+        qemu_pid=""
+        return 124
+    fi
+    wait "$qemu_pid" 2>/dev/null || true
+    qemu_pid=""
+}
 
 if [ ! -f "$base" ]; then
     mkdir -p "$vm/cache"
@@ -42,7 +84,6 @@ echo "$base_sha256  $base" | sha256sum -c --quiet - || {
 if [ ! -f "$golden" ]; then
     echo "run-test-vm: provisioning $golden"
     seed=$(mktemp -d)
-    trap 'rm -rf "$seed"' EXIT
     cat > "$seed/meta-data" <<EOF
 instance-id: tuxmaid-test-vm
 local-hostname: tuxmaid-test-vm
@@ -100,32 +141,25 @@ EOF
     truncate -s 16M "$seed/seed.img"
     mkfs.vfat -n CIDATA "$seed/seed.img" >/dev/null
     mcopy -i "$seed/seed.img" "$seed/user-data" "$seed/meta-data" ::
-    qemu-img create -q -f qcow2 -b "$base" -F qcow2 "$golden.tmp"
-    qemu-img resize -q "$golden.tmp" 12G
+    qemu-img create -q -f qcow2 -b "$base" -F qcow2 "$golden.tmp.$$"
+    qemu-img resize -q "$golden.tmp.$$" 12G
     # shellcheck disable=SC2086
-    timeout 2400 qemu-system-x86_64 $qemu_common \
-        -drive "file=$golden.tmp,if=virtio" -drive "file=$seed/seed.img,if=virtio,format=raw" \
+    run_qemu 2400 $qemu_common $net_provision \
+        -drive "file=$golden.tmp.$$,if=virtio" -drive "file=$seed/seed.img,if=virtio,format=raw" \
         -serial "file:$seed/serial.log" || true
     if grep -q TUXMAID-PROVISIONED "$seed/serial.log"; then
-        mv "$golden.tmp" "$golden"
+        mv "$golden.tmp.$$" "$golden"
     else
         tail -n 30 "$seed/serial.log"
-        rm -f "$golden.tmp"
         echo "run-test-vm: provisioning failed" >&2
         exit 1
     fi
     rm -rf "$seed"
-    trap - EXIT
+    seed=""
 fi
 
 mkdir -p "$vm/runs"
 run=$(mktemp -d "$vm/runs/run-XXXXXX")
-qemu_pid=""
-cleanup() {
-    [ -n "$qemu_pid" ] && kill "$qemu_pid" 2>/dev/null || true
-    rm -rf "$run"
-}
-trap cleanup EXIT INT TERM
 
 qemu-img create -q -f qcow2 -b "$golden" -F qcow2 "$run/overlay.qcow2"
 size=$(( $(du -sm "$payload" | cut -f1) * 13 / 10 + 256 ))
@@ -133,25 +167,13 @@ truncate -s "${size}M" "$run/payload.img"
 mkfs.ext4 -q -L TUXPAYLOAD -d "$payload" "$run/payload.img"
 
 # shellcheck disable=SC2086
-qemu-system-x86_64 $qemu_common \
+if ! run_qemu "$timeout" $qemu_common $net_run \
     -drive "file=$run/overlay.qcow2,if=virtio" -drive "file=$run/payload.img,if=virtio,format=raw" \
-    -serial "file:$run/serial.log" &
-qemu_pid=$!
-waited=0
-while kill -0 "$qemu_pid" 2>/dev/null && [ "$waited" -lt "$timeout" ]; do
-    sleep 5
-    waited=$((waited + 5))
-done
-if kill -0 "$qemu_pid" 2>/dev/null; then
+    -serial "file:$run/serial.log"; then
     echo "run-test-vm: timed out after $timeout s"
-    kill "$qemu_pid"
-    wait "$qemu_pid" 2>/dev/null || true
-    qemu_pid=""
     tail -n 40 "$run/serial.log"
     exit 124
 fi
-wait "$qemu_pid" 2>/dev/null || true
-qemu_pid=""
 # Everything run.sh printed, read from the payload image without mounting it.
 debugfs -R "cat /output.log" "$run/payload.img" 2>/dev/null
 code=$(debugfs -R "cat /exit-status" "$run/payload.img" 2>/dev/null | tr -dc '0-9')

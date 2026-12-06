@@ -25,6 +25,7 @@ cd "$root"
 kinds=${*:-ext4 btrfs}
 stage=$(mktemp -d "$root/build/fs-payload-XXXXXX")
 trap 'rm -rf "$stage"' EXIT
+trap 'exit 130' INT TERM HUP
 scripts/vm/stage-payload.sh "$stage" scripts/vm/inner-filesystems.sh
 
 status=0
