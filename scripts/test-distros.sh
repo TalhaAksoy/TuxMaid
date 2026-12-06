@@ -40,7 +40,8 @@ for image in $images; do
         elif command -v dnf >/dev/null; then
             dnf install -y -q gcc curl procps-ng findutils util-linux shadow-utils gawk >/dev/null 2>&1
         elif command -v zypper >/dev/null; then
-            zypper -q -n install gcc curl procps findutils gzip tar util-linux shadow gawk >/dev/null 2>&1
+            zypper -n --gpg-auto-import-keys refresh >/dev/null 2>&1
+            zypper -n --gpg-auto-import-keys install gcc curl procps findutils gzip tar util-linux shadow gawk >/dev/null 2>&1
         elif command -v pacman >/dev/null; then
             pacman -Sy --noconfirm --needed gcc curl procps-ng util-linux gawk >/dev/null 2>&1
         fi
