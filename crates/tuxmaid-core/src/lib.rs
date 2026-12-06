@@ -1,4 +1,5 @@
 pub mod analyzer;
+pub mod atomic;
 pub mod browser_storage;
 pub mod cancellation;
 pub mod cleaner;
@@ -21,6 +22,7 @@ pub mod scan_utils;
 pub mod scanner;
 pub mod services;
 pub mod smart_downloads;
+pub mod startup;
 pub mod system;
 pub mod trash;
 

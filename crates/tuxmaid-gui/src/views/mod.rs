@@ -14,5 +14,6 @@ pub mod services;
 pub mod settings;
 pub mod sidebar;
 pub mod smart_clean;
+pub mod startup;
 pub mod treemap;
 pub mod widgets;

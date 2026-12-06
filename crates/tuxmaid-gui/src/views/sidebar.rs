@@ -38,6 +38,7 @@ pub enum NavTab {
     BrowserPrivacy,
     History,
     Services,
+    Startup,
     Settings,
 }
 
@@ -62,7 +63,12 @@ const ANALYSIS_TABS: &[NavTab] = &[
     NavTab::BrowserPrivacy,
 ];
 
-const SYSTEM_TABS: &[NavTab] = &[NavTab::Services, NavTab::History, NavTab::Settings];
+const SYSTEM_TABS: &[NavTab] = &[
+    NavTab::Services,
+    NavTab::Startup,
+    NavTab::History,
+    NavTab::Settings,
+];
 
 impl NavTab {
     pub fn title(self, language: Language) -> &'static str {
@@ -82,6 +88,7 @@ impl NavTab {
                 Self::BrowserPrivacy => "Browser Privacy",
                 Self::History => "History & Recovery",
                 Self::Services => "Services",
+                Self::Startup => "Startup Apps",
                 Self::Settings => "Settings",
             },
             language,
@@ -104,6 +111,7 @@ impl NavTab {
             Self::BrowserPrivacy => Icon::Browser,
             Self::History => Icon::History,
             Self::Services => Icon::Service,
+            Self::Startup => Icon::Startup,
             Self::Settings => Icon::Settings,
         }
     }

@@ -47,7 +47,8 @@ reuse plan, Stacer feature surface.
 - [ ] Package providers: pacman, APT, DNF, Zypper, Flatpak, Snap (read-only first)
 - [ ] Reviewed uninstall and cache cleaning through a minimal Polkit-authorized helper
 - [x] systemd system/user services and timers over D-Bus, logs, dependency inspection, reviewed actions (system-unit mutations unverified)
-- [ ] XDG autostart manager; hosts editor with validation, backup and atomic write
+- [x] XDG autostart manager
+- [ ] Hosts editor with validation, backup and atomic write (privileged helper)
 
 ## Phase 5 — Advanced
 

@@ -5,6 +5,7 @@
 //! `tuxmaid-core`. The only mutating entry points here are low-level primitives (such as the
 //! pidfd signal) that core wraps in its review and revalidation flow.
 
+pub mod autostart;
 pub mod command;
 pub mod cpu;
 pub mod dmi;

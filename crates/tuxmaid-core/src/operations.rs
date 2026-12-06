@@ -56,6 +56,11 @@ enum OperationKind {
         trash_path: PathBuf,
         original_path: PathBuf,
     },
+    Startup {
+        change: crate::startup::StartupChange,
+        target: crate::startup::StartupTarget,
+        user_dir: PathBuf,
+    },
     Service {
         scope: tuxmaid_linux::systemd::Scope,
         unit: String,
@@ -266,6 +271,37 @@ impl OperationService {
         self.stage(
             process_plan(&process, force),
             OperationKind::Process { process, force },
+        )
+    }
+
+    /// Review one autostart change. The exact file content to write is part of the staged
+    /// operation, so execution can prove nothing changed since the review.
+    pub fn stage_startup(
+        &self,
+        change: crate::startup::StartupChange,
+    ) -> Result<StagedOperation, String> {
+        let user_dir = tuxmaid_linux::autostart::user_dir()
+            .ok_or_else(|| "XDG config home unavailable".to_string())?;
+        let entries = tuxmaid_linux::autostart::read_entries();
+        let target = crate::startup::plan_target(&change, &entries, &user_dir)?;
+        let name = match &change {
+            crate::startup::StartupChange::Add { name, .. } => name.clone(),
+            crate::startup::StartupChange::Disable { id }
+            | crate::startup::StartupChange::Enable { id }
+            | crate::startup::StartupChange::Remove { id } => entries
+                .iter()
+                .find(|e| &e.id == id)
+                .and_then(|e| e.entry.name.clone())
+                .unwrap_or_else(|| id.clone()),
+        };
+        let plan = crate::review::startup_plan(&change, &target.path, &name);
+        self.stage(
+            plan,
+            OperationKind::Startup {
+                change,
+                target,
+                user_dir,
+            },
         )
     }
 
@@ -533,6 +569,50 @@ impl OperationService {
                         process.name,
                         process.pid
                     ));
+                }
+                OperationKind::Startup {
+                    change,
+                    target,
+                    user_dir,
+                } => {
+                    let entries = tuxmaid_linux::autostart::read_entries();
+                    let current = crate::startup::plan_target(&change, &entries, &user_dir)?;
+                    if current != target {
+                        return Err(
+                            "the autostart entry changed since review; nothing was written".into(),
+                        );
+                    }
+                    if let crate::startup::StartupChange::Remove { .. } = change {
+                        let dir = user_dir.clone();
+                        let validate = move |path: &std::path::Path| {
+                            let lexical = PathSafety::lexical(path)?;
+                            if lexical.parent() != Some(dir.as_path())
+                                || lexical.extension().is_none_or(|e| e != "desktop")
+                            {
+                                return Err(crate::safety::PathSafetyError::OutsideCleanupRoots(
+                                    lexical,
+                                ));
+                            }
+                            PathSafety::reject_symlink_ancestors(&lexical)?;
+                            Ok(lexical)
+                        };
+                        let destination = self.cleaner.move_reviewed_item_to_trash(
+                            &target.path,
+                            validate,
+                            Some(0),
+                        )?;
+                        report.removed_entries.push(RemovedEntryRecord {
+                            path: target.path.clone(),
+                            bytes: 0,
+                            moved_to_trash: true,
+                        });
+                        report
+                            .details
+                            .push(format!("moved to {}", destination.display()));
+                    } else {
+                        let detail = crate::startup::apply_target(&change, &target, &user_dir)?;
+                        report.details.push(detail);
+                    }
                 }
                 OperationKind::Service {
                     scope,

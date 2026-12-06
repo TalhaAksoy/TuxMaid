@@ -383,6 +383,61 @@ pub fn service_plan(
     }
 }
 
+/// Review of one autostart change.
+pub fn startup_plan(
+    change: &crate::startup::StartupChange,
+    path: &Path,
+    entry_name: &str,
+) -> ReviewPlan {
+    use crate::startup::StartupChange;
+    let (action, reversibility, reason) = match change {
+        StartupChange::Disable { .. } => (
+            "Disable at login",
+            Reversibility::Permanent,
+            "Sets Hidden=true in your own autostart directory; system files are never edited",
+        ),
+        StartupChange::Enable { .. } => (
+            "Enable at login",
+            Reversibility::Permanent,
+            "Clears Hidden and X-GNOME-Autostart-enabled in your autostart entry",
+        ),
+        StartupChange::Remove { .. } => (
+            "Move to Trash (recoverable)",
+            Reversibility::Recoverable,
+            "Your own autostart entry moves to the Trash",
+        ),
+        StartupChange::Add { .. } => (
+            "Add to startup",
+            Reversibility::Permanent,
+            "Creates a new entry in your autostart directory",
+        ),
+    };
+    ReviewPlan {
+        scope: "startup".into(),
+        title: format!("{action}: {entry_name}"),
+        items: vec![ReviewItem {
+            key: path.to_string_lossy().to_string(),
+            label: entry_name.to_string(),
+            target: path.to_string_lossy().to_string(),
+            action: action.into(),
+            reversibility,
+            risk: "MODERATE".into(),
+            reason: reason.into(),
+            estimated_bytes: 0,
+            requires_app_closed: None,
+            user_data: false,
+        }],
+        impact:
+            "Takes effect at your next login. Nothing outside your autostart directory is changed."
+                .into(),
+        estimate_note:
+            "The file is written atomically and only if it is still the one you reviewed.".into(),
+        total_bytes: 0,
+        requires_extra_opt_in: false,
+        opt_in_label: String::new(),
+    }
+}
+
 /// One file or folder a Trash plan moves, with the size measured when it was staged.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrashPlanEntry {

@@ -45,10 +45,11 @@ fn test_gui_navigation_tabs_count_and_titles() {
         NavTab::BrowserPrivacy,
         NavTab::History,
         NavTab::Services,
+        NavTab::Startup,
         NavTab::Settings,
     ];
 
-    assert_eq!(tabs.len(), 15, "TuxMaid must have exactly 15 sidebar tabs");
+    assert_eq!(tabs.len(), 16, "TuxMaid must have exactly 16 sidebar tabs");
 
     for tab in tabs {
         let en = tab.title(Language::English);
@@ -583,7 +584,7 @@ fn original_logo_is_embedded_and_transparent_padding_is_removed() {
 #[test]
 fn sidebar_navigation_covers_every_view_once() {
     let tabs = navigation_tabs().collect::<Vec<_>>();
-    assert_eq!(tabs.len(), 15, "all 15 views must stay in the sidebar");
+    assert_eq!(tabs.len(), 16, "all 16 views must stay in the sidebar");
     for tab in &tabs {
         assert_eq!(
             tabs.iter().filter(|candidate| *candidate == tab).count(),

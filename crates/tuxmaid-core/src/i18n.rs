@@ -978,6 +978,34 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         }
         // END catalogue block: phase4-services
 
+        // BEGIN catalogue block: phase4-startup
+        for (en, tr) in [
+            ("Add a program", "Program ekle"),
+            ("All entries", "Tüm girdiler"),
+            ("Command", "Komut"),
+            ("Disabled", "Devre dışı"),
+            ("Enabled", "Etkin"),
+            ("No autostart entries.", "Otomatik başlatma girdisi yok."),
+            ("Other desktops only", "Yalnızca diğer masaüstleri"),
+            ("Programs your desktop starts at login (XDG autostart). System entries are disabled with a personal override, never edited.", "Masaüstünüzün oturum açılışında başlattığı programlar (XDG autostart). Sistem girdileri kişisel bir geçersiz kılma ile devre dışı bırakılır, asla düzenlenmez."),
+            ("Startup Apps", "Başlangıç Uygulamaları"),
+            ("System, overridden by you", "Sistem, sizin tarafınızdan geçersiz kılındı"),
+            ("This desktop", "Bu masaüstü"),
+            ("Yours", "Sizin"),
+            ("Disable at login", "Oturum açılışında devre dışı bırak"),
+            ("Enable at login", "Oturum açılışında etkinleştir"),
+            ("Add to startup", "Başlangıca ekle"),
+            ("Sets Hidden=true in your own autostart directory; system files are never edited", "Kendi autostart klasörünüzde Hidden=true ayarlanır; sistem dosyaları asla düzenlenmez"),
+            ("Clears Hidden and X-GNOME-Autostart-enabled in your autostart entry", "Autostart girdinizdeki Hidden ve X-GNOME-Autostart-enabled değerlerini temizler"),
+            ("Your own autostart entry moves to the Trash", "Kendi autostart girdiniz Çöp Kutusu'na taşınır"),
+            ("Creates a new entry in your autostart directory", "Autostart klasörünüzde yeni bir girdi oluşturur"),
+            ("Takes effect at your next login. Nothing outside your autostart directory is changed.", "Bir sonraki oturum açılışınızda geçerli olur. Autostart klasörünüz dışında hiçbir şey değişmez."),
+            ("The file is written atomically and only if it is still the one you reviewed.", "Dosya atomik olarak ve yalnızca hâlâ incelediğiniz dosyaysa yazılır."),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: phase4-startup
+
         m
     });
 

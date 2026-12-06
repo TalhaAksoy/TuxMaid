@@ -483,6 +483,7 @@ pub fn localized_operation_title(plan: &ReviewPlan, language: Language) -> Strin
         "snapshots" => t("Btrfs Snapshots").to_string(),
         "browser" => t("Browser Privacy").to_string(),
         "restore" => t("Restore from Trash").to_string(),
+        "startup" => t("Startup Apps").to_string(),
         "services" => format!(
             "{} · {}",
             t("Services"),

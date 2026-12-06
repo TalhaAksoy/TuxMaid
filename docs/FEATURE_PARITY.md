@@ -20,7 +20,7 @@ tests on disposable fixtures only; it has **not** been exercised by hand through
 | System Cleaner: application caches | Smart Clean → User caches | Done | `scanner.rs` rules + tests; real scan 2026-12-06 |
 | System Cleaner: Trash | Smart Clean → Trash (per-entry review) | Done | freedesktop Trash; see TEST_REPORT |
 | Search (advanced file search by name/size/date/owner) | Large & Old Files, Treemap | Partial | No free-form search UI yet |
-| Startup Apps (list/add/edit/enable XDG autostart) | Startup | Planned | Phase 4 |
+| Startup Apps (list/add/edit/enable XDG autostart) | Startup Apps | Done | User/system entries merged per spec; disable via `Hidden=true` override, enable, remove (Trash, restorable), add; atomic compare-before-replace writes; isolated integration tests. Editing an existing command line is not offered |
 | Services (systemd start/stop, enable/disable) | Services | Partial | System + user units and timers over D-Bus (`busctl`), dependencies, journal, reviewed start/stop/restart/enable/disable with essential-unit refusal and disruption opt-ins. User-unit mutations verified for real (transient unit); **system-unit mutations go through Polkit and are unverified** |
 | Processes (list, search, end) | Processes | Partial | List, search, sort, per-process memory history, verified SIGTERM/SIGKILL done; tree view pending |
 | Uninstaller (packages incl. Snap) | Packages | Planned | Phase 4, native managers only |
