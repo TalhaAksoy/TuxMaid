@@ -57,7 +57,7 @@ roadmap.
 ## Requirements
 
 - Linux x86_64 with a Wayland or X11 session; Vulkan or OpenGL ES 3 capable graphics.
-- Rust 1.87+ to build from source.
+- Rust 1.95+ to build from source (eframe 0.38 requires it).
 - Optional tools are detected at runtime (systemd, pacman/APT/DNF/Zypper, Flatpak, smartctl, btrfs).
 
 ## Build, test, install
