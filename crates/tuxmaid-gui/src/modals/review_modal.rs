@@ -337,7 +337,7 @@ pub fn render_review_modal(
                     };
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
-                        checkbox(ui, theme, &mut state.allow_extra_opt_in);
+                        checkbox(ui, theme, &mut state.allow_extra_opt_in, t(opt_in_label));
                         ui.label(
                             RichText::new(t(opt_in_label))
                                 .color(theme.danger())

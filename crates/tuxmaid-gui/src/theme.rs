@@ -145,6 +145,12 @@ impl ThemeMode {
         }
     }
 
+    /// Keyboard focus outline: the accent, drawn outside a focused control so it never depends on
+    /// the control's own fill.
+    pub fn focus_ring(self) -> Color32 {
+        self.accent()
+    }
+
     /// Filled primary button background.
     pub fn primary_fill(self) -> Color32 {
         self.accent()

@@ -215,7 +215,7 @@ pub fn render_browser_privacy_view(
                         .inner_margin(egui::Margin::symmetric(8, 5))
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                if ui.checkbox(&mut checked, "").changed() {
+                                if crate::views::widgets::named_checkbox(ui, &mut checked, &name).changed() {
                                     if checked {
                                         state.selected_cache_paths.insert(entry.path.clone());
                                     } else {

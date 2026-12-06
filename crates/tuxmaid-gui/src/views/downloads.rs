@@ -239,7 +239,9 @@ pub fn render_smart_downloads_view(
                 let mut checked = state.selected_paths.contains(&item.path);
                 row_frame(theme, 10).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        if ui.checkbox(&mut checked, "").changed() {
+                        if crate::views::widgets::named_checkbox(ui, &mut checked, &item.path)
+                            .changed()
+                        {
                             if checked {
                                 state.selected_paths.insert(item.path.clone());
                             } else {

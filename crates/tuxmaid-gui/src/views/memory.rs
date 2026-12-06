@@ -478,7 +478,8 @@ fn process_table(
     let accent = theme.accent();
     TableBuilder::new(ui)
         .striped(true)
-        .resizable(true)
+        // No resize handles: each per-group table would add five unnamed keyboard stops.
+        .resizable(false)
         .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
         .column(Column::initial(180.0).at_least(110.0))
         .column(Column::initial(140.0).at_least(100.0))

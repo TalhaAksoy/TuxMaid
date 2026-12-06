@@ -95,7 +95,8 @@ pub fn page_header(
                                 .size(text::DESCRIPTION)
                                 .color(theme.text_secondary()),
                         )
-                        .truncate(),
+                        // Subtitles carry safety wording: wrap, never cut it off.
+                        .wrap(),
                     );
                 });
             });
@@ -140,7 +141,8 @@ pub fn primary_button(
     .stroke(Stroke::NONE)
     .corner_radius(theme.corner_radius_sm())
     .min_size(egui::vec2(0.0, 28.0));
-    ui.add_enabled(enabled, button)
+    let response = ui.add_enabled(enabled, button);
+    with_focus_ring(ui, theme, response)
 }
 
 /// Destructive action. Semantic fill only because the action itself is irreversible.
@@ -160,7 +162,8 @@ pub fn danger_button(ui: &mut egui::Ui, theme: &ThemeMode, label: &str, enabled:
     .stroke(Stroke::NONE)
     .corner_radius(theme.corner_radius_sm())
     .min_size(egui::vec2(0.0, 28.0));
-    ui.add_enabled(enabled, button)
+    let response = ui.add_enabled(enabled, button);
+    with_focus_ring(ui, theme, response)
 }
 
 /// Outline button: border only, no fill.
@@ -174,7 +177,8 @@ pub fn quiet_button(ui: &mut egui::Ui, theme: &ThemeMode, label: &str, enabled: 
     .stroke(theme.hairline())
     .corner_radius(theme.corner_radius_sm())
     .min_size(egui::vec2(0.0, 28.0));
-    ui.add_enabled(enabled, button)
+    let response = ui.add_enabled(enabled, button);
+    with_focus_ring(ui, theme, response)
 }
 
 /// Button builder kept for the review modal, which needs an explicit fill.
@@ -270,7 +274,17 @@ pub fn metric_card(
 }
 
 /// A checkbox drawn in the Pure palette: 15 px box, accent fill when checked, separator when not.
-pub fn checkbox(ui: &mut egui::Ui, theme: &ThemeMode, checked: &mut bool) -> Response {
+/// egui's checkbox with an accessible name (`name`) but no visible text: the row next to it shows
+/// the item, and a screen reader still says what the box selects.
+pub fn named_checkbox(ui: &mut egui::Ui, checked: &mut bool, name: &str) -> Response {
+    let response = ui.add(egui::Checkbox::without_text(checked));
+    let state = *checked;
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, state, name));
+    response
+}
+
+/// The themed checkbox; `name` is what a screen reader announces (usually the visible label).
+pub fn checkbox(ui: &mut egui::Ui, theme: &ThemeMode, checked: &mut bool, name: &str) -> Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(15.0, 15.0), Sense::click());
     let hovered = response.hovered();
     let mut response = response;
@@ -308,7 +322,15 @@ pub fn checkbox(ui: &mut egui::Ui, theme: &ThemeMode, checked: &mut bool) -> Res
     if hovered {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, *checked, ""));
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect.expand(2.5),
+            radius,
+            Stroke::new(1.5_f32, theme.focus_ring()),
+            egui::StrokeKind::Outside,
+        );
+    }
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, *checked, name));
     response
 }
 
@@ -672,7 +694,8 @@ pub fn selection_button(ui: &mut egui::Ui, theme: &ThemeMode, label: &str, selec
     .stroke(Stroke::NONE)
     .corner_radius(theme.corner_radius_sm())
     .min_size(egui::vec2(0.0, 24.0));
-    ui.add(button).clicked()
+    let response = ui.add(button);
+    with_focus_ring(ui, theme, response).clicked()
 }
 
 /// Why system changes cannot be offered (the root helper is not installed by a package, or it is
@@ -711,4 +734,18 @@ pub fn privileged_notice(ui: &mut egui::Ui, theme: &ThemeMode, language: Languag
             .size(text::META)
             .color(theme.text_secondary()),
     );
+}
+
+/// Outline a control that has keyboard focus. The Pure buttons set their own fill and stroke, so
+/// egui's own focus styling does not show on them.
+pub fn with_focus_ring(ui: &egui::Ui, theme: &ThemeMode, response: Response) -> Response {
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            response.rect.expand(2.0),
+            theme.corner_radius_sm(),
+            Stroke::new(1.5_f32, theme.focus_ring()),
+            egui::StrokeKind::Outside,
+        );
+    }
+    response
 }

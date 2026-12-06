@@ -263,7 +263,13 @@ pub fn render_duplicates_view(
                                 .inner_margin(egui::Margin::symmetric(8, 5))
                                 .show(ui, |ui| {
                                     ui.horizontal(|ui| {
-                                        if ui.checkbox(&mut checked, "").changed() {
+                                        if crate::views::widgets::named_checkbox(
+                                            ui,
+                                            &mut checked,
+                                            path,
+                                        )
+                                        .changed()
+                                        {
                                             if checked {
                                                 state.selected_paths.insert(path.clone());
                                             } else {

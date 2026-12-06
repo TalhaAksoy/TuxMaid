@@ -290,6 +290,17 @@ fn appearance_toggle(ui: &mut egui::Ui, language: Language, theme_mode: &mut The
         egui::FontId::proportional(text::NAV),
         theme_mode.text_secondary(),
     );
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, true, translate(label, language))
+    });
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect,
+            CornerRadius::same(4),
+            egui::Stroke::new(1.5_f32, theme_mode.focus_ring()),
+            egui::StrokeKind::Inside,
+        );
+    }
     if response.clicked() {
         *theme_mode = next;
     }

@@ -480,16 +480,8 @@ where
     // object found in the Trash after the move is compared with this measurement.
     let source_stat = stat_at(source_dir.fd(), &c_source)?;
     if let Some(expected) = expected {
-        let mut parts = expected.split(':');
-        let measured = (
-            source_stat.st_dev.to_string(),
-            source_stat.st_ino.to_string(),
-        );
-        if (parts.next(), parts.next()) != (Some(measured.0.as_str()), Some(measured.1.as_str())) {
-            return Err(permission(
-                "the item changed while it was checked; nothing was moved",
-            ));
-        }
+        crate::fs_ops::require_same_dev_ino(expected, source_stat.st_dev, source_stat.st_ino)
+            .map_err(|_| permission("the item changed while it was checked; nothing was moved"))?;
     }
     if source_stat.st_uid != uid() {
         return Err(permission(

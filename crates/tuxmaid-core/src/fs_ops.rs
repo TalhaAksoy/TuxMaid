@@ -970,9 +970,14 @@ pub fn require_whole_tree_removable(path: &Path) -> io::Result<()> {
 /// Refuse when `found` is not the object whose reviewed identity is `expected`: the device and
 /// inode it starts with. Two objects that exist at once never share both.
 fn require_same_object(expected: &str, found: EntryIdentity) -> io::Result<()> {
+    require_same_dev_ino(expected, found.device, found.inode)
+}
+
+/// The device and inode a reviewed identity string starts with must be `device` and `inode`.
+pub(crate) fn require_same_dev_ino(expected: &str, device: u64, inode: u64) -> io::Result<()> {
     let mut parts = expected.split(':');
     let reviewed = (parts.next(), parts.next());
-    let measured = (found.device.to_string(), found.inode.to_string());
+    let measured = (device.to_string(), inode.to_string());
     if reviewed != (Some(measured.0.as_str()), Some(measured.1.as_str())) {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,

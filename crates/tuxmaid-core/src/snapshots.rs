@@ -75,7 +75,7 @@ pub struct SnapshotInventory {
 
 /// Read everything through the root helper (polkit asks for an administrator password).
 pub fn read_inventory() -> Result<SnapshotInventory, String> {
-    let response = crate::privileged::run_helper(&crate::privileged::Request::SnapshotsList)?;
+    let response = crate::privileged::run_helper(&crate::privileged::Request::SnapshotsList {})?;
     if !response.ok {
         return Err(response.message);
     }

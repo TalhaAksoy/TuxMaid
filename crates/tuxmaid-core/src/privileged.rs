@@ -30,7 +30,8 @@ pub enum Request {
         expected_sha256: String,
     },
     /// Read Btrfs subvolumes and Snapper snapshots (both need root on a default system).
-    SnapshotsList,
+    /// A struct variant (not a unit one), so an unknown field is refused like everywhere else.
+    SnapshotsList {},
     /// `snapper create` in `config` with the user's description.
     SnapshotCreate { config: String, description: String },
     /// `snapper delete` of one reviewed snapshot, refused for protected snapshots.
@@ -64,7 +65,7 @@ impl Request {
             Self::PackageCacheClean { .. } => "package-cache-clean",
             Self::PackageRemove { .. } => "package-remove",
             Self::JournalVacuum { .. } => "journal-vacuum",
-            Self::SnapshotsList => "snapshots-list",
+            Self::SnapshotsList {} => "snapshots-list",
             Self::SnapshotCreate { .. } => "snapshot-create",
             Self::SnapshotDelete { .. } => "snapshot-delete",
             Self::RepoSetEnabled { .. } => "repo-set-enabled",
@@ -90,8 +91,8 @@ pub struct Response {
 /// Why a helper call did not produce a response.
 pub fn describe_pkexec_status(status: i32) -> &'static str {
     match status {
-        126 => "authorization was refused or cancelled; nothing was changed",
-        127 => "authorization is not available (no authentication agent, or the helper is not installed); nothing was changed",
+        126 => "authorization was cancelled or the password was not accepted; nothing was changed",
+        127 => "not authorized (denied by the system's policy, no authentication agent, or the helper is not installed); nothing was changed",
         _ => "the helper failed",
     }
 }
@@ -203,5 +204,18 @@ mod request_tests {
             .is_err(),
             "fields the helper does not know are never silently dropped"
         );
+        assert!(serde_json::from_str::<Request>(r#"{"verb":"snapshots-list"}"#).is_ok());
+        assert!(
+            serde_json::from_str::<Request>(r#"{"verb":"snapshots-list","command":"x"}"#).is_err(),
+            "a verb without fields refuses extra ones too"
+        );
+        assert_eq!(
+            serde_json::to_string(&Request::SnapshotsList {}).unwrap(),
+            r#"{"verb":"snapshots-list"}"#
+        );
+        assert!(serde_json::from_str::<Request>(
+            r#"{"verb":"package-remove","manager":"pacman","targets":[{"name":"a","version":"1","bytes":null,"evil":1}]}"#
+        )
+        .is_err());
     }
 }

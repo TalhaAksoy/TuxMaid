@@ -165,7 +165,13 @@ pub fn render_project_purge_view(
                     let mut checked = state.selected_paths.contains(&artifact.path);
                     row_frame(theme, 9).show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            if ui.checkbox(&mut checked, "").changed() {
+                            if crate::views::widgets::named_checkbox(
+                                ui,
+                                &mut checked,
+                                &artifact.path,
+                            )
+                            .changed()
+                            {
                                 if checked {
                                     state.selected_paths.insert(artifact.path.clone());
                                 } else {

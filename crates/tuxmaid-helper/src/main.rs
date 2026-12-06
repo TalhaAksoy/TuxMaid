@@ -92,7 +92,7 @@ fn run() -> Result<Response, String> {
         } => package_cache_clean(manager, &expected_sha256),
         Request::PackageRemove { manager, targets } => package_remove(manager, &targets),
         Request::JournalVacuum { max_bytes } => journal_vacuum(max_bytes),
-        Request::SnapshotsList => snapshots_list(),
+        Request::SnapshotsList {} => snapshots_list(),
         Request::SnapshotCreate {
             config,
             description,
@@ -442,7 +442,12 @@ fn repo_set_enabled(
             .unwrap_or_else(|| Path::new("/etc/zypp/repos.d").join(format!("{id}.repo"))),
     };
     let backup = match std::fs::read(&file) {
-        Ok(bytes) => Some(save_backup(Path::new(BACKUP_DIR), "repositories", &bytes)?),
+        Ok(bytes) => Some(save_backup(
+            Path::new(BACKUP_DIR),
+            "repositories",
+            &bytes,
+            backup_mode(&file),
+        )?),
         // DNF writes its override file on first use; Zypper's repository file must exist.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && manager == RepoManager::Dnf => None,
         Err(e) => {
@@ -674,7 +679,7 @@ fn hosts_write(
     let current_text = String::from_utf8(current.clone())
         .map_err(|_| format!("{} is not UTF-8 text; nothing was written", hosts.display()))?;
     tuxmaid_core::hosts::validate_replacement(&current_text, contents)?;
-    let backup = save_backup(backups, "hosts", &current)?;
+    let backup = save_backup(backups, "hosts", &current, backup_mode(hosts))?;
     write_atomic(
         hosts,
         contents.as_bytes(),
@@ -693,7 +698,16 @@ fn hosts_write(
 
 /// Write `bytes` as a new backup `<name>-<seconds>.bak` in `dir` (created 0755 if missing), and
 /// keep only the newest [`KEEP_BACKUPS`].
-fn save_backup(dir: &Path, name: &str, bytes: &[u8]) -> Result<String, String> {
+/// A backup is never easier to read than the file it copies: the source's permission bits, at
+/// most 0644. A source whose mode cannot be read is backed up readable by root only.
+fn backup_mode(source: &Path) -> u32 {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::symlink_metadata(source)
+        .map(|meta| meta.mode() & 0o644)
+        .unwrap_or(0o600)
+}
+
+fn save_backup(dir: &Path, name: &str, bytes: &[u8], mode: u32) -> Result<String, String> {
     use tuxmaid_core::atomic::{write_atomic, Expected};
     if !dir.exists() {
         std::fs::create_dir_all(dir)
@@ -715,7 +729,7 @@ fn save_backup(dir: &Path, name: &str, bytes: &[u8]) -> Result<String, String> {
         path = dir.join(format!("{name}-{seconds}-{attempt}.bak"));
         attempt += 1;
     }
-    write_atomic(&path, bytes, 0o644, &Expected::Absent)
+    write_atomic(&path, bytes, mode, &Expected::Absent)
         .map_err(|e| format!("the backup could not be written, so nothing was changed: {e}"))?;
     prune_backups(dir, name);
     Ok(path.display().to_string())
@@ -771,6 +785,20 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&hosts).unwrap(), new);
         let backup = response.backup.unwrap();
         assert_eq!(std::fs::read_to_string(backup).unwrap(), HOSTS);
+    }
+
+    #[test]
+    fn a_backup_is_never_easier_to_read_than_its_source() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_dir, hosts, backups) = fixture();
+        std::fs::set_permissions(&hosts, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let new = format!("{HOSTS}10.0.0.5\tnas\n");
+        let response = hosts_write(&hosts, &backups, &sha256_hex(HOSTS.as_bytes()), &new).unwrap();
+        let mode = std::fs::metadata(response.backup.unwrap())
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600, "a private file gets a private backup");
     }
 
     #[test]

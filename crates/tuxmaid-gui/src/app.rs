@@ -415,6 +415,7 @@ impl TuxMaidGuiApp {
             return;
         }
         self.project_purge_state.is_scanning = true;
+        self.invalidate_reviews_for("purge");
         let scan = self.scan_progress.begin(ScanScope::ProjectPurge);
         let generation = scan.generation();
         self.spawn(ctx, move |tx| {
@@ -439,6 +440,9 @@ impl TuxMaidGuiApp {
             return;
         }
         self.developer_state.is_scanning = true;
+        for scope in ["developer", "journal", "docker"] {
+            self.invalidate_reviews_for(scope);
+        }
         let generation = self
             .scan_progress
             .begin(ScanScope::DeveloperStorage)
@@ -656,6 +660,7 @@ impl TuxMaidGuiApp {
             return;
         }
         self.packages_state.loading = true;
+        self.invalidate_reviews_for("packages");
         self.spawn(ctx, |tx| {
             let inventories =
                 std::panic::catch_unwind(tuxmaid_core::packages::load_all).unwrap_or_default();
@@ -694,6 +699,7 @@ impl TuxMaidGuiApp {
 
     fn start_hardware_load(&mut self, ctx: &egui::Context) {
         self.monitor_state.hardware_loading = true;
+        self.invalidate_reviews_for("smart");
         self.spawn(ctx, |tx| {
             let result = std::panic::catch_unwind(|| Box::new(HardwareInfo::detect()))
                 .map_err(|_| "hardware probe panicked".to_string());
@@ -1066,6 +1072,7 @@ impl TuxMaidGuiApp {
 
     fn start_history_load(&mut self, ctx: &egui::Context) {
         self.history_state.is_loading = true;
+        self.invalidate_reviews_for("restore");
         self.spawn(ctx, |tx| {
             let result = std::panic::catch_unwind(|| {
                 let logger = tuxmaid_core::reporting::AuditLogger::default();
@@ -3097,6 +3104,19 @@ mod tests {
         app.review_modal.staged = None;
         press_command_key(&mut app, &ctx, egui::Key::Num1);
         assert_eq!(app.current_tab, NavTab::SmartClean);
+    }
+
+    #[test]
+    fn the_real_rescan_paths_invalidate_their_scope() {
+        let ctx = egui::Context::default();
+        let mut app = TuxMaidGuiApp::new();
+        let before = tuxmaid_core::review::AUTHORIZATION_MANAGER.generation("purge");
+        // An empty search list scans nothing; only the invalidation is observed.
+        app.start_purge_scan(Vec::new(), &ctx);
+        assert!(
+            tuxmaid_core::review::AUTHORIZATION_MANAGER.generation("purge") > before,
+            "starting a Project Purge scan invalidates purge reviews"
+        );
     }
 
     #[test]

@@ -340,7 +340,7 @@ fn profile_controls(
     });
     ui.horizontal(|ui| {
         let mut include_trash = state.include_trash;
-        if checkbox(ui, theme, &mut include_trash).changed() {
+        if checkbox(ui, theme, &mut include_trash, t("Include Trash")).changed() {
             state.include_trash = include_trash;
             state.has_scanned = false;
         }
@@ -351,7 +351,7 @@ fn profile_controls(
         );
         ui.add_space(space::MD);
         let mut include_temp = state.include_system_temp;
-        if checkbox(ui, theme, &mut include_temp).changed() {
+        if checkbox(ui, theme, &mut include_temp, t("System Temp")).changed() {
             state.include_system_temp = include_temp;
             state.has_scanned = false;
         }
@@ -408,6 +408,24 @@ fn category_row(
     );
     let mut boxed = all_checked;
     let box_response = ui.interact(checkbox_rect, response.id.with("box"), Sense::click());
+    let category_name = category_title(&category, language);
+    let select_all = format!("{} · {}", t("Select all"), category_name);
+    box_response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::CheckBox, true, all_checked, &select_all)
+    });
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, true, category_name.to_string())
+    });
+    for focused in [&response, &box_response] {
+        if focused.has_focus() {
+            ui.painter().rect_stroke(
+                focused.rect.expand(1.5),
+                CornerRadius::same(3),
+                egui::Stroke::new(1.5_f32, theme.focus_ring()),
+                egui::StrokeKind::Outside,
+            );
+        }
+    }
     if box_response.clicked() {
         boxed = !boxed;
         for item in &members {
@@ -521,7 +539,7 @@ fn item_row(
     let mut checked = state.selected_ids.contains(&item.id);
     ui.horizontal(|ui| {
         ui.add_space(28.0);
-        if checkbox(ui, theme, &mut checked).changed() {
+        if checkbox(ui, theme, &mut checked, &item.label).changed() {
             if checked {
                 state.selected_ids.insert(item.id.clone());
             } else {

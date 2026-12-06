@@ -237,7 +237,7 @@ fn the_snapshot_verbs_follow_their_own_polkit_actions() {
         Ok(response) => !response.ok,
         Err(_) => true,
     };
-    let list = run_helper(&Request::SnapshotsList);
+    let list = run_helper(&Request::SnapshotsList {});
     if phase == "snapshots-allow" {
         let response = list.expect("authorized");
         assert!(response.ok, "{response:?}");
@@ -280,7 +280,7 @@ fn the_helper_is_trusted_only_when_root_owned_and_installed() {
     if phase == "helper-user-owned" {
         let error = helper_status().expect_err("a helper the user owns is never trusted");
         assert!(error.contains("not owned by root"), "{error}");
-        let refused = run_helper(&Request::SnapshotsList).expect_err("refused before pkexec");
+        let refused = run_helper(&Request::SnapshotsList {}).expect_err("refused before pkexec");
         assert!(refused.contains("not owned by root"), "{refused}");
         assert!(tuxmaid_core::operations::OperationService::default()
             .stage_journal_vacuum(tuxmaid_core::review::MIN_JOURNAL_BYTES)

@@ -605,6 +605,7 @@ mod cache_tests {
 
 /// One package the review removes.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RemovalTarget {
     pub name: String,
     pub version: String,

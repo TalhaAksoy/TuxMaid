@@ -185,7 +185,13 @@ pub fn render_large_files_view(
                             let file = &state.files[row.index()];
                             let mut checked = state.selected_paths.contains(&file.path);
                             row.col(|ui| {
-                                if ui.checkbox(&mut checked, "").changed() {
+                                if crate::views::widgets::named_checkbox(
+                                    ui,
+                                    &mut checked,
+                                    &file.path,
+                                )
+                                .changed()
+                                {
                                     if checked {
                                         state.selected_paths.insert(file.path.clone());
                                     } else {

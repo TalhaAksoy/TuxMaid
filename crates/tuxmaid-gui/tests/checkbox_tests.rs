@@ -31,7 +31,7 @@ impl Harness {
                 egui::CentralPanel::default().show(root, |ui| {
                     ui.add_space(20.0);
                     ui.horizontal(|ui| {
-                        let response = checkbox(ui, &self.theme, checked);
+                        let response = checkbox(ui, &self.theme, checked, "fixture option");
                         result = (response.rect, *checked, response.changed());
                     });
                 });

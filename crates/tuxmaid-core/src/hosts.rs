@@ -309,6 +309,16 @@ pub fn validate_replacement(current: &str, replacement: &str) -> Result<(), Stri
     // protected lines would otherwise redirect "localhost" for resolvers that take the first match.
     let existing = HostsFile::parse(current);
     for line in &new.lines {
+        // A line TuxMaid cannot parse is still read by the system's resolver; a new one is never
+        // written (an invalid name next to "localhost" would otherwise slip past the rule below).
+        if let HostsLine::Invalid(raw) = line {
+            if !existing.lines.contains(line) {
+                return Err(format!(
+                    "{:?} is not a valid hosts entry; nothing was written",
+                    raw.trim()
+                ));
+            }
+        }
         if let HostsLine::Entry { address, names, .. } = line {
             let names_localhost = names.iter().any(|n| {
                 let n = n.to_ascii_lowercase();
@@ -442,5 +452,16 @@ mod tests {
             validate_replacement(SAMPLE, &format!("{SAMPLE}203.0.113.7 LocalHost.lan\n")).is_err()
         );
         validate_replacement(SAMPLE, &format!("{SAMPLE}127.0.0.2 localhost.dev\n")).unwrap();
+        // Review finding: one invalid name made the line Invalid and skipped the localhost rule.
+        for bypass in [
+            "10.6.6.6 localhost x_y\n",
+            "10.6.6.6 LOCALHOST.\n",
+            "fe80::1%eth0 localhost\n",
+        ] {
+            assert!(
+                validate_replacement(SAMPLE, &format!("{bypass}{SAMPLE}")).is_err(),
+                "{bypass:?}"
+            );
+        }
     }
 }
