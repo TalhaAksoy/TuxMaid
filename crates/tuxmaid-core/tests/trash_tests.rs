@@ -639,10 +639,21 @@ fn a_mover_killed_at_any_point_never_loses_or_duplicates_an_item() {
     )
     .unwrap();
 
-    // SIGKILL a worker at a different moment in every round: before it starts, between the
-    // `.trashinfo` reservation and the rename, between the rename and the audit record, or after.
+    // SIGKILL a worker at a different point of its progress in every round: before its first
+    // move, right after its n-th move completed (so the kill lands inside the next one: between
+    // the `.trashinfo` reservation and the rename, or between the rename and the audit record),
+    // and in the last round only after it finished. The kill point follows observed progress,
+    // not wall-clock time, so a slow machine shifts nothing.
+    let files_dir = trash_root(&home).join("files");
+    let moved_so_far = || fs::read_dir(&files_dir).map(|d| d.count()).unwrap_or(0);
     let mut killed_with_work_left = 0;
     for round in 0..CRASH_ROUNDS {
+        let before = moved_so_far();
+        let target = if round == CRASH_ROUNDS - 1 {
+            CRASH_ITEMS_PER_ROUND
+        } else {
+            (round * 7) % CRASH_ITEMS_PER_ROUND
+        };
         let mut worker = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
@@ -655,7 +666,14 @@ fn a_mover_killed_at_any_point_never_loses_or_duplicates_an_item() {
             .stderr(std::process::Stdio::null())
             .spawn()
             .expect("start the worker");
-        std::thread::sleep(std::time::Duration::from_micros(1_500 + 900 * round as u64));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while moved_so_far() < before + target {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the worker made no progress for 60 s"
+            );
+            std::thread::yield_now();
+        }
         worker.kill().expect("SIGKILL the worker");
         worker.wait().unwrap();
         if (0..CRASH_ITEMS_PER_ROUND).any(|item| crash_item(&home, round, item).exists()) {
@@ -732,7 +750,7 @@ fn a_mover_killed_at_any_point_never_loses_or_duplicates_an_item() {
     assert!(restorable.iter().all(|item| item.exists_in_trash));
     let first = restorable
         .first()
-        .expect("some moves completed and were audited");
+        .expect("the last round ran to completion and was audited");
     let restored = RecoveryCenter::restore(
         Path::new(&first.trash_path),
         Path::new(&first.original_path),
