@@ -2,7 +2,7 @@ use crate::icons::Icon;
 use crate::theme::ThemeMode;
 use crate::views::sidebar::NavTab;
 use crate::views::widgets::{
-    badge_pill, card_frame, metric_card, page_header_with_icon, rich_empty_state,
+    badge_pill, card_frame, metric_card, page_header_with_icon, rich_empty_state, selection_button,
 };
 use eframe::egui::{self, RichText};
 use egui_extras::{Column, TableBuilder};
@@ -87,7 +87,16 @@ pub fn render_history_view(
         ui.add_space(8.0);
     }
 
-    ui.checkbox(&mut state.show_only_restorable, t("Restorable Trash only"));
+    // Two views side by side, so restoring is one visible click away rather than behind a filter.
+    ui.horizontal(|ui| {
+        if selection_button(ui, theme, t("Operations"), !state.show_only_restorable) {
+            state.show_only_restorable = false;
+        }
+        let restore = format!("{} ({active_restorable})", t("Restore from Trash"));
+        if selection_button(ui, theme, &restore, state.show_only_restorable) {
+            state.show_only_restorable = true;
+        }
+    });
     ui.add_space(7.0);
 
     if state.is_loading {

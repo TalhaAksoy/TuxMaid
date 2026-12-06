@@ -1047,6 +1047,10 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         }
         // END catalogue block: packages
 
+        // BEGIN catalogue block: history-views
+        m.insert("Operations", "İşlemler");
+        // END catalogue block: history-views
+
         m
     });
 

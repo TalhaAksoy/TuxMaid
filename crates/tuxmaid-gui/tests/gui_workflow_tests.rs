@@ -108,19 +108,6 @@ impl Driver {
         self.click_at(rect.center());
     }
 
-    /// Click the last painted occurrence of `label` (e.g. a checkbox caption that repeats a
-    /// card title above it).
-    fn click_last(&mut self, label: &str) {
-        self.frame(Vec::new());
-        let rect = texts(self.last.as_ref().expect("a rendered frame"))
-            .into_iter()
-            .filter(|(text, _)| text == label)
-            .map(|(_, rect)| rect)
-            .next_back()
-            .unwrap_or_else(|| panic!("no painted text {label:?} on screen"));
-        self.click_at(rect.center());
-    }
-
     /// Click the checkbox drawn just left of the painted text `label`.
     fn click_checkbox_before(&mut self, label: &str) {
         self.frame(Vec::new());
@@ -343,8 +330,8 @@ fn downloads_trash_and_history_restore_round_trip_through_the_gui() {
     driver.wait_until("history", |app| {
         !app.history_state.is_loading && !app.history_state.restorable.is_empty()
     });
-    // Restore buttons are listed under the "Restorable Trash only" filter.
-    driver.click_last("Restorable Trash only");
+    // History opens on its operations; the restore view is the button beside it.
+    driver.click("Restore from Trash (1)");
     assert!(driver.app.history_state.show_only_restorable);
     driver.click("Restore");
     assert!(
