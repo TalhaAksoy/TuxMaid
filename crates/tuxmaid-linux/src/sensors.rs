@@ -64,6 +64,12 @@ fn read_trimmed(path: &Path) -> Option<String> {
         .map(|s| s.trim().to_string())
 }
 
+/// A driver threshold in °C, or `None` when it is not a real limit. NVMe reports an unset
+/// threshold as 0xFFFF K (65261.85 °C); no sensor has a meaningful limit outside -60…300 °C.
+fn read_threshold(path: &Path) -> Option<f32> {
+    read_milli(path).filter(|celsius| (-60.0..=300.0).contains(celsius))
+}
+
 fn read_milli(path: &Path) -> Option<f32> {
     read_trimmed(path)?
         .parse::<i64>()
@@ -103,8 +109,8 @@ pub fn read_in(root: &Path) -> SensorSnapshot {
                     chip: chip.clone(),
                     label,
                     celsius,
-                    high: read_milli(&chip_dir.join(format!("temp{index}_max"))),
-                    critical: read_milli(&chip_dir.join(format!("temp{index}_crit"))),
+                    high: read_threshold(&chip_dir.join(format!("temp{index}_max"))),
+                    critical: read_threshold(&chip_dir.join(format!("temp{index}_crit"))),
                 });
             } else if let Some(index) = name
                 .strip_prefix("fan")
@@ -168,6 +174,41 @@ mod tests {
         assert_eq!(package.celsius, 61.0);
         assert_eq!(package.high, Some(100.0));
         assert!(!package.is_alarming());
+    }
+
+    #[test]
+    fn an_unset_nvme_threshold_is_not_reported_as_a_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        // Captured from a Samsung 980 PRO: Sensor 1 has no threshold set (0xFFFF K).
+        chip(
+            dir.path(),
+            "hwmon4",
+            "nvme",
+            &[
+                ("temp1_input", "40850"),
+                ("temp1_label", "Composite"),
+                ("temp1_max", "81850"),
+                ("temp1_crit", "84850"),
+                ("temp2_input", "39850"),
+                ("temp2_label", "Sensor 1"),
+                ("temp2_max", "65261850"),
+            ],
+        );
+        let snapshot = read_in(dir.path());
+        let by = |label: &str| {
+            snapshot
+                .temperatures
+                .iter()
+                .find(|t| t.label == label)
+                .unwrap()
+        };
+        assert_eq!(by("Composite").high, Some(81.85));
+        assert_eq!(by("Composite").critical, Some(84.85));
+        assert_eq!(
+            by("Sensor 1").high,
+            None,
+            "an unset threshold is not a limit"
+        );
     }
 
     #[test]

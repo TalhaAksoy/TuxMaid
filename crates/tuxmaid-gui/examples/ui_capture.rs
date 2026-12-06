@@ -10,6 +10,9 @@
 //! TUXMAID_CAPTURE_TAB=settings TUXMAID_CAPTURE_THEME=dark TUXMAID_CAPTURE_LANGUAGE=en \
 //! TUXMAID_CAPTURE_DELAY_MS=2500 cargo run --example ui_capture
 //! ```
+//!
+//! `TUXMAID_CAPTURE_ZOOM=0.55` renders the same layout zoomed out, so content below the bottom of a
+//! screen-sized window (long Hardware or Settings pages) appears in the capture.
 
 use eframe::egui;
 use std::path::PathBuf;
@@ -28,11 +31,16 @@ struct Capture {
     requested: bool,
     /// Filled by the screenshot callback when the frame has been read back.
     shot: Arc<Mutex<Option<Arc<egui::ColorImage>>>>,
+    /// egui zoom factor; below 1.0 shows more of a page than the window height allows.
+    zoom: f32,
 }
 
 impl eframe::App for Capture {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if (ctx.zoom_factor() - self.zoom).abs() > f32::EPSILON {
+            ctx.set_zoom_factor(self.zoom);
+        }
         eframe::App::ui(&mut self.inner, ui, frame);
         if !self.requested && self.started.elapsed() >= self.delay {
             let slot = Arc::clone(&self.shot);
@@ -155,6 +163,11 @@ fn main() -> eframe::Result<()> {
                 out,
                 requested: false,
                 shot: Arc::new(Mutex::new(None)),
+                zoom: env_or("TUXMAID_CAPTURE_ZOOM", "1.0")
+                    .parse::<f32>()
+                    .ok()
+                    .filter(|zoom| (0.3..=2.0).contains(zoom))
+                    .unwrap_or(1.0),
             }))
         }),
     )

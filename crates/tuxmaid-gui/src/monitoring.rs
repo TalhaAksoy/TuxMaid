@@ -146,6 +146,8 @@ pub struct HardwareInfo {
     pub drives: Vec<tuxmaid_linux::udisks::DriveHealth>,
     /// Why drive health could not be read (UDisks2 or busctl missing), if so.
     pub drives_error: Option<String>,
+    /// Space allocation of each mounted Btrfs filesystem (sysfs; no privileges needed).
+    pub btrfs: Vec<tuxmaid_linux::btrfs::BtrfsAllocation>,
 }
 
 impl HardwareInfo {
@@ -157,6 +159,7 @@ impl HardwareInfo {
         Self {
             drives,
             drives_error,
+            btrfs: tuxmaid_linux::btrfs::read_allocations(),
             cpu: tuxmaid_linux::cpu::read_identity(),
             governor: tuxmaid_linux::cpu::read_governor(),
             machine: tuxmaid_linux::dmi::read(),

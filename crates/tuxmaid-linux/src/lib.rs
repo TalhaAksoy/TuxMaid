@@ -6,6 +6,7 @@
 //! pidfd signal) that core wraps in its review and revalidation flow.
 
 pub mod autostart;
+pub mod btrfs;
 pub mod command;
 pub mod cpu;
 pub mod dmi;

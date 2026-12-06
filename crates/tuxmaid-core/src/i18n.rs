@@ -1051,6 +1051,21 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         m.insert("Operations", "İşlemler");
         // END catalogue block: history-views
 
+        // BEGIN catalogue block: btrfs-allocation
+        for (en, tr) in [
+            ("Btrfs allocation", "Btrfs alan tahsisi"),
+            ("used of", "kullanılıyor;"),
+            ("allocated", "tahsisli"),
+            ("on disk", "diskte"),
+            ("Data", "Veri"),
+            ("Metadata", "Üst veri"),
+            ("Unallocated", "Tahsis edilmemiş"),
+            ("Global reserve", "Genel rezerv"),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: btrfs-allocation
+
         m
     });
 

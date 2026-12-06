@@ -249,6 +249,32 @@ pub fn render_hardware_view(
                         usage_bar(ui, theme, Some(fs.used_fraction()), 0.9);
                     }
                 }
+                for (index, fs) in hardware.btrfs.iter().enumerate() {
+                    ui.add_space(space::SM);
+                    let name = fs.label.clone().unwrap_or_else(|| fs.fsid.chars().take(8).collect());
+                    ui.label(RichText::new(format!("{} · {} · {}", t("Btrfs allocation"), name, fs.devices.join(", "))).size(text::BODY).color(theme.text_primary()));
+                    let mut list: Vec<(&str, String)> = fs
+                        .groups
+                        .iter()
+                        .map(|group| {
+                            let mut value = format!(
+                                "{} {} {} {} · {}",
+                                human_bytes(group.used),
+                                t("used of"),
+                                human_bytes(group.allocated),
+                                t("allocated"),
+                                group.profiles.join(", ")
+                            );
+                            if group.disk_allocated != group.allocated {
+                                value.push_str(&format!(" ({} {})", human_bytes(group.disk_allocated), t("on disk")));
+                            }
+                            (t(group.kind.name()), value)
+                        })
+                        .collect();
+                    list.push((t("Unallocated"), fs.unallocated().map(human_bytes).unwrap_or_else(|| unknown.to_string())));
+                    list.push((t("Global reserve"), fs.global_reserve.map(human_bytes).unwrap_or_else(|| unknown.to_string())));
+                    rows(ui, theme, &format!("hw_btrfs_{index}"), &list);
+                }
                 ui.add_space(space::XS);
                 ui.add_space(space::SM);
                 ui.label(RichText::new(t("SMART health (UDisks2)")).size(text::BODY).color(theme.text_primary()));
