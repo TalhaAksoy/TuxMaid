@@ -1,0 +1,68 @@
+# Built by `scripts/build-packages.sh rpm` in a disposable Fedora container from a `git archive`
+# tarball of one commit. No release has been published, so Source0 is that local tarball.
+Name:           tuxmaid
+Version:        0.1.0
+Release:        1%{?dist}
+Summary:        Native Linux system manager: reviewed cleanup, monitoring and administration
+License:        MIT
+URL:            https://github.com/TalhaAksoy/TuxMaid
+Source0:        %{name}-%{version}.tar.gz
+ExclusiveArch:  x86_64
+
+BuildRequires:  cargo >= 1.95
+BuildRequires:  rust >= 1.95
+BuildRequires:  gcc
+# Loaded at run time by winit and wgpu (Wayland or X11, Vulkan or EGL); the binary itself links
+# only glibc and libgcc.
+Requires:       hicolor-icon-theme
+Requires:       libwayland-client
+Requires:       libxkbcommon
+Requires:       libX11
+Requires:       libXcursor
+Requires:       libXi
+Requires:       libXrandr
+Requires:       vulkan-loader
+Requires:       libglvnd-egl
+Recommends:     udisks2
+Recommends:     fontconfig
+Suggests:       xdg-utils
+
+%description
+TuxMaid manages a Linux desktop without surprises: every cleanup, Trash move, restore, process
+signal and service change is shown as an exact review first and runs only after the user
+authorizes it. It also monitors CPU, memory, GPUs, disks, sensors and batteries, lists systemd
+services, autostart entries and installed packages, and never runs as root.
+
+%prep
+%autosetup
+
+%build
+cargo build --release --locked -p tuxmaid-gui
+
+%check
+cargo test --locked --workspace
+
+%install
+install -Dm755 target/release/tuxmaid %{buildroot}%{_bindir}/tuxmaid
+install -Dm644 packaging/linux/io.devopen.tuxmaid.desktop \
+    %{buildroot}%{_datadir}/applications/io.devopen.tuxmaid.desktop
+install -Dm644 packaging/linux/io.devopen.tuxmaid.metainfo.xml \
+    %{buildroot}%{_metainfodir}/io.devopen.tuxmaid.metainfo.xml
+install -Dm644 packaging/icons/io.devopen.tuxmaid.svg \
+    %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/io.devopen.tuxmaid.svg
+for size in 32 48 64 128 256 512; do
+    install -Dm644 packaging/icons/io.devopen.tuxmaid-$size.png \
+        %{buildroot}%{_datadir}/icons/hicolor/${size}x${size}/apps/io.devopen.tuxmaid.png
+done
+
+%files
+%license LICENSE
+%doc THIRD_PARTY_NOTICES.md README.md
+%{_bindir}/tuxmaid
+%{_datadir}/applications/io.devopen.tuxmaid.desktop
+%{_metainfodir}/io.devopen.tuxmaid.metainfo.xml
+%{_datadir}/icons/hicolor/*/apps/io.devopen.tuxmaid.*
+
+%changelog
+* Sun Dec 06 2026 DevOpen.io - 0.1.0-1
+- Developer preview; not a published release.

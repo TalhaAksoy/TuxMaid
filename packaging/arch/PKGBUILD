@@ -1,0 +1,75 @@
+# Maintainer: DevOpen.io
+#
+# Builds TuxMaid from a source tarball of one commit. `scripts/build-packages.sh arch` creates
+# that tarball with `git archive`, fills in its checksum and runs makepkg and namcap in a
+# disposable Arch Linux container. No release has been published, so there is no upstream URL
+# to download from yet; when there is, `source` becomes that URL and the checksum its own.
+pkgname=tuxmaid
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Native Linux system manager: reviewed cleanup, monitoring and system administration"
+arch=('x86_64')
+url="https://github.com/TalhaAksoy/TuxMaid"
+license=('MIT')
+# The binary links only glibc and libgcc; the windowing and graphics libraries below are loaded
+# at run time by winit and wgpu (Wayland or X11, Vulkan or EGL).
+depends=(
+    'gcc-libs'
+    'glibc'
+    'hicolor-icon-theme'
+    'libglvnd'
+    'libx11'
+    'libxcursor'
+    'libxi'
+    'libxkbcommon'
+    'libxrandr'
+    'vulkan-icd-loader'
+    'wayland'
+)
+makedepends=('cargo')
+optdepends=(
+    'udisks2: SMART drive health'
+    'systemd: services, timers and journal'
+    'fontconfig: system font fallback for non-Latin text'
+    'docker: container disk use in Developer Storage'
+    'xdg-utils: Show in Folder'
+)
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+    cd "$pkgname-$pkgver"
+    export RUSTUP_TOOLCHAIN=stable
+    cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+    cd "$pkgname-$pkgver"
+    export RUSTUP_TOOLCHAIN=stable
+    export CARGO_TARGET_DIR=target
+    cargo build --frozen --release -p tuxmaid-gui
+}
+
+check() {
+    cd "$pkgname-$pkgver"
+    export RUSTUP_TOOLCHAIN=stable
+    export CARGO_TARGET_DIR=target
+    cargo test --frozen --workspace
+}
+
+package() {
+    cd "$pkgname-$pkgver"
+    install -Dm755 target/release/tuxmaid "$pkgdir/usr/bin/tuxmaid"
+    install -Dm644 packaging/linux/io.devopen.tuxmaid.desktop \
+        "$pkgdir/usr/share/applications/io.devopen.tuxmaid.desktop"
+    install -Dm644 packaging/linux/io.devopen.tuxmaid.metainfo.xml \
+        "$pkgdir/usr/share/metainfo/io.devopen.tuxmaid.metainfo.xml"
+    install -Dm644 packaging/icons/io.devopen.tuxmaid.svg \
+        "$pkgdir/usr/share/icons/hicolor/scalable/apps/io.devopen.tuxmaid.svg"
+    for size in 32 48 64 128 256 512; do
+        install -Dm644 "packaging/icons/io.devopen.tuxmaid-$size.png" \
+            "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/io.devopen.tuxmaid.png"
+    done
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 THIRD_PARTY_NOTICES.md "$pkgdir/usr/share/doc/$pkgname/THIRD_PARTY_NOTICES.md"
+}

@@ -27,8 +27,10 @@ reuse plan, Stacer feature surface.
       Recovery ported
 - [ ] Project Purge markers for Flutter/Dart, CMake, Go, Gradle module builds
 - [ ] Reflink/Btrfs shared-extent disclosure in reclaim estimates per item
-- [ ] Docker/Podman build-cache inspection through the engines' own interfaces
-- [ ] Journald retention through the privileged route (Phase 4)
+- [x] Docker disk use (images, containers, volumes, build cache) through `docker system df`,
+      read-only; Podman shown by its storage path
+- [x] Journal disk use (`journalctl --disk-usage`), read-only
+- [ ] Journald retention through the privileged route
 
 ## Phase 3 — System monitoring (in progress)
 
@@ -38,7 +40,7 @@ reuse plan, Stacer feature surface.
       configurable refresh, pause
 - [x] GPU providers (NVIDIA via nvidia-smi, AMD sysfs, Intel frequency) that never wake a sleeping GPU
 - [x] Hardware & Health: machine/firmware (DMI), CPU, memory, GPUs, disks, battery, hwmon sensors
-- [ ] Process manager: tree view, per-process CPU history
+- [x] Process manager: parent/child tree view, per-process CPU history next to memory history
 - [x] SMART/NVMe health via UDisks2 (NVMe verified, ATA unverified)
 - [ ] User-initiated self-tests; smartctl JSON for drives UDisks2 cannot read
 
@@ -56,8 +58,10 @@ reuse plan, Stacer feature surface.
 
 ## Phase 5 — Advanced
 
-- [ ] Btrfs subvolumes, snapshots, allocation; Snapper/Timeshift integration; reviewed snapshot
-      creation/deletion with protection of active and rollback snapshots
+- [x] Btrfs space allocation per filesystem (sysfs, no privileges)
+- [ ] Btrfs subvolumes and snapshots (need administrator access to list); Snapper/Timeshift
+      integration; reviewed snapshot creation/deletion with protection of active and rollback
+      snapshots
 - [ ] No rollback until independently validated
 
 ## Phase 6 — Production verification
