@@ -177,5 +177,19 @@ chown 1000:1000 /usr/lib/tuxmaid/tuxmaid-helper
 run_phase helper-user-owned privileged_helper_tests:the_helper_is_trusted_only_when_root_owned_and_installed || status=1
 chown 0:0 /usr/lib/tuxmaid/tuxmaid-helper
 
+# User-manager tests (transient user units only) against the guest user's own systemd --user.
+echo "-- user manager"
+loginctl enable-linger tester
+i=0
+until [ -S /run/user/1000/bus ] || [ $i -ge 60 ]; do sleep 1; i=$((i + 1)); done
+for bin in services_tests systemd_user_unit_tests; do
+    out=$(setpriv --reuid=1000 --regid=1000 --init-groups env -i PATH=/usr/bin:/bin \
+        HOME=/home/tester TMPDIR=/tmp XDG_RUNTIME_DIR=/run/user/1000 \
+        DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
+        $(ls /payload/bin/"$bin"-* | head -n 1) --ignored --test-threads=1 2>&1) && rc=0 || rc=$?
+    printf '%s\n' "$out" | grep -E '^test |test result'
+    [ $rc = 0 ] || { printf '%s\n' "$out" | tail -n 20; status=1; }
+done
+
 echo "system service verification: $([ $status = 0 ] && echo passed || echo FAILED)"
 exit $status
