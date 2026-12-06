@@ -420,7 +420,7 @@ fn concurrent_movers_of_the_same_name_never_overwrite_each_other() {
         return;
     }
     let home = prepared_home();
-    // Two "instances" (threads here; the reservation is a kernel O_EXCL either way) trash twenty
+    // Four "instances" (threads here; the reservation is a kernel O_EXCL either way) trash twenty
     // different files that all share one name.
     let sources: Vec<PathBuf> = (0..20)
         .map(|i| {
@@ -429,11 +429,15 @@ fn concurrent_movers_of_the_same_name_never_overwrite_each_other() {
             path
         })
         .collect();
+    // The movers start together, so they also race to create the Trash directories themselves.
+    let start = std::sync::Arc::new(std::sync::Barrier::new(4));
     let handles: Vec<_> = sources
-        .chunks(10)
+        .chunks(5)
         .map(|chunk| {
             let chunk = chunk.to_vec();
+            let start = start.clone();
             std::thread::spawn(move || {
+                start.wait();
                 chunk
                     .iter()
                     .map(|p| move_to_trash(p, || Ok(())).expect("move").files_path)
@@ -562,4 +566,189 @@ fn an_interrupted_audit_write_loses_neither_later_records_nor_restores() {
     RecoveryCenter::restore(&trashed_first, &first).expect("restore the earlier record");
     assert_eq!(fs::read(&first).unwrap(), b"one");
     assert_eq!(fs::read(&second).unwrap(), b"two");
+}
+
+/// Environment variable that turns a re-executed copy of
+/// `a_mover_killed_at_any_point_never_loses_or_duplicates_an_item` into the worker it kills.
+const CRASH_WORKER_DIR: &str = "TUXMAID_TEST_CRASH_WORKER_DIR";
+const CRASH_ROUNDS: usize = 24;
+const CRASH_ITEMS_PER_ROUND: usize = 60;
+
+fn crash_round_dir(home: &Path, round: usize) -> PathBuf {
+    home.join(format!("Documents/crash-r{round:02}"))
+}
+
+fn crash_item(home: &Path, round: usize, item: usize) -> PathBuf {
+    // Every item of a round has the same file name, so the mover also works through collisions.
+    crash_round_dir(home, round).join(format!("d{item:02}/same-r{round:02}.txt"))
+}
+
+fn crash_content(round: usize, item: usize) -> Vec<u8> {
+    format!("round {round} item {item}").into_bytes()
+}
+
+#[test]
+fn a_mover_killed_at_any_point_never_loses_or_duplicates_an_item() {
+    const TEST_NAME: &str = "a_mover_killed_at_any_point_never_loses_or_duplicates_an_item";
+    // Worker role: move every item of one round, then wait to be killed. Only the isolated child
+    // below starts a worker, and the worker refuses to run outside that disposable home.
+    if let Some(dir) = std::env::var_os(CRASH_WORKER_DIR) {
+        assert!(
+            isolated_home::is_isolated_child(),
+            "the worker runs only in the isolated home"
+        );
+        let dir = PathBuf::from(dir);
+        assert!(dir.starts_with(isolated_home::home()));
+        let mut items: Vec<PathBuf> = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .flat_map(|entry| fs::read_dir(entry.path()).unwrap().flatten())
+            .map(|entry| entry.path())
+            .collect();
+        items.sort();
+        for item in items {
+            let _ = Cleaner::default().move_analyzer_item_to_trash(&item, None);
+        }
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    }
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = prepared_home();
+    for round in 0..CRASH_ROUNDS {
+        for item in 0..CRASH_ITEMS_PER_ROUND {
+            write(&crash_item(&home, round, item), &crash_content(round, item));
+        }
+    }
+
+    // The state a mover killed between the `.trashinfo` reservation and the rename leaves behind
+    // (that window is too short to hit reliably with a timed kill): a complete reservation whose
+    // item is still in place.
+    let seeded = crash_item(&home, 0, 0);
+    let info_dir = trash_root(&home).join("info");
+    fs::create_dir_all(&info_dir).unwrap();
+    fs::create_dir_all(trash_root(&home).join("files")).unwrap();
+    fs::write(
+        info_dir.join("same-r00.txt.trashinfo"),
+        tuxmaid_core::trash::trashinfo_contents(
+            &tuxmaid_core::trash::encode_trash_path(seeded.as_os_str().as_encoded_bytes()),
+            "2026-12-06T10:00:00",
+        ),
+    )
+    .unwrap();
+
+    // SIGKILL a worker at a different moment in every round: before it starts, between the
+    // `.trashinfo` reservation and the rename, between the rename and the audit record, or after.
+    let mut killed_with_work_left = 0;
+    for round in 0..CRASH_ROUNDS {
+        let mut worker = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "--include-ignored",
+                "--test-threads=1",
+                TEST_NAME,
+            ])
+            .env(CRASH_WORKER_DIR, crash_round_dir(&home, round))
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("start the worker");
+        std::thread::sleep(std::time::Duration::from_micros(1_500 + 900 * round as u64));
+        worker.kill().expect("SIGKILL the worker");
+        worker.wait().unwrap();
+        if (0..CRASH_ITEMS_PER_ROUND).any(|item| crash_item(&home, round, item).exists()) {
+            killed_with_work_left += 1;
+        }
+    }
+    assert!(
+        killed_with_work_left > 0,
+        "at least one worker must die mid-round"
+    );
+
+    // Every item exists exactly once: at its original path, or in the Trash with metadata naming
+    // that path. A reservation left by a killed mover points at an item that is still in place.
+    let trash = trash_root(&home);
+    let mut in_trash = std::collections::HashMap::new();
+    for entry in fs::read_dir(trash.join("files")).unwrap().flatten() {
+        let bytes = fs::read(entry.path()).unwrap();
+        let info = trash
+            .join("info")
+            .join(format!("{}.trashinfo", entry.file_name().to_string_lossy()));
+        let original = info_original(&info);
+        assert!(
+            in_trash.insert(bytes, original).is_none(),
+            "an item was duplicated in the Trash"
+        );
+    }
+    let mut orphans = 0;
+    for entry in fs::read_dir(trash.join("info")).unwrap().flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let files_name = name
+            .strip_suffix(".trashinfo")
+            .expect("only .trashinfo files");
+        if !trash.join("files").join(files_name).exists() {
+            // A reservation without its file: the mover died after the O_EXCL create (the body
+            // may even be empty) and before the rename. It only uses up a name; the item it
+            // names is still in place, or a later mover put it in the Trash under another name.
+            orphans += 1;
+            let text = fs::read_to_string(entry.path()).unwrap();
+            if let Some(info) = parse_trashinfo(&text) {
+                assert!(
+                    info.path.exists() || in_trash.values().any(|o| o == &info.path),
+                    "an orphaned reservation names a lost item: {}",
+                    info.path.display()
+                );
+            }
+        }
+    }
+    assert!(orphans >= 1, "the seeded reservation is still there");
+    for round in 0..CRASH_ROUNDS {
+        for item in 0..CRASH_ITEMS_PER_ROUND {
+            let original = crash_item(&home, round, item);
+            let content = crash_content(round, item);
+            match in_trash.get(&content) {
+                Some(recorded) => {
+                    assert!(
+                        !original.exists(),
+                        "{} is in two places",
+                        original.display()
+                    );
+                    assert_eq!(recorded, &original, "the metadata names the right original");
+                }
+                None => assert_eq!(
+                    fs::read(&original).unwrap_or_default(),
+                    content,
+                    "{} was lost",
+                    original.display()
+                ),
+            }
+        }
+    }
+
+    // The audit log survived the kills: every audited move is found, and History restores it.
+    let restorable = RecoveryCenter::list_restorable(CRASH_ROUNDS * CRASH_ITEMS_PER_ROUND);
+    assert!(restorable.iter().all(|item| item.exists_in_trash));
+    let first = restorable
+        .first()
+        .expect("some moves completed and were audited");
+    let restored = RecoveryCenter::restore(
+        Path::new(&first.trash_path),
+        Path::new(&first.original_path),
+    )
+    .expect("restore after the kills");
+    assert!(restored.exists());
+
+    // Leftover reservations never block a later, uninterrupted move of the remaining items.
+    for round in 0..CRASH_ROUNDS {
+        for item in 0..CRASH_ITEMS_PER_ROUND {
+            let original = crash_item(&home, round, item);
+            if original.exists() {
+                Cleaner::default()
+                    .move_analyzer_item_to_trash(&original, None)
+                    .unwrap_or_else(|e| panic!("{} after the kills: {e}", original.display()));
+            }
+        }
+    }
 }

@@ -106,7 +106,13 @@ fn ensure_private_directory(path: &Path) -> io::Result<()> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let mut builder = std::fs::DirBuilder::new();
             std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-            builder.create(path)?;
+            match builder.create(path) {
+                Ok(()) => {}
+                // Another mover (a second TuxMaid, a file manager) created it first: verify what
+                // is there exactly as if it had existed all along.
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
             let meta = std::fs::symlink_metadata(path)?;
             if meta.file_type().is_symlink() || !meta.is_dir() || meta.uid() != uid() {
                 return Err(permission(format!(
