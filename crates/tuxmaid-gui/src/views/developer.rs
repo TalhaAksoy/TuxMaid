@@ -16,6 +16,100 @@ pub struct DeveloperStorageViewState {
     pub is_scanning: bool,
     pub sections: Vec<DeveloperSection>,
     pub has_scanned: bool,
+    /// Space that other tools own and clean themselves; shown, never cleaned by TuxMaid.
+    pub managed: Option<ManagedStorage>,
+}
+
+/// What the Docker engine and the systemd journal report about their own disk use.
+#[derive(Clone, Debug)]
+pub struct ManagedStorage {
+    pub docker: Result<Vec<tuxmaid_linux::managed_storage::EngineUsage>, String>,
+    pub journal: Result<u64, String>,
+}
+
+impl ManagedStorage {
+    pub fn read() -> Self {
+        Self {
+            docker: tuxmaid_linux::managed_storage::docker_disk_usage(),
+            journal: tuxmaid_linux::managed_storage::journal_disk_usage(),
+        }
+    }
+}
+
+fn render_managed_storage(
+    ui: &mut egui::Ui,
+    theme: &ThemeMode,
+    managed: &ManagedStorage,
+    language: Language,
+) {
+    let t = |key| translate(key, language);
+    card_frame(theme, 12).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(RichText::new(t("Managed by other tools (read-only)")).strong());
+        ui.label(
+            RichText::new(t("These tools clean their own storage. TuxMaid shows the figures and the command; it does not run it."))
+                .size(10.5)
+                .color(theme.text_secondary()),
+        );
+        ui.add_space(6.0);
+        match &managed.docker {
+            Ok(usage) => {
+                for entry in usage {
+                    ui.label(
+                        RichText::new(format!(
+                            "Docker · {} · {} / {} {} · {} · {} {}",
+                            t(&entry.kind),
+                            entry.active,
+                            entry.total_count,
+                            t("in use"),
+                            human_bytes(entry.size_bytes),
+                            human_bytes(entry.reclaimable_bytes),
+                            t("reclaimable")
+                        ))
+                        .size(11.0),
+                    );
+                }
+                ui.label(
+                    RichText::new("docker image prune · docker builder prune")
+                        .monospace()
+                        .size(10.0)
+                        .color(theme.text_secondary()),
+                );
+            }
+            Err(error) => {
+                ui.label(
+                    RichText::new(format!("Docker · {}: {error}", t("unavailable")))
+                        .size(10.5)
+                        .color(theme.text_secondary()),
+                );
+            }
+        }
+        ui.add_space(6.0);
+        match &managed.journal {
+            Ok(bytes) => {
+                ui.label(
+                    RichText::new(format!(
+                        "{} · {}",
+                        t("System journal (files this user can read)"),
+                        human_bytes(*bytes)
+                    ))
+                    .size(11.0),
+                );
+                ui.label(
+                    RichText::new(t("Its size limit is SystemMaxUse= in journald.conf; `journalctl --vacuum-size` needs an administrator."))
+                        .size(10.0)
+                        .color(theme.text_secondary()),
+                );
+            }
+            Err(error) => {
+                ui.label(
+                    RichText::new(format!("{}: {error}", t("System journal unavailable")))
+                        .size(10.5)
+                        .color(theme.text_secondary()),
+                );
+            }
+        }
+    });
 }
 
 pub enum DeveloperStorageAction {
@@ -186,6 +280,10 @@ pub fn render_developer_view(
                 });
             });
             ui.add_space(6.0);
+        }
+        if let Some(managed) = &state.managed {
+            ui.add_space(4.0);
+            render_managed_storage(ui, theme, managed, language);
         }
     });
 

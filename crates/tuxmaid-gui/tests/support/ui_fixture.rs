@@ -42,6 +42,7 @@ pub fn populated_developer_state() -> DeveloperStorageViewState {
     DeveloperStorageViewState {
         is_scanning: false,
         has_scanned: true,
+        managed: None,
         sections: sections
             .into_iter()
             .map(|(name, path, bytes, cleanable)| DeveloperSection {

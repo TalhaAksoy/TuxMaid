@@ -87,6 +87,7 @@ enum WorkerMessage {
     DiskStatsLoaded(Option<DiskStats>),
     PurgeScanned(u64, Result<Vec<ProjectArtifact>, String>),
     DeveloperScanned(u64, Result<Vec<DeveloperSection>, String>),
+    ManagedStorageRead(crate::views::developer::ManagedStorage),
     MemorySampled(Result<Vec<ProcessInfo>, String>),
     MemoryIconLoaded {
         bundle_path: String,
@@ -430,6 +431,11 @@ impl TuxMaidGuiApp {
             let result = std::panic::catch_unwind(|| DeveloperStorageCenter::scan_storage(None))
                 .map_err(|_| "developer scanner panicked".to_string());
             let _ = tx.send(WorkerMessage::DeveloperScanned(generation, result));
+            if let Ok(managed) =
+                std::panic::catch_unwind(crate::views::developer::ManagedStorage::read)
+            {
+                let _ = tx.send(WorkerMessage::ManagedStorageRead(managed));
+            }
         });
     }
 
@@ -1073,6 +1079,9 @@ impl TuxMaidGuiApp {
                         }
                         Err(error) => self.set_error(error),
                     }
+                }
+                WorkerMessage::ManagedStorageRead(managed) => {
+                    self.developer_state.managed = Some(managed);
                 }
                 WorkerMessage::MemorySampled(Ok(processes)) => {
                     self.memory_state.is_refreshing = false;

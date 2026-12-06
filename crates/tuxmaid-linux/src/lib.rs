@@ -12,6 +12,7 @@ pub mod cpu;
 pub mod dmi;
 pub mod gpu;
 pub mod host;
+pub mod managed_storage;
 pub mod monitor;
 pub mod packages;
 pub mod power;

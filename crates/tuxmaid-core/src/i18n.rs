@@ -1089,6 +1089,24 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         }
         // END catalogue block: cpu-history
 
+        // BEGIN catalogue block: managed-storage
+        for (en, tr) in [
+            ("Managed by other tools (read-only)", "Diğer araçların yönettiği alan (salt okunur)"),
+            ("These tools clean their own storage. TuxMaid shows the figures and the command; it does not run it.", "Bu araçlar kendi alanlarını kendileri temizler. TuxMaid rakamları ve komutu gösterir; komutu çalıştırmaz."),
+            ("in use", "kullanımda"),
+            ("reclaimable", "geri kazanılabilir"),
+            ("System journal (files this user can read)", "Sistem günlüğü (bu kullanıcının okuyabildiği dosyalar)"),
+            ("Its size limit is SystemMaxUse= in journald.conf; `journalctl --vacuum-size` needs an administrator.", "Boyut sınırı journald.conf içindeki SystemMaxUse= ayarıdır; `journalctl --vacuum-size` yönetici gerektirir."),
+            ("System journal unavailable", "Sistem günlüğü okunamadı"),
+            ("Images", "İmajlar"),
+            ("Containers", "Konteynerler"),
+            ("Local Volumes", "Yerel birimler"),
+            ("Build Cache", "Derleme önbelleği"),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: managed-storage
+
         m
     });
 
