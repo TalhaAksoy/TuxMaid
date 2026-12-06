@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
@@ -313,21 +313,32 @@ impl AuditLogger {
         let mut file = OpenOptions::new()
             .create(true)
             .append(true)
+            .read(true)
             .mode(0o600)
             .custom_flags(libc::O_NOFOLLOW)
             .open(&self.log_file)?;
-        let json = serde_json::to_string(record)
+        let mut line = serde_json::to_vec(record)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-        writeln!(file, "{json}")?;
+        line.push(b'\n');
+        // A previous writer that was killed mid-record leaves a tail without a newline. Starting
+        // this record on a fresh line keeps it parseable instead of gluing it to the fragment.
+        if ends_without_newline(&mut file)? {
+            line.insert(0, b'\n');
+        }
+        // One `write` per record: with O_APPEND the kernel places it atomically at the end, so
+        // records from two TuxMaid instances never interleave inside a line.
+        file.write_all(&line)?;
         Ok(())
     }
 
     pub fn read_history(&self, limit: usize) -> Vec<OperationRecord> {
         let mut records = Vec::new();
         if let Ok(file) = fs::File::open(&self.log_file) {
+            // Split on raw bytes: one damaged or non-UTF-8 line (an interrupted write) is skipped
+            // on its own and never hides the records that follow it.
             let reader = BufReader::new(file);
-            for line in reader.lines().map_while(Result::ok) {
-                if let Ok(record) = serde_json::from_str::<OperationRecord>(&line) {
+            for line in reader.split(b'\n').map_while(Result::ok) {
+                if let Ok(record) = serde_json::from_slice::<OperationRecord>(&line) {
                     records.push(record);
                 }
             }
@@ -338,6 +349,19 @@ impl AuditLogger {
         }
         records
     }
+}
+
+/// Whether a non-empty file's last byte is not a newline.
+fn ends_without_newline(file: &mut fs::File) -> io::Result<bool> {
+    use std::io::{Seek, SeekFrom};
+    let length = file.metadata()?.len();
+    if length == 0 {
+        return Ok(false);
+    }
+    file.seek(SeekFrom::Start(length - 1))?;
+    let mut last = [0u8; 1];
+    file.read_exact(&mut last)?;
+    Ok(last[0] != b'\n')
 }
 
 /// The identity of one object in the Trash, without following a final symbolic link.

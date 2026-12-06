@@ -1,0 +1,361 @@
+//! End-to-end GUI workflows driven through the real application frame.
+//!
+//! The test renders `TuxMaidGuiApp::run_frame` headlessly, finds buttons by the text they paint,
+//! and clicks them with pointer events — the same path a user's mouse takes, including the review
+//! modal's arming delay and opt-in checkbox. Each workflow runs in an isolated child process whose
+//! `HOME` and XDG directories point at a disposable fixture; `scripts/test-isolated.sh` additionally
+//! runs it in a bubblewrap sandbox where the real home is not mounted at all.
+
+#[path = "../../tuxmaid-core/tests/support/isolated_home.rs"]
+mod isolated_home;
+
+use eframe::egui::{self, epaint, Event, Pos2, Rect};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime};
+use tuxmaid_gui::views::sidebar::NavTab;
+use tuxmaid_gui::TuxMaidGuiApp;
+
+struct Driver {
+    ctx: egui::Context,
+    app: TuxMaidGuiApp,
+    last: Option<egui::FullOutput>,
+}
+
+fn flatten<'a>(shape: &'a epaint::Shape, out: &mut Vec<&'a epaint::Shape>) {
+    match shape {
+        epaint::Shape::Vec(shapes) => shapes.iter().for_each(|s| flatten(s, out)),
+        other => out.push(other),
+    }
+}
+
+fn texts(output: &egui::FullOutput) -> Vec<(String, Rect)> {
+    let mut shapes = Vec::new();
+    for clipped in &output.shapes {
+        flatten(&clipped.shape, &mut shapes);
+    }
+    shapes
+        .into_iter()
+        .filter_map(|shape| match shape {
+            epaint::Shape::Text(text) => Some((
+                text.galley.text().to_string(),
+                text.galley.rect.translate(text.pos.to_vec2()),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+impl Driver {
+    fn new(tab: NavTab) -> Self {
+        let mut app = TuxMaidGuiApp::new();
+        app.current_tab = tab;
+        app.language = tuxmaid_core::i18n::Language::English;
+        Self {
+            ctx: egui::Context::default(),
+            app,
+            last: None,
+        }
+    }
+
+    fn frame(&mut self, events: Vec<Event>) {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1180.0, 790.0))),
+            events,
+            ..Default::default()
+        };
+        let app = &mut self.app;
+        let output = self.ctx.run(input, |ctx| app.run_frame(ctx));
+        self.last = Some(output);
+    }
+
+    fn find(&self, label: &str) -> Option<Rect> {
+        texts(self.last.as_ref()?)
+            .into_iter()
+            .find(|(text, _)| text == label)
+            .map(|(_, rect)| rect)
+    }
+
+    fn click_at(&mut self, pos: Pos2) {
+        self.frame(vec![Event::PointerMoved(pos)]);
+        self.frame(vec![Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        self.frame(vec![Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        self.frame(Vec::new());
+    }
+
+    /// Click the painted text `label` (a button's caption).
+    fn click(&mut self, label: &str) {
+        self.frame(Vec::new());
+        let rect = self
+            .find(label)
+            .unwrap_or_else(|| panic!("no painted text {label:?} on screen"));
+        self.click_at(rect.center());
+    }
+
+    /// Click the last painted occurrence of `label` (e.g. a checkbox caption that repeats a
+    /// card title above it).
+    fn click_last(&mut self, label: &str) {
+        self.frame(Vec::new());
+        let rect = texts(self.last.as_ref().expect("a rendered frame"))
+            .into_iter()
+            .filter(|(text, _)| text == label)
+            .map(|(_, rect)| rect)
+            .next_back()
+            .unwrap_or_else(|| panic!("no painted text {label:?} on screen"));
+        self.click_at(rect.center());
+    }
+
+    /// Click the checkbox drawn just left of the painted text `label`.
+    fn click_checkbox_before(&mut self, label: &str) {
+        self.frame(Vec::new());
+        let rect = self
+            .find(label)
+            .unwrap_or_else(|| panic!("no painted text {label:?} on screen"));
+        self.click_at(Pos2::new(rect.left() - 14.0, rect.top() + 8.0));
+    }
+
+    fn press_escape(&mut self) {
+        self.frame(vec![Event::Key {
+            key: egui::Key::Escape,
+            physical_key: Some(egui::Key::Escape),
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        self.frame(Vec::new());
+    }
+
+    fn wait_until(&mut self, what: &str, done: impl Fn(&TuxMaidGuiApp) -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            self.frame(Vec::new());
+            if done(&self.app) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "timed out waiting for {what}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Wait past the review modal's arming delay, then click "Authorize & Execute".
+    fn authorize(&mut self) {
+        std::thread::sleep(
+            tuxmaid_gui::modals::review_modal::CONFIRM_ARM_DELAY + Duration::from_millis(100),
+        );
+        self.click("Authorize & Execute");
+        self.wait_until("the operation to finish", |app| {
+            app.review_modal.staged.is_none() && !app.review_modal.is_executing
+        });
+    }
+}
+
+/// Every file below `root` with its bytes, for exact before/after comparisons.
+fn snapshot(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut out = BTreeMap::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let meta = fs::symlink_metadata(&path).unwrap();
+            if meta.is_dir() {
+                stack.push(path);
+            } else if meta.is_file() {
+                out.insert(path.clone(), fs::read(&path).unwrap());
+            }
+        }
+    }
+    out
+}
+
+fn make_old(path: &Path, days: u64) {
+    let file = fs::OpenOptions::new().write(true).open(path).unwrap();
+    file.set_modified(SystemTime::now() - Duration::from_secs(days * 86_400))
+        .unwrap();
+}
+
+#[test]
+fn smart_clean_scan_review_cancel_then_execute_changes_only_the_reviewed_cache() {
+    const TEST_NAME: &str =
+        "smart_clean_scan_review_cancel_then_execute_changes_only_the_reviewed_cache";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = isolated_home::home();
+    let cache = home.join(".cache/fixture-app");
+    fs::create_dir_all(&cache).unwrap();
+    fs::write(cache.join("blob.bin"), vec![3u8; 64 * 1024]).unwrap();
+    fs::create_dir_all(home.join("Documents")).unwrap();
+    fs::write(home.join("Documents/keep.txt"), b"personal").unwrap();
+    for dir in [".local/share", ".local/state", ".config"] {
+        fs::create_dir_all(home.join(dir)).unwrap();
+    }
+
+    // 1. Scan (Smart Clean scans when its tab is first shown).
+    let mut driver = Driver::new(NavTab::SmartClean);
+    driver.wait_until("the Smart Clean scan", |app| {
+        app.smart_clean_state.has_scanned && !app.smart_clean_state.is_scanning
+    });
+    let items = driver.app.smart_clean_state.items.clone();
+    assert!(
+        items.iter().all(|i| i
+            .path
+            .as_ref()
+            .is_none_or(|p| p.starts_with(&home) || p.starts_with("/var/crash"))),
+        "the scan must stay inside the disposable home: {items:#?}"
+    );
+    // 2. Select: Safe items are pre-selected; the fixture cache is one of them.
+    let fixture = items
+        .iter()
+        .find(|i| i.path.as_deref() == Some(cache.as_path()))
+        .expect("the fixture cache is a candidate");
+    assert!(driver
+        .app
+        .smart_clean_state
+        .selected_ids
+        .contains(&fixture.id));
+
+    let before = snapshot(&home);
+
+    // 3. Review, 4. cancel, 5. nothing changed.
+    driver.click("Review selected");
+    assert!(
+        driver.app.review_modal.staged.is_some(),
+        "the review opened"
+    );
+    driver.press_escape();
+    assert!(
+        driver.app.review_modal.staged.is_none(),
+        "Escape cancels the review"
+    );
+    assert_eq!(
+        snapshot(&home),
+        before,
+        "cancelling a review changes nothing"
+    );
+
+    // 6. Scan again.
+    driver.click("Scan again");
+    driver.wait_until("the second scan", |app| {
+        app.smart_clean_state.has_scanned && !app.smart_clean_state.is_scanning
+    });
+
+    // 7. Review and authorize, 8. execute.
+    driver.click("Review selected");
+    assert!(driver.app.review_modal.staged.is_some());
+    driver.authorize();
+
+    // 9. The reviewed cache is gone; personal files are untouched.
+    assert!(!cache.exists(), "the reviewed cache was removed");
+    assert_eq!(
+        fs::read(home.join("Documents/keep.txt")).unwrap(),
+        b"personal"
+    );
+    let history = tuxmaid_core::reporting::AuditLogger::default().read_history(50);
+    assert!(
+        history
+            .iter()
+            .any(|r| r.path.as_deref() == cache.to_str() && r.status == "success"),
+        "the deletion is audited"
+    );
+}
+
+#[test]
+fn downloads_trash_and_history_restore_round_trip_through_the_gui() {
+    const TEST_NAME: &str = "downloads_trash_and_history_restore_round_trip_through_the_gui";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = isolated_home::home();
+    for dir in [
+        "Downloads",
+        ".local/share",
+        ".local/state",
+        ".config",
+        ".cache",
+    ] {
+        fs::create_dir_all(home.join(dir)).unwrap();
+    }
+    let installer = home.join("Downloads/old-tool.deb");
+    let content: Vec<u8> = (0..20_000u32).map(|i| (i % 251) as u8).collect();
+    fs::write(&installer, &content).unwrap();
+    make_old(&installer, 60);
+
+    let mut driver = Driver::new(NavTab::SmartDownloads);
+    driver.click("Scan Downloads");
+    driver.wait_until("the downloads scan", |app| {
+        app.downloads_state.report.is_some() && !app.downloads_state.is_scanning
+    });
+    driver.click("Select Safe Cleanable");
+    assert!(
+        driver
+            .app
+            .downloads_state
+            .selected_paths
+            .contains(installer.to_str().unwrap()),
+        "the old installer is selected"
+    );
+    driver.click("Move to Trash");
+    assert!(
+        driver.app.review_modal.staged.is_some(),
+        "the review opened"
+    );
+    // Moving personal files needs the explicit opt-in.
+    driver.click_checkbox_before(tuxmaid_core::review::OPT_IN_USER_FILES_TO_TRASH);
+    assert!(
+        driver.app.review_modal.allow_extra_opt_in,
+        "the opt-in was ticked"
+    );
+    driver.authorize();
+
+    assert!(!installer.exists(), "the installer left Downloads");
+    let trash_files = home.join(".local/share/Trash/files");
+    let trashed = trash_files.join("old-tool.deb");
+    assert_eq!(
+        fs::read(&trashed).unwrap(),
+        content,
+        "the Trash holds the exact bytes"
+    );
+    assert!(home
+        .join(".local/share/Trash/info/old-tool.deb.trashinfo")
+        .exists());
+
+    // 10. Restore from History.
+    driver.click("History & Recovery");
+    driver.wait_until("history", |app| {
+        !app.history_state.is_loading && !app.history_state.restorable.is_empty()
+    });
+    // Restore buttons are listed under the "Restorable Trash only" filter.
+    driver.click_last("Restorable Trash only");
+    assert!(driver.app.history_state.show_only_restorable);
+    driver.click("Restore");
+    assert!(
+        driver.app.review_modal.staged.is_some(),
+        "the restore review opened"
+    );
+    driver.authorize();
+
+    // 11. The recovered content is identical and the Trash entry is gone.
+    assert_eq!(
+        fs::read(&installer).unwrap(),
+        content,
+        "restored byte for byte"
+    );
+    assert!(!trashed.exists());
+    assert!(!home
+        .join(".local/share/Trash/info/old-tool.deb.trashinfo")
+        .exists());
+}

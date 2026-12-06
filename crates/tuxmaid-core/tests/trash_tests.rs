@@ -412,3 +412,154 @@ fn a_per_user_trash_name_outside_a_mount_top_is_not_a_restore_source() {
         }
     }
 }
+
+#[test]
+fn concurrent_movers_of_the_same_name_never_overwrite_each_other() {
+    const TEST_NAME: &str = "concurrent_movers_of_the_same_name_never_overwrite_each_other";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = prepared_home();
+    // Two "instances" (threads here; the reservation is a kernel O_EXCL either way) trash twenty
+    // different files that all share one name.
+    let sources: Vec<PathBuf> = (0..20)
+        .map(|i| {
+            let path = home.join(format!("Documents/dir{i}/same.txt"));
+            write(&path, format!("content {i}").as_bytes());
+            path
+        })
+        .collect();
+    let handles: Vec<_> = sources
+        .chunks(10)
+        .map(|chunk| {
+            let chunk = chunk.to_vec();
+            std::thread::spawn(move || {
+                chunk
+                    .iter()
+                    .map(|p| move_to_trash(p, || Ok(())).expect("move").files_path)
+                    .collect::<Vec<_>>()
+            })
+        })
+        .collect();
+    let mut moved: Vec<PathBuf> = handles
+        .into_iter()
+        .flat_map(|h| h.join().unwrap())
+        .collect();
+    moved.sort();
+    moved.dedup();
+    assert_eq!(moved.len(), 20, "every item got its own Trash name");
+    let mut contents: Vec<String> = moved
+        .iter()
+        .map(|p| fs::read_to_string(p).expect("trashed file"))
+        .collect();
+    contents.sort();
+    let mut expected: Vec<String> = (0..20).map(|i| format!("content {i}")).collect();
+    expected.sort();
+    assert_eq!(contents, expected, "no content was overwritten");
+    assert_eq!(entries(&trash_root(&home).join("info")).len(), 20);
+}
+
+#[test]
+fn corrupt_trash_metadata_neither_blocks_nor_misdirects_a_restore() {
+    const TEST_NAME: &str = "corrupt_trash_metadata_neither_blocks_nor_misdirects_a_restore";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = prepared_home();
+    let original = home.join("Documents/ledger.csv");
+    write(&original, b"a,b,c");
+    let trashed = Cleaner::default()
+        .move_analyzer_item_to_trash(&original, None)
+        .expect("trash");
+    // Another program scribbles over the .trashinfo, pointing it somewhere else.
+    let info = trash_root(&home).join("info/ledger.csv.trashinfo");
+    fs::write(
+        &info,
+        "[Trash Info]\nPath=/etc/passwd\nDeletionDate=garbage\n\u{0}\u{1}",
+    )
+    .unwrap();
+
+    // Restore follows TuxMaid's audit record (exact original path + object identity), never the
+    // forged metadata, and removes the stale info file.
+    let restored = RecoveryCenter::restore(&trashed, &original).expect("restore");
+    assert_eq!(restored, original);
+    assert_eq!(fs::read(&original).unwrap(), b"a,b,c");
+    assert!(
+        !info.exists(),
+        "the corrupt .trashinfo is removed with the restore"
+    );
+    // A restore can never target a path outside the home folder, whatever metadata claims.
+    write(&original, b"second");
+    let trashed = Cleaner::default()
+        .move_analyzer_item_to_trash(&original, None)
+        .expect("trash again");
+    assert!(RecoveryCenter::restore(&trashed, Path::new("/etc/passwd")).is_err());
+    assert!(
+        trashed.exists(),
+        "a refused restore leaves the item in the Trash"
+    );
+}
+
+#[test]
+fn permission_denied_fails_the_item_and_leaves_it_in_place() {
+    const TEST_NAME: &str = "permission_denied_fails_the_item_and_leaves_it_in_place";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = prepared_home();
+    let locked_dir = home.join("Documents/locked");
+    let item = locked_dir.join("report.pdf");
+    write(&item, b"pdf");
+    // Without write permission on its directory the item cannot be unlinked or renamed.
+    fs::set_permissions(&locked_dir, fs::Permissions::from_mode(0o555)).unwrap();
+    let error = Cleaner::default()
+        .move_analyzer_item_to_trash(&item, None)
+        .expect_err("EACCES must fail the move");
+    assert!(!error.is_empty());
+    assert_eq!(fs::read(&item).unwrap(), b"pdf");
+    // No stray reservation is left in the Trash for the refused move.
+    let info_dir = trash_root(&home).join("info");
+    assert!(entries(&info_dir).is_empty(), "{:?}", entries(&info_dir));
+    fs::set_permissions(&locked_dir, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn an_interrupted_audit_write_loses_neither_later_records_nor_restores() {
+    const TEST_NAME: &str = "an_interrupted_audit_write_loses_neither_later_records_nor_restores";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = prepared_home();
+    let first = home.join("Documents/first.txt");
+    write(&first, b"one");
+    let trashed_first = Cleaner::default()
+        .move_analyzer_item_to_trash(&first, None)
+        .expect("trash first");
+
+    // A writer killed mid-record: a fragment with an invalid UTF-8 sequence and no newline.
+    let log = tuxmaid_core::reporting::AuditLogger::default().log_file;
+    let mut damaged = fs::read(&log).unwrap();
+    damaged.extend_from_slice(b"{\"timestamp\":\"2026-12-06T10:00:00+00:00\",\"label\":\"\xff\xfe");
+    fs::write(&log, damaged).unwrap();
+
+    let second = home.join("Documents/second.txt");
+    write(&second, b"two");
+    let trashed_second = Cleaner::default()
+        .move_analyzer_item_to_trash(&second, None)
+        .expect("trash second after the damaged tail");
+
+    let restorable = RecoveryCenter::list_restorable(10);
+    for original in [&first, &second] {
+        assert!(
+            restorable
+                .iter()
+                .any(|item| Path::new(&item.original_path) == *original),
+            "{} must stay restorable after a damaged record",
+            original.display()
+        );
+    }
+    RecoveryCenter::restore(&trashed_second, &second).expect("restore the later record");
+    RecoveryCenter::restore(&trashed_first, &first).expect("restore the earlier record");
+    assert_eq!(fs::read(&first).unwrap(), b"one");
+    assert_eq!(fs::read(&second).unwrap(), b"two");
+}

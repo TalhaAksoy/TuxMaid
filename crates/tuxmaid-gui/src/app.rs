@@ -1758,6 +1758,15 @@ fn operation_headline(report: &OperationReport) -> &'static str {
 
 impl eframe::App for TuxMaidGuiApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.run_frame(ctx);
+    }
+}
+
+impl TuxMaidGuiApp {
+    /// One frame of the application. `eframe` calls it through `App::update`; headless workflow
+    /// tests call it directly inside `egui::Context::run`, so they exercise exactly the code a
+    /// user's clicks go through.
+    pub fn run_frame(&mut self, ctx: &egui::Context) {
         self.poll_workers(ctx);
         // Progress is a latest-value slot, not a message queue: the visible tab takes whatever
         // its worker published most recently on this tick. A worker therefore never wakes or
