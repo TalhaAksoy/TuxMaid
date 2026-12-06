@@ -177,6 +177,10 @@ pub struct TuxMaidGuiApp {
     worker_rx: Receiver<WorkerMessage>,
     auto_started: HashSet<NavTab>,
     pub monitor_state: MonitorState,
+    /// How many Storage Treemap walks were started; lets tests observe a rescan even when the
+    /// walk already finished before the assertion runs.
+    #[cfg(test)]
+    treemap_scans_started: u64,
     system_monitor: Arc<std::sync::Mutex<tuxmaid_linux::monitor::SystemMonitor>>,
 }
 
@@ -230,6 +234,8 @@ impl TuxMaidGuiApp {
             worker_rx,
             auto_started: HashSet::new(),
             monitor_state: MonitorState::default(),
+            #[cfg(test)]
+            treemap_scans_started: 0,
             system_monitor: Arc::new(std::sync::Mutex::new(
                 tuxmaid_linux::monitor::SystemMonitor::new(),
             )),
@@ -499,6 +505,10 @@ impl TuxMaidGuiApp {
         }
         self.treemap_pending = None;
         self.treemap_state.is_scanning = true;
+        #[cfg(test)]
+        {
+            self.treemap_scans_started += 1;
+        }
         let scan = self.scan_progress.begin(ScanScope::Treemap);
         let generation = scan.generation();
         // The walk records the epoch it starts in. If an operation completes while it runs, the
@@ -2415,6 +2425,7 @@ mod tests {
             failed: 1,
             ..OperationReport::default()
         };
+        let scans_before = app.treemap_scans_started;
         app.worker_tx
             .send(WorkerMessage::OperationFinished(Ok(report)))
             .expect("send");
@@ -2422,7 +2433,14 @@ mod tests {
 
         assert!(app.treemap_cache.is_empty());
         assert!(app.treemap_state.items.is_empty());
-        assert!(app.treemap_state.is_scanning || app.treemap_state.pending_refresh);
+        // The walk of the (deliberately missing) folder can fail and report back inside the same
+        // drain, so "a rescan was requested" is observed through the start counter.
+        assert!(
+            app.treemap_scans_started > scans_before
+                || app.treemap_state.is_scanning
+                || app.treemap_state.pending_refresh,
+            "a failed analyzer operation must request a full rescan"
+        );
     }
 
     fn staged_process_review() -> StagedOperation {

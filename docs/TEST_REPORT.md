@@ -9,7 +9,10 @@ Results below come from actual runs on the reference system in `docs/PERFORMANCE
 | `cargo fmt --all -- --check` | pass |
 | `cargo clippy --workspace --all-targets -- -D warnings` | pass (no warnings) |
 | `cargo test --workspace` | **368 passed, 0 failed, 0 ignored** (later runs in this report add tests) |
-| `cargo deny check` | **not run** — cargo-deny is not installed on the reference system; `deny.toml` and the CI job exist |
+| `cargo deny check` | not run locally (tool not installed). First CI run found: wildcard path deps (fixed: versions + `allow-wildcard-paths`), `chrono` unmaintained RUSTSEC-2026-0543 (fixed: replaced by a libc `gmtime_r`/`localtime_r` formatter), `quick-xml` 0.30 RUSTSEC-2026-0194/0195 via eframe→AccessKit AT-SPI (documented ignore; needs an eframe upgrade) |
+| GitHub Actions (first run) | ubuntu-24.04: full gate **passed**; ubuntu-22.04: build and tests passed, desktop entry rejected (`SingleMainWindow` unknown to its validator — removed) |
+| Real systemd D-Bus mutation | **pass** — transient `--user` unit created with `systemd-run`, restarted and stopped through TuxMaid's `busctl` path, nothing left behind (`systemd_user_unit_tests`) |
+| UDisks2 SMART read (NVMe, no root) | **pass** on two real NVMe drives; ATA path unverified (no SATA hardware) |
 | `scripts/build-linux.sh` | pass; archive checksum verified with `sha256sum -c` |
 | `install.sh` / `uninstall.sh --purge-data` | pass with `PREFIX`, `HOME` and `XDG_*` in a scratch directory; uninstall leaves only the regenerated desktop/icon caches |
 | `cargo build --release --workspace` | pass |

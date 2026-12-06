@@ -6,6 +6,7 @@ rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
+publish = false
 description = "Typed, read-only Linux platform providers for TuxMaid (procfs, sysfs, systemd, package managers)"
 
 [dependencies]

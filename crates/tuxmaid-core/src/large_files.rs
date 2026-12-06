@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
@@ -80,7 +79,6 @@ impl LargeOldFileScanner {
                 if cutoff.is_some_and(|cut| mtime > cut) {
                     continue;
                 }
-                let dt: DateTime<Utc> = mtime.into();
                 let path = entry.into_path();
                 let name = path
                     .file_name()
@@ -97,7 +95,7 @@ impl LargeOldFileScanner {
                     path: path.to_string_lossy().to_string(),
                     name,
                     size: meta.len(),
-                    modified: dt.to_rfc3339(),
+                    modified: tuxmaid_linux::timefmt::rfc3339_utc(mtime),
                     extension,
                 });
             }

@@ -110,7 +110,13 @@ fn two_items_with_the_same_name_both_survive_with_their_own_trashinfo() {
     let info = parse_trashinfo(&fs::read_to_string(&moved_first.info_path).unwrap()).unwrap();
     let date = info.deletion_date.expect("DeletionDate");
     assert!(
-        chrono::NaiveDateTime::parse_from_str(&date, "%Y-%m-%dT%H:%M:%S").is_ok(),
+        date.len() == 19
+            && date.chars().enumerate().all(|(i, c)| match i {
+                4 | 7 => c == '-',
+                10 => c == 'T',
+                13 | 16 => c == ':',
+                _ => c.is_ascii_digit(),
+            }),
         "unexpected DeletionDate {date}"
     );
 

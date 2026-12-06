@@ -377,7 +377,7 @@ fn reserve_info(info_dir: RawFd, info_name: &CStr, body: &str) -> io::Result<Opt
 
 /// Local time in the `YYYY-MM-DDThh:mm:ss` form the specification requires.
 fn deletion_date_now() -> String {
-    chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string()
+    tuxmaid_linux::timefmt::local_naive(std::time::SystemTime::now())
 }
 
 /// Move one validated path into the Trash of its filesystem.

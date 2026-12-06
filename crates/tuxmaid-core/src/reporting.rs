@@ -1,4 +1,3 @@
-use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
@@ -210,7 +209,7 @@ impl AuditLogger {
         reclaim_status: Option<&str>,
     ) -> io::Result<()> {
         let record = OperationRecord {
-            timestamp: Utc::now().to_rfc3339(),
+            timestamp: tuxmaid_linux::timefmt::now_rfc3339_utc(),
             operation_id: operation_id.to_string(),
             event_type: Some("item".into()),
             category: Some(item.category.as_str().to_string()),
@@ -244,7 +243,7 @@ impl AuditLogger {
         self.ensure_audit_safe()
             .map_err(|error| io::Error::new(io::ErrorKind::PermissionDenied, error.to_string()))?;
         let record = OperationRecord {
-            timestamp: Utc::now().to_rfc3339(),
+            timestamp: tuxmaid_linux::timefmt::now_rfc3339_utc(),
             operation_id: operation_id.to_string(),
             event_type: Some("restore".into()),
             category: Some("Trash recovery".into()),
@@ -275,7 +274,7 @@ impl AuditLogger {
         operation_id: &str,
     ) -> io::Result<()> {
         let record = OperationRecord {
-            timestamp: Utc::now().to_rfc3339(),
+            timestamp: tuxmaid_linux::timefmt::now_rfc3339_utc(),
             operation_id: operation_id.to_string(),
             event_type: Some("operation_summary".into()),
             category: None,

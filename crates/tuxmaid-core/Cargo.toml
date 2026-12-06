@@ -6,6 +6,7 @@ rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
+publish = false
 description = "Core engine, safety rules, review authorization and scanning services for TuxMaid"
 
 [dependencies]
@@ -17,7 +18,6 @@ sha2 = { workspace = true }
 hmac = { workspace = true }
 uuid = { workspace = true }
 glob = { workspace = true }
-chrono = { workspace = true }
 walkdir = { workspace = true }
 
 [dev-dependencies]

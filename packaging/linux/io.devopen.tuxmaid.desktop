@@ -13,4 +13,3 @@ Keywords=cleaner;cleanup;monitor;system;storage;process;services;packages;disk;
 Keywords[tr]=temizlik;izleme;sistem;depolama;süreç;servis;paket;disk;
 StartupNotify=true
 StartupWMClass=io.devopen.tuxmaid
-SingleMainWindow=true
