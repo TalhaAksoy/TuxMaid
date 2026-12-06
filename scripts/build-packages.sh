@@ -42,7 +42,7 @@ for kind in $kinds; do
         sed "s/^sha256sums=('SKIP')/sha256sums=('$sum')/" packaging/arch/PKGBUILD > "$work/PKGBUILD"
         docker run --rm -v "$work:/work" archlinux:latest sh -eu -c '
             pacman -Syu --noconfirm --needed base-devel rust namcap gcc-libs glibc \
-                hicolor-icon-theme libglvnd libx11 libxcursor libxi libxkbcommon libxrandr \
+                hicolor-icon-theme polkit libglvnd libx11 libxcursor libxi libxkbcommon libxrandr \
                 vulkan-icd-loader wayland >/dev/null 2>&1
             useradd -m builder
             mkdir /home/builder/pkg
