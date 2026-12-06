@@ -81,6 +81,10 @@ for kind in $kinds; do
             # Another user owns the shared .Trash: its sticky bit does not stop that owner from
             # renaming the directories other users keep inside it.
             setpriv --reuid=1001 --regid=1001 --clear-groups mkdir -m 1777 "$H/shared/.Trash"
+            # A cache whose world-writable subfolder holds a file of the second user.
+            mkdir -p "$H/.cache/sharedcache/open" && chown -R 1000:1000 "$H/.cache/sharedcache"
+            chmod 0777 "$H/.cache/sharedcache/open"
+            setpriv --reuid=1001 --regid=1001 --clear-groups touch "$H/.cache/sharedcache/open/theirs.txt"
             SUBVOL=""
             if [ "$KIND" = btrfs ]; then
                 mkdir -p "$H/projects"; chown 1000:1000 "$H/projects"

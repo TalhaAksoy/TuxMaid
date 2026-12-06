@@ -825,6 +825,9 @@ where
         // the reviewed path is refused here, before its first child is removed.
         let parent_directory = EntryIdentity::of_descriptor(dir_fd)?;
         require_same_device(parent_directory, target).map_err(RecursionRefusal::into_io_error)?;
+        // Check the whole tree before the first removal, so an item that has to be refused is
+        // refused whole instead of after part of it was already deleted.
+        precheck_tree(dir_fd, &c_name, target)?;
         remove_dir_contents_fd(dir_fd, &c_name, target)?;
 
         // The name is measured again directly before the directory itself is removed, so a root
@@ -856,6 +859,85 @@ where
     }
 
     Ok(())
+}
+
+/// Read-only pass over the directory `dir_name` inside `parent_fd`: every entry must belong to
+/// the current user and sit on the reviewed directory's device and mount. Nothing is removed;
+/// the first violation refuses the whole item. The removal walk repeats every check, so a change
+/// after this pass still fails closed.
+fn precheck_tree(parent_fd: RawFd, dir_name: &CStr, expected: EntryIdentity) -> io::Result<()> {
+    let dir_fd = unsafe {
+        libc::openat(
+            parent_fd,
+            dir_name.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        )
+    };
+    if dir_fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let guard = DirFdGuard(dir_fd);
+    let opened = EntryIdentity::of_descriptor(guard.fd())?;
+    require_opened_directory(expected, opened).map_err(RecursionRefusal::into_io_error)?;
+    let dup_fd = duplicate_for_stream(guard.fd())?;
+    let stream = unsafe { libc::fdopendir(dup_fd) };
+    if stream.is_null() {
+        let error = io::Error::last_os_error();
+        unsafe {
+            libc::close(dup_fd);
+        }
+        return Err(error);
+    }
+    let stream_guard = DirStreamGuard(stream);
+    let uid = unsafe { libc::getuid() };
+    while let Some(name_bytes) = next_entry_name(stream_guard.0)? {
+        if name_bytes == b"." || name_bytes == b".." {
+            continue;
+        }
+        let name = c_child_name(OsStr::from_bytes(&name_bytes))?;
+        let entry = EntryIdentity::at(guard.fd(), &name)?;
+        if entry.owner != uid {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!(
+                    "nested entry is not owned by the current user: {}; nothing was removed",
+                    name.to_string_lossy()
+                ),
+            ));
+        }
+        if entry.device != expected.device || entry.mount != expected.mount {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!(
+                    "a filesystem or mount boundary lies below: {}; nothing was removed",
+                    name.to_string_lossy()
+                ),
+            ));
+        }
+        if entry.kind == AnchoredEntryKind::Directory {
+            precheck_tree(guard.fd(), &name, entry)?;
+        }
+    }
+    Ok(())
+}
+
+/// The same read-only check for a directory reached by path, before its children are removed one
+/// by one.
+pub fn require_whole_tree_removable(path: &Path) -> io::Result<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no parent"))?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no file name"))?;
+    let c_name = CString::new(name.as_bytes())
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+    let dir = directory_fd(parent)?;
+    let target = EntryIdentity::at(dir.fd(), &c_name)?;
+    if target.kind != AnchoredEntryKind::Directory {
+        return Ok(());
+    }
+    precheck_tree(dir.fd(), &c_name, target)
 }
 
 /// Remove the contents of the directory `dir_name` inside `parent_fd`.

@@ -121,6 +121,10 @@ fn a_recursive_cleanup_never_enters_a_mounted_filesystem() {
         b"on another filesystem",
         "nothing on the mounted filesystem may be removed"
     );
+    assert!(
+        target.join("disposable.bin").exists(),
+        "a refused item is refused whole: nothing beside the mount point was removed either"
+    );
 }
 
 /// Fill a filesystem until the kernel refuses another byte for this user.
@@ -270,6 +274,10 @@ fn a_recursive_cleanup_never_enters_a_bind_mount_of_the_same_filesystem() {
         b"reached through a bind mount",
         "nothing behind the bind mount may be removed"
     );
+    assert!(
+        target.join("disposable.bin").exists(),
+        "a refused item is refused whole: nothing beside the bind mount was removed either"
+    );
 }
 
 /// Which identity components each mounted filesystem provides, and whether a file deleted and
@@ -365,5 +373,39 @@ fn a_btrfs_subvolume_shares_one_free_space_measurement_with_its_parent() {
         probe.filesystems(),
         2,
         "a second filesystem is measured separately"
+    );
+}
+
+#[test]
+#[ignore = "needs a second user; run scripts/test-filesystems.sh"]
+fn another_users_file_deep_inside_a_target_refuses_the_whole_item() {
+    use std::os::unix::fs::MetadataExt;
+    let home = home();
+    let target = home.join(".cache/sharedcache");
+    let theirs = target.join("open/theirs.txt");
+    assert_ne!(fs::metadata(&theirs).unwrap().uid(), unsafe {
+        libc::getuid()
+    });
+    fs::write(target.join("a-mine.bin"), vec![1u8; 4096]).unwrap();
+    let item = CleanupItem::new(
+        CleanupCategory::UserCaches,
+        "sharedcache",
+        Some(target.clone()),
+        8192,
+        RiskLevel::Safe,
+        "test",
+        CleanupAction::remove_path(),
+    );
+    let result = Cleaner::default()
+        .execute(&[item], true, false, |_, _, _, _| {})
+        .expect("the operation runs and reports per item");
+    assert_eq!(result.failed, 1, "{:?}", result.details);
+    assert!(
+        fs::read(&theirs).is_ok(),
+        "another user's file is never touched"
+    );
+    assert!(
+        target.join("a-mine.bin").exists(),
+        "refused whole: the user's own sibling file is still there"
     );
 }

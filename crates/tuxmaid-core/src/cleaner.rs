@@ -368,6 +368,9 @@ impl Cleaner {
         // checks alone miss a glob that matches only a nested path, and deleting the direct child
         // would then remove the protected data inside it.
         self.require_no_protected_descendant(root)?;
+        // A mount, bind mount or foreign entry anywhere below refuses the whole root before
+        // its first child is removed.
+        crate::fs_ops::require_whole_tree_removable(root)?;
         let entries = std::fs::read_dir(root)?;
         let mut failures = Vec::new();
         for entry in entries {
