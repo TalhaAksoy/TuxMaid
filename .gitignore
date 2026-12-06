@@ -1,0 +1,5 @@
+/MacMaid/
+/target/
+/build/
+/dist/
+*.log

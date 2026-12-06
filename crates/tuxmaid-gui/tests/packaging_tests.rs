@@ -1,0 +1,101 @@
+//! Packaging invariants: one desktop product, consistent identity, no publishing from CI.
+
+use std::fs;
+use std::path::PathBuf;
+
+const APP_ID: &str = "io.devopen.tuxmaid";
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn read(relative: &str) -> String {
+    fs::read_to_string(root().join(relative)).unwrap_or_else(|e| panic!("{relative}: {e}"))
+}
+
+fn workspace_version() -> String {
+    read("Cargo.toml")
+        .lines()
+        .find_map(|line| {
+            let line = line.trim();
+            line.strip_prefix("version = \"")
+                .and_then(|value| value.strip_suffix('"'))
+        })
+        .expect("workspace version")
+        .to_string()
+}
+
+#[test]
+fn cargo_lock_matches_workspace_version() {
+    let version = workspace_version();
+    let lock = read("Cargo.lock");
+    for package in ["tuxmaid-gui", "tuxmaid-core", "tuxmaid-linux"] {
+        let section = lock
+            .split("[[package]]")
+            .find(|section| section.contains(&format!("name = \"{package}\"")))
+            .unwrap_or_else(|| panic!("{package} in lockfile"));
+        assert!(
+            section.contains(&format!("version = \"{version}\"")),
+            "Cargo.lock version of {package} must match Cargo.toml"
+        );
+    }
+}
+
+#[test]
+fn the_build_ships_only_the_desktop_application() {
+    let script = read("scripts/build-linux.sh");
+    assert!(script.contains("cargo build --release --locked -p tuxmaid-gui"));
+    for forbidden in ["crates/tuxmaid-cli", "crates/tuxmaid-tui", "src/tuxmaid"] {
+        assert!(
+            !root().join(forbidden).exists(),
+            "{forbidden} must not exist"
+        );
+    }
+}
+
+#[test]
+fn desktop_entry_metainfo_and_window_share_one_application_id() {
+    let desktop = read("packaging/linux/io.devopen.tuxmaid.desktop");
+    assert!(desktop.contains("Exec=tuxmaid\n"));
+    assert!(desktop.contains(&format!("Icon={APP_ID}\n")));
+    assert!(desktop.contains(&format!("StartupWMClass={APP_ID}\n")));
+    let metainfo = read("packaging/linux/io.devopen.tuxmaid.metainfo.xml");
+    assert!(metainfo.contains(&format!("<id>{APP_ID}</id>")));
+    assert!(metainfo.contains(&format!("{APP_ID}.desktop")));
+    assert!(metainfo.contains(&format!("<release version=\"{}\"", workspace_version())));
+    let main = read("crates/tuxmaid-gui/src/main.rs");
+    assert!(main.contains(&format!(".with_app_id(\"{APP_ID}\")")));
+}
+
+#[test]
+fn ci_never_publishes_releases_or_tags() {
+    let workflow = read(".github/workflows/ci.yml");
+    for forbidden in [
+        "softprops/action-gh-release",
+        "gh release",
+        "git tag",
+        "git push",
+    ] {
+        assert!(
+            !workflow.contains(forbidden),
+            "CI must not publish: {forbidden}"
+        );
+    }
+}
+
+#[test]
+fn per_user_install_refuses_root_and_uninstall_keeps_the_trash() {
+    let install = read("install.sh");
+    assert!(install.contains("id -u"));
+    assert!(install.contains("$HOME/.local"));
+    let uninstall = read("uninstall.sh");
+    for line in uninstall.lines().map(str::trim) {
+        if line.starts_with("rm ") || line.starts_with("rm -") {
+            assert!(
+                !line.contains("Trash"),
+                "uninstall must never remove the Trash: {line}"
+            );
+        }
+    }
+    assert!(uninstall.contains("--purge-data"));
+}

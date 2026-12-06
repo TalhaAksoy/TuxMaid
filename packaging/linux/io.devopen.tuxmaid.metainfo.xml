@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 DevOpen.io and TuxMaid contributors -->
+<component type="desktop-application">
+  <id>io.devopen.tuxmaid</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>TuxMaid</name>
+  <summary>Reviewed, safety-first cleaning, monitoring and maintenance for Linux</summary>
+  <summary xml:lang="tr">Linux için incelemeli ve güvenli temizlik, izleme ve bakım</summary>
+  <developer id="io.devopen">
+    <name>DevOpen.io</name>
+  </developer>
+  <description>
+    <p>
+      TuxMaid shows the storage you can reclaim and the state of your system, and never deletes
+      anything on its own. Every change is listed in an exact review and explicitly authorized
+      first; removed files go to the Trash where they can be restored.
+    </p>
+    <p xml:lang="tr">
+      TuxMaid geri kazanılabilir alanı ve sistemin durumunu gösterir; hiçbir şeyi kendiliğinden
+      silmez. Her değişiklik önce ayrıntılı bir incelemede listelenir ve açıkça onaylanır;
+      kaldırılan dosyalar geri yüklenebilecekleri Çöp Kutusu'na taşınır.
+    </p>
+    <ul>
+      <li>Smart Clean for caches, thumbnails, old installers and temporary files</li>
+      <li>Storage treemap, duplicate finder, large and old files</li>
+      <li>Project and developer cache cleanup for Rust, Node.js, Python, Go, Gradle and more</li>
+      <li>Process monitor with PID-reuse-safe termination</li>
+      <li>History and recovery through the freedesktop.org Trash</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.devopen.tuxmaid.desktop</launchable>
+  <url type="homepage">https://github.com/DevOpen-io/TuxMaid</url>
+  <url type="bugtracker">https://github.com/DevOpen-io/TuxMaid/issues</url>
+  <provides>
+    <binary>tuxmaid</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <requires>
+    <display_length compare="ge">960</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <categories>
+    <category>System</category>
+    <category>Utility</category>
+  </categories>
+  <releases>
+    <release version="0.1.0" date="2026-12-06" type="development">
+      <description>
+        <p>First Linux development build. Not a stable release.</p>
+      </description>
+    </release>
+  </releases>
+</component>

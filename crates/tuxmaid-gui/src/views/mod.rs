@@ -1,0 +1,17 @@
+pub mod browser;
+pub mod charts;
+pub mod dashboard;
+pub mod developer;
+pub mod downloads;
+pub mod duplicates;
+pub mod hardware;
+pub mod history;
+pub mod large_files;
+pub mod memory;
+pub mod monitor;
+pub mod project_purge;
+pub mod settings;
+pub mod sidebar;
+pub mod smart_clean;
+pub mod treemap;
+pub mod widgets;

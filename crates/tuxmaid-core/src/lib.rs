@@ -1,0 +1,26 @@
+pub mod analyzer;
+pub mod browser_storage;
+pub mod cancellation;
+pub mod cleaner;
+pub mod config;
+pub mod developer;
+pub mod duplicates;
+pub mod fs_ops;
+pub mod health;
+pub mod i18n;
+pub mod large_files;
+pub mod memory;
+pub mod models;
+pub mod operations;
+pub mod purge;
+pub mod recovery;
+pub mod reporting;
+pub mod review;
+pub mod safety;
+pub mod scan_utils;
+pub mod scanner;
+pub mod smart_downloads;
+pub mod system;
+pub mod trash;
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

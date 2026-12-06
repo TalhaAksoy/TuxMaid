@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>TuxMaid</title>
+  <!-- Rounded tile, the same quiet light surface as the MacMaid mark. -->
+  <rect x="36" y="36" width="440" height="440" rx="108" fill="#EEF2F7" stroke="#C8D2DF" stroke-width="3"/>
+  <!-- Penguin silhouette: one slate egg for head and body. -->
+  <path d="M256 150 C 330 150 372 214 374 290 C 376 370 330 424 256 424 C 182 424 136 370 138 290 C 140 214 182 150 256 150 Z" fill="#343C49"/>
+  <!-- Flippers. -->
+  <path d="M142 300 C 112 320 104 356 112 384 C 132 370 146 346 150 318 Z" fill="#343C49"/>
+  <path d="M370 300 C 400 320 408 356 400 384 C 380 370 366 346 362 318 Z" fill="#343C49"/>
+  <!-- Light face and belly. -->
+  <path d="M256 232 C 236 214 196 214 190 250 C 184 282 196 300 204 314 C 186 344 190 392 256 404 C 322 392 326 344 308 314 C 316 300 328 282 322 250 C 316 214 276 214 256 232 Z" fill="#EEF2F7"/>
+  <!-- Calm closed eyes, like the MacMaid face. -->
+  <path d="M212 262 Q 226 276 240 262" fill="none" stroke="#343C49" stroke-width="7" stroke-linecap="round"/>
+  <path d="M272 262 Q 286 276 300 262" fill="none" stroke="#343C49" stroke-width="7" stroke-linecap="round"/>
+  <!-- Beak. -->
+  <path d="M240 284 Q 256 276 272 284 Q 264 300 256 304 Q 248 300 240 284 Z" fill="#343C49"/>
+  <!-- Maid headdress: scalloped cap separated from the head by a light rim. -->
+  <g fill="#EEF2F7" stroke="#EEF2F7" stroke-width="16">
+    <circle cx="170" cy="182" r="28"/>
+    <circle cx="342" cy="182" r="28"/>
+    <circle cx="212" cy="148" r="34"/>
+    <circle cx="300" cy="148" r="34"/>
+    <circle cx="256" cy="130" r="38"/>
+  </g>
+  <g fill="#343C49">
+    <circle cx="170" cy="182" r="28"/>
+    <circle cx="342" cy="182" r="28"/>
+    <circle cx="212" cy="148" r="34"/>
+    <circle cx="300" cy="148" r="34"/>
+    <circle cx="256" cy="130" r="38"/>
+  </g>
+  <!-- Frill: one light lace line along the cap. -->
+  <path d="M190 170 Q 223 140 256 138 Q 289 140 322 170" fill="none" stroke="#EEF2F7" stroke-width="9" stroke-linecap="round"/>
+</svg>

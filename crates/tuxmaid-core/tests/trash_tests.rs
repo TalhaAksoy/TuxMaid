@@ -1,0 +1,408 @@
+//! freedesktop.org Trash regressions: name reservation, collision handling, restore and the
+//! refusal of redirected Trash directories.
+//!
+//! These are the Linux analogues of the macOS `~/.Trash` exclusivity tests. Every case writes into
+//! a Trash, so each one re-executes itself in a child process whose `HOME` and every `XDG_*` base
+//! variable point at a disposable fixture. The real `~/.local/share/Trash` is never touched.
+
+#[path = "support/isolated_home.rs"]
+mod isolated_home;
+
+use std::fs;
+use std::os::unix::fs::{symlink, PermissionsExt};
+use std::path::{Path, PathBuf};
+
+use tuxmaid_core::cleaner::Cleaner;
+use tuxmaid_core::recovery::RecoveryCenter;
+use tuxmaid_core::safety::{PathSafety, PathSafetyError};
+use tuxmaid_core::trash::{move_to_trash, parse_trashinfo};
+
+fn write(path: &Path, bytes: &[u8]) {
+    fs::create_dir_all(path.parent().expect("parent")).expect("parent directory");
+    fs::write(path, bytes).expect("fixture file");
+}
+
+/// The isolated home with `$XDG_DATA_HOME` present. Core creates `Trash/{files,info}` itself but
+/// never invents the data home.
+fn prepared_home() -> PathBuf {
+    let home = isolated_home::home();
+    fs::create_dir_all(home.join(".local/share")).expect("data home");
+    home
+}
+
+fn trash_root(home: &Path) -> PathBuf {
+    home.join(".local/share/Trash")
+}
+
+fn info_original(info: &Path) -> PathBuf {
+    let text = fs::read_to_string(info).expect("read .trashinfo");
+    parse_trashinfo(&text)
+        .unwrap_or_else(|| panic!("{} must be a valid .trashinfo: {text}", info.display()))
+        .path
+}
+
+fn entries(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .map(|entry| {
+                    entry
+                        .expect("directory entry")
+                        .file_name()
+                        .to_string_lossy()
+                        .to_string()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
+#[test]
+fn two_items_with_the_same_name_both_survive_with_their_own_trashinfo() {
+    const TEST_NAME: &str = "two_items_with_the_same_name_both_survive_with_their_own_trashinfo";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = prepared_home();
+    let first = home.join("Documents/a/report.txt");
+    let second = home.join("Documents/b/report.txt");
+    write(&first, b"first report");
+    write(&second, b"second report");
+
+    let moved_first = move_to_trash(&first, || Ok(())).expect("trash the first item");
+    let moved_second = move_to_trash(&second, || Ok(())).expect("trash the second item");
+
+    let trash = trash_root(&home);
+    assert_eq!(moved_first.files_path, trash.join("files/report.txt"));
+    assert_eq!(moved_second.files_path, trash.join("files/report.txt.2"));
+    assert_eq!(
+        moved_first.info_path,
+        trash.join("info/report.txt.trashinfo")
+    );
+    assert_eq!(
+        moved_second.info_path,
+        trash.join("info/report.txt.2.trashinfo")
+    );
+
+    // Neither move overwrote the other.
+    assert_eq!(fs::read(&moved_first.files_path).unwrap(), b"first report");
+    assert_eq!(
+        fs::read(&moved_second.files_path).unwrap(),
+        b"second report"
+    );
+    assert!(!first.exists() && !second.exists());
+
+    // Each `.trashinfo` names its own original, not the other one.
+    assert_eq!(info_original(&moved_first.info_path), first);
+    assert_eq!(info_original(&moved_second.info_path), second);
+    assert_eq!(
+        entries(&trash.join("files")),
+        ["report.txt", "report.txt.2"]
+    );
+    assert_eq!(
+        entries(&trash.join("info")),
+        ["report.txt.2.trashinfo", "report.txt.trashinfo"]
+    );
+
+    // The deletion date has the specification's `YYYY-MM-DDThh:mm:ss` form.
+    let info = parse_trashinfo(&fs::read_to_string(&moved_first.info_path).unwrap()).unwrap();
+    let date = info.deletion_date.expect("DeletionDate");
+    assert!(
+        chrono::NaiveDateTime::parse_from_str(&date, "%Y-%m-%dT%H:%M:%S").is_ok(),
+        "unexpected DeletionDate {date}"
+    );
+
+    // A Trash created by TuxMaid is private to the user.
+    for dir in [trash.clone(), trash.join("files"), trash.join("info")] {
+        let mode = fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700, "{} must be 0700, is {mode:o}", dir.display());
+    }
+}
+
+#[test]
+fn a_stale_trashinfo_reservation_is_skipped_and_left_untouched() {
+    const TEST_NAME: &str = "a_stale_trashinfo_reservation_is_skipped_and_left_untouched";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = prepared_home();
+    let trash = trash_root(&home);
+    // Another mover (or a crash) left `info/notes.md.trashinfo` without a `files/notes.md`.
+    let stale_body =
+        b"[Trash Info]\nPath=/somewhere/else/notes.md\nDeletionDate=2020-01-01T00:00:00\n";
+    write(&trash.join("info/notes.md.trashinfo"), stale_body);
+    fs::create_dir_all(trash.join("files")).expect("files directory");
+
+    let original = home.join("Documents/notes.md");
+    write(&original, b"my notes");
+    let moved = move_to_trash(&original, || Ok(())).expect("trash past the stale reservation");
+
+    assert_eq!(moved.files_path, trash.join("files/notes.md.2"));
+    assert_eq!(moved.info_path, trash.join("info/notes.md.2.trashinfo"));
+    assert_eq!(info_original(&moved.info_path), original);
+    assert_eq!(
+        fs::read(trash.join("info/notes.md.trashinfo")).unwrap(),
+        stale_body,
+        "the stale reservation belongs to someone else and must stay byte-identical"
+    );
+    assert!(
+        !trash.join("files/notes.md").exists(),
+        "the reserved name must not be taken"
+    );
+}
+
+#[test]
+fn an_orphan_in_files_is_never_overwritten_and_its_reservation_is_withdrawn() {
+    const TEST_NAME: &str =
+        "an_orphan_in_files_is_never_overwritten_and_its_reservation_is_withdrawn";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = prepared_home();
+    let trash = trash_root(&home);
+    // `files/photo.jpg` exists without a `.trashinfo`, so the info reservation succeeds and only
+    // the kernel's RENAME_NOREPLACE can stop the overwrite.
+    write(&trash.join("files/photo.jpg"), b"orphaned bytes");
+    fs::create_dir_all(trash.join("info")).expect("info directory");
+
+    let original = home.join("Pictures/photo.jpg");
+    write(&original, b"new photo");
+    let moved = move_to_trash(&original, || Ok(())).expect("trash past the orphan");
+
+    assert_eq!(moved.files_path, trash.join("files/photo.jpg.2"));
+    assert_eq!(
+        fs::read(trash.join("files/photo.jpg")).unwrap(),
+        b"orphaned bytes",
+        "an existing Trash entry must never be overwritten"
+    );
+    assert_eq!(fs::read(&moved.files_path).unwrap(), b"new photo");
+    assert_eq!(
+        entries(&trash.join("info")),
+        ["photo.jpg.2.trashinfo"],
+        "the reservation for the refused name must be withdrawn"
+    );
+}
+
+#[test]
+fn a_refused_authorization_moves_nothing_and_reserves_nothing() {
+    const TEST_NAME: &str = "a_refused_authorization_moves_nothing_and_reserves_nothing";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = prepared_home();
+    let original = home.join("Documents/keep.txt");
+    write(&original, b"keep");
+
+    let error = move_to_trash(&original, || {
+        Err(PathSafetyError::ProtectedPath(original.clone()))
+    })
+    .expect_err("a refused authorization must stop the move");
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+    assert_eq!(fs::read(&original).unwrap(), b"keep");
+    let trash = trash_root(&home);
+    assert!(entries(&trash.join("files")).is_empty());
+    assert!(entries(&trash.join("info")).is_empty());
+
+    // A symbolic link is never moved to the Trash, and neither is its target.
+    let target = home.join("Documents/target.txt");
+    write(&target, b"target");
+    let link = home.join("Documents/link.txt");
+    symlink(&target, &link).expect("symlink fixture");
+    move_to_trash(&link, || Ok(())).expect_err("a symlink must not be trashed");
+    assert!(fs::symlink_metadata(&link)
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert_eq!(fs::read(&target).unwrap(), b"target");
+    assert!(entries(&trash.join("files")).is_empty());
+    assert!(entries(&trash.join("info")).is_empty());
+}
+
+#[test]
+fn redirected_trash_directories_fail_closed() {
+    const TEST_NAME: &str = "redirected_trash_directories_fail_closed";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = prepared_home();
+    let elsewhere = home.join("elsewhere");
+    let original = home.join("Documents/item.txt");
+    write(&original, b"item");
+    let trash = trash_root(&home);
+
+    let assert_refused = |what: &str| {
+        let error = move_to_trash(&original, || Ok(()))
+            .expect_err("a redirected Trash directory must be refused");
+        assert!(
+            original.is_file(),
+            "{what}: the item must stay in place ({error})"
+        );
+        assert!(
+            entries(&elsewhere).iter().all(|name| name != "item.txt")
+                && !elsewhere.join("files/item.txt").exists()
+                && !elsewhere.join("Trash/files/item.txt").exists(),
+            "{what}: nothing may be written through the link"
+        );
+    };
+
+    // `Trash` itself is a link.
+    fs::create_dir_all(elsewhere.join("files")).unwrap();
+    fs::create_dir_all(elsewhere.join("info")).unwrap();
+    symlink(&elsewhere, &trash).unwrap();
+    assert_refused("Trash");
+    assert!(entries(&elsewhere.join("files")).is_empty());
+    assert!(entries(&elsewhere.join("info")).is_empty());
+    fs::remove_file(&trash).unwrap();
+
+    // `files` is a link.
+    fs::create_dir_all(trash.join("info")).unwrap();
+    symlink(elsewhere.join("files"), trash.join("files")).unwrap();
+    assert_refused("files");
+    assert!(entries(&elsewhere.join("files")).is_empty());
+    assert!(entries(&trash.join("info")).is_empty());
+    fs::remove_file(trash.join("files")).unwrap();
+
+    // `info` is a link.
+    fs::remove_dir(trash.join("info")).unwrap();
+    fs::create_dir_all(trash.join("files")).unwrap();
+    symlink(elsewhere.join("info"), trash.join("info")).unwrap();
+    assert_refused("info");
+    assert!(entries(&elsewhere.join("info")).is_empty());
+    assert!(entries(&trash.join("files")).is_empty());
+    fs::remove_file(trash.join("info")).unwrap();
+    fs::remove_dir_all(&trash).unwrap();
+
+    // The data home itself is a link: the Trash below it is not where it claims to be.
+    let real_data = home.join("real-data");
+    fs::create_dir_all(&real_data).unwrap();
+    fs::remove_dir(home.join(".local/share")).unwrap();
+    symlink(&real_data, home.join(".local/share")).unwrap();
+    let error =
+        move_to_trash(&original, || Ok(())).expect_err("a symlinked data home must be refused");
+    assert!(original.is_file(), "the item must stay in place ({error})");
+    assert!(
+        entries(&real_data).is_empty(),
+        "no Trash may be created through the link"
+    );
+}
+
+#[test]
+fn restore_removes_only_its_own_trashinfo_and_refuses_an_occupied_destination() {
+    const TEST_NAME: &str =
+        "restore_removes_only_its_own_trashinfo_and_refuses_an_occupied_destination";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = prepared_home();
+    let first = home.join("Documents/a/plan.txt");
+    let second = home.join("Documents/b/plan.txt");
+    write(&first, b"plan a");
+    write(&second, b"plan b");
+    let cleaner = Cleaner::default();
+    let first_trash = cleaner
+        .move_analyzer_item_to_trash(&first, None)
+        .expect("trash plan a");
+    let second_trash = cleaner
+        .move_analyzer_item_to_trash(&second, None)
+        .expect("trash plan b");
+    let trash = trash_root(&home);
+    assert_eq!(first_trash, trash.join("files/plan.txt"));
+    assert_eq!(second_trash, trash.join("files/plan.txt.2"));
+
+    // An occupied original location is refused: the Trash item and its info stay.
+    write(&first, b"a newer plan a");
+    let error = RecoveryCenter::restore(&first_trash, &first)
+        .expect_err("an occupied destination must be refused");
+    assert!(error.contains("already exists"), "{error}");
+    assert_eq!(fs::read(&first).unwrap(), b"a newer plan a");
+    assert_eq!(fs::read(&first_trash).unwrap(), b"plan a");
+    assert!(trash.join("info/plan.txt.trashinfo").is_file());
+
+    // A successful restore moves the item back and removes only its own `.trashinfo`.
+    let restored = RecoveryCenter::restore(&second_trash, &second).expect("restore plan b");
+    assert_eq!(restored, second);
+    assert_eq!(fs::read(&second).unwrap(), b"plan b");
+    assert!(!second_trash.exists());
+    assert!(
+        !trash.join("info/plan.txt.2.trashinfo").exists(),
+        "the restored item's .trashinfo must be removed"
+    );
+    assert!(
+        trash.join("info/plan.txt.trashinfo").is_file(),
+        "another item's .trashinfo must stay"
+    );
+    assert_eq!(fs::read(&first_trash).unwrap(), b"plan a");
+
+    // Restoring the same item again finds nothing to restore and changes nothing.
+    fs::remove_file(&second).unwrap();
+    assert!(RecoveryCenter::restore(&second_trash, &second).is_err());
+    assert!(!second.exists());
+}
+
+#[test]
+fn restore_sources_must_be_direct_children_of_a_trash_files_directory() {
+    const TEST_NAME: &str = "restore_sources_must_be_direct_children_of_a_trash_files_directory";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = prepared_home();
+    let trash = trash_root(&home);
+    let direct = trash.join("files/item.txt");
+    write(&direct, b"item");
+    let nested = trash.join("files/folder/inner.txt");
+    write(&nested, b"inner");
+    let info = trash.join("info/item.txt.trashinfo");
+    write(&info, b"[Trash Info]\nPath=/x\n");
+    let fake_files = home.join("Documents/files/item.txt");
+    write(&fake_files, b"not a Trash");
+    let old_mac_trash = home.join(".Trash/item.txt");
+    write(&old_mac_trash, b"not a Trash on Linux");
+
+    PathSafety::validate_restore_source(&direct).expect("a direct child of the home Trash");
+    for refused in [&nested, &info, &fake_files, &old_mac_trash] {
+        match PathSafety::validate_restore_source(refused) {
+            Err(PathSafetyError::OutsideTrashRoots(path)) => assert_eq!(&path, refused),
+            other => panic!(
+                "{} must not be a restore source, got {other:?}",
+                refused.display()
+            ),
+        }
+    }
+
+    // A symbolic link in the Trash is never a restore source.
+    let link = trash.join("files/link.txt");
+    symlink(&direct, &link).unwrap();
+    assert!(PathSafety::validate_restore_source(&link).is_err());
+
+    // The destination must be below the home folder, never the home folder itself.
+    assert!(PathSafety::validate_restore_destination(&home).is_err());
+    assert!(PathSafety::validate_restore_destination("/etc/item.txt").is_err());
+    PathSafety::validate_restore_destination(home.join("Documents/item.txt"))
+        .expect("a destination in an existing folder of the home");
+}
+
+#[test]
+fn a_per_user_trash_name_outside_a_mount_top_is_not_a_restore_source() {
+    const TEST_NAME: &str = "a_per_user_trash_name_outside_a_mount_top_is_not_a_restore_source";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let home = prepared_home();
+    let uid = unsafe { libc::getuid() };
+    // A folder merely named like a per-mount Trash, inside an ordinary home folder.
+    for fake in [
+        home.join(format!("Documents/.Trash-{uid}/files/item.txt")),
+        home.join(format!("Documents/.Trash/{uid}/files/item.txt")),
+    ] {
+        write(&fake, b"not a Trash");
+        match PathSafety::validate_restore_source(&fake) {
+            Err(PathSafetyError::OutsideTrashRoots(_)) => {}
+            other => panic!(
+                "{} must not be a restore source, got {other:?}",
+                fake.display()
+            ),
+        }
+    }
+}

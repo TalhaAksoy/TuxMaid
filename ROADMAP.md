@@ -1,0 +1,66 @@
+# TuxMaid roadmap
+
+Each phase is complete only when its features work on real Linux, have tests, and are documented.
+Status is tracked item by item in [`docs/FEATURE_PARITY.md`](docs/FEATURE_PARITY.md); measured
+results are in [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) and [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
+
+## Phase 0 — Repository analysis ✅
+
+`docs/analysis/PHASE0_ANALYSIS.md`: source commits, license analysis, macOS dependency inventory,
+reuse plan, Stacer feature surface.
+
+## Phase 1 — Native Linux foundation ✅ (development quality)
+
+- [x] Independent workspace, TuxMaid identity (`io.devopen.tuxmaid`), MIT with retained MacMaid notice
+- [x] macOS runtime dependencies removed (objc2, plist, renameatx_np, `__error`, Homebrew, tmutil)
+- [x] Linux filesystem layer: `renameat2(RENAME_NOREPLACE)`, freedesktop Trash, XDG paths
+- [x] Linux path policy and Smart Clean rules
+- [x] Process sampler on procfs, pidfd-based verified termination
+- [x] Shell-free command runner, capability detection, DRM GPU discovery
+- [x] Native Wayland/X11 build; low-power renderer that keeps a sleeping dGPU asleep
+- [x] Desktop entry, AppStream metadata, icons, per-user install/uninstall, archive script, CI
+- [x] Test harnesses pin every XDG base directory inside disposable fixtures
+
+## Phase 2 — Safe maintenance (in progress)
+
+- [x] Smart Clean, Storage Treemap, Duplicate Finder, Project Purge, Developer Storage, History &
+      Recovery ported
+- [ ] Project Purge markers for Flutter/Dart, CMake, Go, Gradle module builds
+- [ ] Reflink/Btrfs shared-extent disclosure in reclaim estimates per item
+- [ ] Docker/Podman build-cache inspection through the engines' own interfaces
+- [ ] Journald retention through the privileged route (Phase 4)
+
+## Phase 3 — System monitoring (in progress)
+
+- [x] Dashboard (distribution, kernel, desktop, uptime, CPU, RAM/swap/zram, GPU, disks, network,
+      battery, reclaimable storage after a scan, health warnings)
+- [x] Advanced monitor: per-core CPU, memory, GPU/VRAM, disk I/O, network, bounded history,
+      configurable refresh, pause
+- [x] GPU providers (NVIDIA via nvidia-smi, AMD sysfs, Intel frequency) that never wake a sleeping GPU
+- [x] Hardware & Health: machine/firmware (DMI), CPU, memory, GPUs, disks, battery, hwmon sensors
+- [ ] Process manager: tree view, per-process CPU history
+- [ ] SMART/NVMe health via UDisks2 and smartctl JSON; user-initiated self-tests
+
+## Phase 4 — System administration
+
+- [ ] Package providers: pacman, APT, DNF, Zypper, Flatpak, Snap (read-only first)
+- [ ] Reviewed uninstall and cache cleaning through a minimal Polkit-authorized helper
+- [ ] systemd system/user services and timers over D-Bus (Polkit), logs, dependency inspection
+- [ ] XDG autostart manager; hosts editor with validation, backup and atomic write
+
+## Phase 5 — Advanced
+
+- [ ] Btrfs subvolumes, snapshots, allocation; Snapper/Timeshift integration; reviewed snapshot
+      creation/deletion with protection of active and rollback snapshots
+- [ ] No rollback until independently validated
+
+## Phase 6 — Production verification
+
+- [ ] Security audit, benchmarks on documented hardware, distribution VM matrix, packaging
+      (PKGBUILD, AppImage, DEB, RPM), accessibility review, UI regression captures
+
+## Out of scope
+
+- Electron, web UI, localhost servers, Python runtime, CLI/TUI product surfaces
+- "RAM cleaning", dropping kernel caches, automatic package/orphan removal, automatic service
+  disabling, deleting browser sessions/cookies/credentials as "cache", running the GUI as root

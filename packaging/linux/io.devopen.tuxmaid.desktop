@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=TuxMaid
+GenericName=System Manager
+GenericName[tr]=Sistem Yöneticisi
+Comment=Reviewed, safety-first cleaning, monitoring and maintenance for Linux
+Comment[tr]=Linux için incelemeli ve güvenli temizlik, izleme ve bakım
+Exec=tuxmaid
+Icon=io.devopen.tuxmaid
+Terminal=false
+Categories=System;Monitor;
+Keywords=cleaner;cleanup;monitor;system;storage;process;services;packages;disk;
+Keywords[tr]=temizlik;izleme;sistem;depolama;süreç;servis;paket;disk;
+StartupNotify=true
+StartupWMClass=io.devopen.tuxmaid
+SingleMainWindow=true

@@ -1,0 +1,52 @@
+# Compatibility
+
+TuxMaid decides what to offer from detected capabilities (running systemd, installed tools,
+sandbox), not from the distribution name. "Verified" below means a person ran TuxMaid on that
+system and checked the listed behaviour; everything else is **unverified**, not "supported".
+
+## Verified environments
+
+| Environment | Date | Build | What was verified |
+|---|---|---|---|
+| CachyOS (Arch-based), kernel 7.3.7-2-cachyos, KDE Plasma, **Wayland**, Btrfs root, Intel UHD (Raptor Lake) + NVIDIA RTX 4060 Max-Q, x86_64 | 2026-12-06 | 0.1.0-dev | Build; launch; Smart Clean scan with real data; Settings capability detection; process sampler; renderer opens no `/dev/nvidia*`; automated test suites |
+
+## Target matrix (not yet verified)
+
+| Tier | Distribution | Session | Status |
+|---|---|---|---|
+| 1 | CachyOS | KDE Wayland | partially verified (above) |
+| 1 | CachyOS / Arch | X11 | unverified |
+| 1 | Arch Linux | GNOME Wayland / X11 | unverified |
+| 1 | Ubuntu 24.04 LTS | GNOME Wayland / X11 | unverified (CI builds and tests on ubuntu-24.04/22.04 runners, headless) |
+| 1 | Fedora | GNOME / KDE | unverified |
+| 2 | Debian 12/13 | GNOME | unverified |
+| 2 | Linux Mint | Cinnamon (X11) | unverified |
+| 2 | openSUSE Tumbleweed / Leap | KDE | unverified |
+
+Architecture: x86_64 first. ARM64 has not been built or tested.
+
+## Runtime requirements
+
+- glibc or musl Linux, kernel ≥ 5.3 (`pidfd_open`, `pidfd_send_signal`) and ≥ 3.15 (`renameat2`).
+  Without pidfd, process termination is refused rather than done with a racy `kill(2)`.
+- Wayland (xdg-shell) or X11 session.
+- Vulkan, or OpenGL ES 3 through EGL.
+- Filesystems that support `RENAME_NOREPLACE` for Trash moves (ext4, Btrfs, XFS, tmpfs, F2FS …).
+  On a filesystem without it, Trash moves fail closed.
+
+## Capability-dependent features
+
+| Capability | Detection | Effect when missing |
+|---|---|---|
+| systemd | `/run/systemd/system` | Services/timers show an unsupported state (Phase 4) |
+| pacman / APT / DNF / Zypper / Flatpak / Snap | tool in system bin dirs | Provider hidden (Phase 4) |
+| smartctl | tool present | SMART details limited to UDisks2/sysfs (Phase 3) |
+| btrfs / snapper / timeshift | tool present | Btrfs module hidden (Phase 5) |
+| nvidia-smi | tool present | NVIDIA metrics unavailable |
+| Flatpak/Snap sandbox | `/.flatpak-info`, `SNAP` | Host management disabled and stated |
+
+## Hybrid graphics
+
+When the panel runs on a non-NVIDIA GPU and an NVIDIA GPU is an offload device (`boot_vga=0`),
+TuxMaid hides the NVIDIA Vulkan driver and EGL vendor from its own process so its window cannot
+keep the discrete GPU awake. Set `TUXMAID_RENDER_ON_DGPU=1` to opt out.

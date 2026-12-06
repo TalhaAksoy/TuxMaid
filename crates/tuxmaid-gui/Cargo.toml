@@ -1,0 +1,36 @@
+[package]
+name = "tuxmaid-gui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Native egui/eframe desktop GUI for TuxMaid"
+
+[lib]
+name = "tuxmaid_gui"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tuxmaid"
+path = "src/main.rs"
+
+[dependencies]
+tuxmaid-core = { workspace = true }
+tuxmaid-linux = { workspace = true }
+# Native Wayland and X11 through winit; wgpu renderer; AccessKit for screen readers.
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "wgpu", "accesskit", "wayland", "x11"] }
+egui_extras = { version = "0.31", default-features = false }
+# Renderer configuration types (power preference) for the eframe wgpu backend.
+egui-wgpu = { version = "0.31", default-features = false }
+wgpu = { version = "24", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+libc = { workspace = true }
+
+[dev-dependencies]
+# Headless progress regressions scan a disposable fake home instead of a real folder.
+tempfile = { workspace = true }

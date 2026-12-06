@@ -1,0 +1,145 @@
+//! Developer-only capture of the real TuxMaid window.
+//!
+//! Runs the production application (read-only scans of this machine, exactly as a user would
+//! see them), waits, saves a screenshot of **its own viewport** as a PNG and exits. It never
+//! captures the desktop or other windows, and it never confirms a review: destructive operations
+//! need a click on the review dialog, which this harness does not send.
+//!
+//! ```sh
+//! TUXMAID_CAPTURE_OUT=build/ui-captures/settings-dark-en.png \
+//! TUXMAID_CAPTURE_TAB=settings TUXMAID_CAPTURE_THEME=dark TUXMAID_CAPTURE_LANGUAGE=en \
+//! TUXMAID_CAPTURE_DELAY_MS=2500 cargo run --example ui_capture
+//! ```
+
+use eframe::egui;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+use tuxmaid_core::i18n::Language;
+use tuxmaid_gui::theme::ThemeMode;
+use tuxmaid_gui::views::sidebar::{navigation_tabs, NavTab};
+use tuxmaid_gui::TuxMaidGuiApp;
+
+struct Capture {
+    inner: TuxMaidGuiApp,
+    started: Instant,
+    delay: Duration,
+    out: PathBuf,
+    requested: bool,
+}
+
+impl eframe::App for Capture {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.inner.update(ctx, frame);
+        if !self.requested && self.started.elapsed() >= self.delay {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
+            self.requested = true;
+        }
+        let image = ctx.input(|input| {
+            input.raw.events.iter().find_map(|event| match event {
+                egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                _ => None,
+            })
+        });
+        if let Some(image) = image {
+            let [width, height] = image.size;
+            let rgba: Vec<u8> = image.pixels.iter().flat_map(|p| p.to_array()).collect();
+            match image::RgbaImage::from_raw(width as u32, height as u32, rgba) {
+                Some(buffer) => {
+                    if let Err(error) = buffer.save(&self.out) {
+                        eprintln!("could not save {}: {error}", self.out.display());
+                    } else {
+                        println!("saved {}", self.out.display());
+                    }
+                }
+                None => eprintln!("screenshot buffer size mismatch"),
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        if self.started.elapsed() > self.delay + Duration::from_secs(20) {
+            eprintln!("no screenshot arrived");
+            std::process::exit(2);
+        }
+        ctx.request_repaint_after(Duration::from_millis(50));
+    }
+}
+
+fn env_or(name: &str, fallback: &str) -> String {
+    std::env::var(name).unwrap_or_else(|_| fallback.to_string())
+}
+
+fn tab_slug(tab: NavTab) -> String {
+    format!("{tab:?}").to_lowercase()
+}
+
+fn main() -> eframe::Result<()> {
+    if let Err(error) = tuxmaid_core::cleaner::require_normal_user() {
+        eprintln!("ui_capture: {error}");
+        std::process::exit(2);
+    }
+    tuxmaid_gui::renderer::confine_renderer_to_primary_gpu();
+    let wanted = env_or("TUXMAID_CAPTURE_TAB", "smartclean").to_lowercase();
+    let Some(tab) = navigation_tabs().find(|tab| tab_slug(*tab) == wanted) else {
+        let names: Vec<String> = navigation_tabs().map(tab_slug).collect();
+        eprintln!(
+            "unknown TUXMAID_CAPTURE_TAB '{wanted}'; expected one of {}",
+            names.join(", ")
+        );
+        std::process::exit(2);
+    };
+    let width: f32 = env_or("TUXMAID_CAPTURE_WIDTH", "1180")
+        .parse()
+        .unwrap_or(1180.0);
+    let height: f32 = env_or("TUXMAID_CAPTURE_HEIGHT", "790")
+        .parse()
+        .unwrap_or(790.0);
+    let delay = Duration::from_millis(
+        env_or("TUXMAID_CAPTURE_DELAY_MS", "2500")
+            .parse()
+            .unwrap_or(2500),
+    );
+    let out = PathBuf::from(env_or(
+        "TUXMAID_CAPTURE_OUT",
+        "build/ui-captures/capture.png",
+    ));
+    if let Some(parent) = out.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+
+    let mut inner = TuxMaidGuiApp::new();
+    inner.current_tab = tab;
+    inner.theme_mode = if env_or("TUXMAID_CAPTURE_THEME", "dark") == "light" {
+        ThemeMode::Light
+    } else {
+        ThemeMode::Dark
+    };
+    inner.language = if env_or("TUXMAID_CAPTURE_LANGUAGE", "en") == "tr" {
+        Language::Turkish
+    } else {
+        Language::English
+    };
+
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([width, height])
+            .with_app_id("io.devopen.tuxmaid.capture")
+            .with_title("TuxMaid capture"),
+        renderer: eframe::Renderer::Wgpu,
+        wgpu_options: tuxmaid_gui::renderer::wgpu_options(),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "tuxmaid-capture",
+        options,
+        Box::new(move |cc| {
+            tuxmaid_gui::fonts::install_system_fonts(&cc.egui_ctx);
+            Ok(Box::new(Capture {
+                inner,
+                started: Instant::now(),
+                delay,
+                out,
+                requested: false,
+            }))
+        }),
+    )
+}

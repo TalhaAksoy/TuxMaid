@@ -1,0 +1,15 @@
+[package]
+name = "tuxmaid-linux"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Typed, read-only Linux platform providers for TuxMaid (procfs, sysfs, systemd, package managers)"
+
+[dependencies]
+libc = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
