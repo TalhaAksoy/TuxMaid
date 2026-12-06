@@ -46,8 +46,9 @@ for image in $images; do
             pacman -Sy --noconfirm --needed gcc curl procps-ng util-linux gawk >/dev/null 2>&1
         fi
         useradd -m builder
-        exec setpriv --reuid=builder --regid=builder --init-groups \
+        setpriv --reuid=builder --regid=builder --init-groups \
             env -i PATH=/usr/bin:/bin HOME=/home/builder sh /src/scripts/distro-build-and-test.sh
+        sh /src/scripts/distro-root-checks.sh /home/builder/target/release/tuxmaid-helper
     '; then
         echo "-- $image: build, tests and package inventory passed"
     else

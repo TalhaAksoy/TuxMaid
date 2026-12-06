@@ -10,6 +10,7 @@ export CARGO_TARGET_DIR="$HOME/target"
 cd /src
 
 cargo build --release --workspace --locked -q
+chmod o+x "$HOME" "$CARGO_TARGET_DIR" "$CARGO_TARGET_DIR/release"
 
 tests=$(cargo test --workspace --locked 2>&1) && rc=0 || rc=$?
 printf '%s\n' "$tests" | awk '/test result/{p+=$4; f+=$6; i+=$8} END{print "tests passed=" p " failed=" f " ignored=" i}'
