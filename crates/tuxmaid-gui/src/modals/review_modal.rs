@@ -285,7 +285,16 @@ pub fn render_review_modal(
                     if !item.reason.is_empty() {
                         ui.add(
                             egui::Label::new(
-                                RichText::new(t(&item.reason))
+                                // A reason joins catalogue sentences and literal values
+                                // (a command, a unit state) with " · "; each part is
+                                // translated on its own so the literal parts stay exact.
+                                RichText::new(
+                                    item.reason
+                                        .split(" · ")
+                                        .map(t)
+                                        .collect::<Vec<_>>()
+                                        .join(" · "),
+                                )
                                     .size(text::META)
                                     .color(theme.text_secondary()),
                             )

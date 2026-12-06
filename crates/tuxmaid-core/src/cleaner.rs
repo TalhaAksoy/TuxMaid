@@ -174,7 +174,7 @@ impl Cleaner {
                         "estimated_from_target_size"
                     };
 
-                    let _ = self.logger.log_item(
+                    if let Err(error) = self.logger.log_item(
                         item,
                         "success",
                         None,
@@ -183,7 +183,15 @@ impl Cleaner {
                         item.estimated_bytes,
                         reclaimed,
                         Some(reclaim_status),
-                    );
+                    ) {
+                        // The action happened, so it is not a failure; but without its record it
+                        // is missing from History, and a Trash move cannot be restored from
+                        // TuxMaid (the file manager still can). Say so instead of staying silent.
+                        result.details.push(format!(
+                            "{}: done, but its History record could not be written ({error}); restore it from the file manager if needed",
+                            item.label
+                        ));
+                    }
                     progress(index, items.len(), item, "success");
                 }
                 Err(err_msg) => {

@@ -407,6 +407,7 @@ pub fn startup_plan(
     change: &crate::startup::StartupChange,
     path: &Path,
     entry_name: &str,
+    exec: Option<&str>,
 ) -> ReviewPlan {
     use crate::startup::StartupChange;
     let (action, reversibility, reason) = match change {
@@ -441,7 +442,10 @@ pub fn startup_plan(
             action: action.into(),
             reversibility,
             risk: "MODERATE".into(),
-            reason: reason.into(),
+            reason: match exec {
+                Some(exec) => format!("{reason} · Exec={exec}"),
+                None => format!("{reason} · Exec= (none)"),
+            },
             estimated_bytes: 0,
             requires_app_closed: None,
             user_data: false,

@@ -20,22 +20,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// Directories searched for system tools, in order. User-writable locations are deliberately
-/// absent.
-pub const SYSTEM_BIN_DIRS: &[&str] = &[
-    "/usr/bin",
-    "/bin",
-    "/usr/sbin",
-    "/sbin",
-    "/usr/local/bin",
-    "/usr/local/sbin",
-];
+/// Directories searched for system tools, in order: the package manager's own directories only.
+/// `/usr/local` is absent because it is often handed to an ordinary user (Homebrew on Linux,
+/// `make install` without sudo), and every tool TuxMaid runs ships in the distribution's packages.
+pub const SYSTEM_BIN_DIRS: &[&str] = &["/usr/bin", "/bin", "/usr/sbin", "/sbin"];
 
 /// Default cap for captured stdout/stderr per stream.
 pub const DEFAULT_OUTPUT_LIMIT: usize = 32 * 1024 * 1024;
 
 /// The fixed `PATH` given to child processes.
-const CHILD_PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+const CHILD_PATH: &str = "/usr/sbin:/usr/bin:/sbin:/bin";
 
 /// Locate a system tool by its bare name in [`SYSTEM_BIN_DIRS`].
 ///

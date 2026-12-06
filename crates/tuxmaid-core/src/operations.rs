@@ -340,7 +340,18 @@ impl OperationService {
                 .and_then(|e| e.entry.name.clone())
                 .unwrap_or_else(|| id.clone()),
         };
-        let plan = crate::review::startup_plan(&change, &target.path, &name);
+        // The review shows the command the entry runs at login: the one being written, or for a
+        // removal the one being removed.
+        let exec = match &change {
+            crate::startup::StartupChange::Add { exec, .. } => Some(exec.clone()),
+            crate::startup::StartupChange::Disable { id }
+            | crate::startup::StartupChange::Enable { id }
+            | crate::startup::StartupChange::Remove { id } => entries
+                .iter()
+                .find(|e| &e.id == id)
+                .and_then(|e| e.entry.exec.clone()),
+        };
+        let plan = crate::review::startup_plan(&change, &target.path, &name, exec.as_deref());
         self.stage(
             plan,
             OperationKind::Startup {

@@ -225,3 +225,24 @@ fn test_process_plan_and_token() {
     let res = auth.validate_and_consume("memory", &token, &plan, false);
     assert!(res.is_ok());
 }
+
+#[test]
+fn a_startup_review_shows_the_command_it_runs_at_login() {
+    let change = tuxmaid_core::startup::StartupChange::Add {
+        name: "Sync".into(),
+        exec: "/usr/bin/syncthing serve --no-browser".into(),
+    };
+    let plan = tuxmaid_core::review::startup_plan(
+        &change,
+        std::path::Path::new("/home/u/.config/autostart/sync.desktop"),
+        "Sync",
+        Some("/usr/bin/syncthing serve --no-browser"),
+    );
+    assert!(
+        plan.items[0]
+            .reason
+            .contains("Exec=/usr/bin/syncthing serve --no-browser"),
+        "{}",
+        plan.items[0].reason
+    );
+}
