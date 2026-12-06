@@ -1,0 +1,196 @@
+# TuxMaid — Dürüst durum raporu
+
+Tarih: 6 Aralık 2026 · Sürüm: 0.1.0-dev · Repo: `github.com/TalhaAksoy/TuxMaid` (private, dal `main`)
+
+Bu rapor, iş tanımındaki hedeflerle bugün gerçekten çalışan ve doğrulanan şeyleri ayırır. Bir
+şey "doğrulandı" diye geçiyorsa gerçek bir sistemde çalıştırıldı ya da otomatik testle kanıtlandı.
+Öyle değilse açıkça yazılmıştır.
+
+## Kısa özet
+
+- **Hazırlık durumu: NOT READY.**
+  - Uygulama çalışıyor ve günlük kullanımda zarar vermeyecek şekilde tasarlandı.
+  - Ancak paket yönetimi, hosts düzenleyici, Btrfs ve snapshot modülü, dağıtım paketleri ve diğer
+    dağıtımlarda deneme yok.
+  - Silme ve geri yükleme arayüzden elle hiç denenmedi; yalnızca otomatik testlerle doğrulandı.
+- **Kod:** Yaklaşık 46.600 satır Rust. Bunun ~12.400 satırı entegrasyon testi; birim testler
+  kaynak dosyaların içinde.
+- **Testler:** 408 test geçiyor, 0 başarısız, 0 atlanan. `cargo fmt` ve
+  `clippy --all-targets -D warnings` temiz.
+- **CI (GitHub Actions):** ext4 düzeltmesini içeren commit'te (`82b59c2`) üç iş de geçti: Ubuntu
+  24.04, Ubuntu 22.04 ve bağımlılık/lisans denetimi. Daha önceki iki çalıştırma gerçek hatalar
+  yüzünden başarısız oldu; bunlar aşağıda anlatılıyor.
+- **Bu makinedeki ölçümler (ASUS ROG Strix G614JV, CachyOS, KDE Wayland, Btrfs):**
+
+| Ölçüm | Hedef | Sonuç |
+|---|---|---|
+| Açılıştan ilk kareye | 2 saniyenin altında | 0,17–0,25 sn |
+| Boştaki CPU (izleme ekranları kapalıyken) | %1'in altında | %0,07 |
+| Bellek (RSS) | 150 MiB'ın altında | 79–83 MiB |
+
+## Ne yapıldı
+
+### Faz 0 — Analiz (tamam)
+
+- `docs/analysis/PHASE0_ANALYSIS.md` yazıldı. İçinde şunlar var:
+  - MacMaid (`1af5b90d`, 0.24.0) ve iki Stacer reposunun commit kimlikleri,
+  - lisans analizi,
+  - macOS'a bağlı her parçanın listesi ve Linux karşılığı.
+- MacMaid kopyasına (`MacMaid/` klasörü) hiç dokunulmadı; `git status` her kontrolde boş çıktı.
+- Stacer'dan tek satır kod alınmadı. Yalnızca özellik listesi referans olarak kullanıldı.
+
+### Faz 1 — Linux temeli (tamam)
+
+- **Yapı:** Üç crate'lik çalışma alanı. `tuxmaid-linux` sistemden okuma yapan sağlayıcıları,
+  `tuxmaid-core` güvenlik ve işlem mantığını, `tuxmaid-gui` arayüzü içeriyor.
+- **Lisans:** MIT; MacMaid'in telif satırı korundu.
+- **macOS bağımlılıkları kaldırıldı:** objc2, plist, `renameatx_np`, Homebrew, Time Machine.
+- **Dosya işlemleri:**
+  - Taşımalar `renameat2(RENAME_NOREPLACE)` ile yapılıyor; hedefte dosya varsa üzerine yazılmıyor.
+  - Çöp Kutusu freedesktop standardına uyuyor: önce `.trashinfo` kaydı `O_EXCL` ile ayrılıyor,
+    başka diskteki öğeler o diskin kendi `.Trash-$uid` klasörüne gidiyor.
+- **Klasör konumları:** Ayarlar, kayıtlar, önbellekler ve kullanıcı klasörleri XDG standardından
+  okunuyor. Türkçe "İndirilenler" gibi yerelleştirilmiş klasör adları da tanınıyor.
+- **Komut çalıştırma:** Hiçbir yerde kabuk (shell) kullanılmıyor. Programlar sabit sistem
+  klasörlerinden mutlak yolla çağrılıyor, ortam değişkenleri temizleniyor, zaman aşımı ve çıktı
+  sınırı var.
+- **Süreç sonlandırma:** pidfd ile ve PID + başlangıç zamanı kontrol edilerek yapılıyor. Böylece
+  aynı PID'yi yeniden alan başka bir süreç yanlışlıkla sonlandırılmıyor.
+- **GPU sorunu ve çözümü:** eframe'in varsayılan ayarı bu hibrit dizüstünde NVIDIA kartını
+  açıyordu. Artık uygulama kendi çizimi için o kartı kullanmıyor; bu süreç ayrıntılarından
+  (`/proc`) kontrol edilerek doğrulandı.
+- **Paketleme:** .desktop ve AppStream dosyaları, simgeler, kullanıcıya özel kurulum/kaldırma
+  betikleri, sha256'lı arşiv betiği ve CI eklendi. Betikler geçici bir klasörde denendi.
+
+### Faz 2 — Güvenli bakım (büyük ölçüde tamam)
+
+- **Taşınan özellikler:** Akıllı Temizlik, Proje Temizliği, Geliştirici Alanı, Depolama Haritası,
+  Kopya Dosyalar, Büyük/Eski Dosyalar, Akıllı İndirmeler, Tarayıcı Gizliliği ve İşlem Geçmişi/Geri
+  Yükleme. Hepsi Linux kurallarına göre uyarlandı.
+- **Akıllı Temizlik'in kapsadıkları:** XDG önbellekleri, küçük resimler, AUR yardımcı
+  önbellekleri, tarayıcı önbellekleri, eski yükleyici paketleri, Apport çökme raporları, hiçbir
+  sürecin kullanmadığı eski geçici dosyalar ve Çöp Kutusu (her öğe tek tek inceleniyor).
+- **Henüz yok:**
+  - Docker/Podman derleme önbellekleri,
+  - journald günlük temizliği (yetki gerektiriyor),
+  - Proje Temizliği için ek dil ve araç işaretleri.
+
+### Faz 3 — İzleme (büyük ölçüde tamam)
+
+- **Pano:** Dağıtım, çekirdek, oturum, çalışma süresi, CPU, bellek/takas/zram, GPU'lar, diskler,
+  ağ, pil, temizlenebilir alan ve ölçülmüş değerlerden türetilen sağlık uyarıları.
+- **Sistem İzleyici:** Çekirdek başına CPU, bellek, ağ, disk G/Ç ve GPU. Geçmiş sınırlı tutuluyor
+  (seri başına 120 nokta); yenileme 1/2/5 saniye seçilebiliyor ve duraklatılabiliyor.
+- **Donanım ve Sağlık:** DMI, CPU, bellek, GPU'lar, diskler, pil yıpranması, sıcaklık
+  algılayıcıları ve UDisks2 üzerinden SMART.
+  - SMART için root gerekmiyor. Bu makinedeki iki gerçek NVMe diskte doğrulandı.
+- **Henüz yok:** süreç ağacı, süreç başına CPU geçmişi, SMART kendi kendine testi.
+
+### Faz 4 — Sistem yönetimi (kısmen)
+
+- **Servisler:** Sistem ve kullanıcı servisleri, zamanlayıcılar, bağımlılıklar ve günlükler
+  listeleniyor. Başlat, durdur, yeniden başlat, etkinleştir ve devre dışı bırak işlemleri inceleme
+  (review) ekranından geçiyor.
+  - Temel servisler (dbus, logind, pipewire vb.) reddediliyor.
+  - Ağ, oturum açma, ekran, depolama ve önyüklemeyi etkileyebilecek servisler için sonucu açıkça
+    yazan ayrı bir onay gerekiyor.
+- **Başlangıç Uygulamaları:** Sistem girdileri hiç düzenlenmiyor; kişisel bir `Hidden=true`
+  girdisiyle kapatılıyor. Kendi girdileriniz açılıp kapatılabiliyor, Çöp Kutusu'na taşınabiliyor
+  (geri yüklenebilir) ve yeni girdi eklenebiliyor. Dosyalar atomik yazılıyor.
+- **Henüz yok:** paket yönetimi (pacman/APT/DNF/Zypper/Flatpak/Snap), hosts düzenleyici, depo
+  yönetimi.
+
+### Faz 5–6
+
+- Başlanmadı: Btrfs ve snapshot modülü, Snapper/Timeshift entegrasyonu, PKGBUILD/AppImage/DEB/RPM
+  paketleri, VM'lerde dağıtım testleri, erişilebilirlik denetimi.
+
+## Artılar
+
+1. **Güvenlik modeli korundu ve bazı yerlerde güçlendi.**
+   - MacMaid'in "keşfet → doğrula → incele → onayla → yeniden doğrula → uygula → denetim kaydı"
+     zinciri Linux'ta aynen çalışıyor.
+   - Her değişiklik tek kullanımlık, 5 dakikalık ve plana bağlı bir yetki belirteciyle yapılıyor.
+2. **Testler gerçek hataları yakaladı ve hepsi düzeltildi.**
+   - MacMaid testlerini Linux'a taşırken 6 gerçek hata bulundu. Örneğin `$HOME` dışındaki
+     İndirilenler klasöründe parola kasası dosyası (`.kdbx`) temizlenebiliyordu; ayrıca `/tmp`
+     altında her derinlikteki yol silme kontrolünden geçiyordu.
+   - CI, ext4'te inode numarasının yeniden kullanılmasından doğan bir geri yükleme açığını buldu.
+     Düzeltildi ve ext4 kullanan CI'da doğrulandı.
+3. **Test düzeneği gerçek ev klasörüne dokunamıyor.** `HOME` ve dört XDG klasörü her silme testinde
+   geçici bir klasöre sabitleniyor. Bu düzenek MacMaid'de yalnızca `HOME`'u izole ediyordu.
+4. **Uydurma veri yok.** Donanımın bildirmediği değer "yok/bildirilmiyor" olarak gösteriliyor.
+   Tek bir sağlık yüzdesi uydurulmuyor; NVMe "kullanım yüzdesi" üretici tahmini olarak
+   etiketleniyor.
+5. **Hafif.** Açılış ~0,2 sn, boşta %0,07 CPU, ~80 MiB bellek. İzleme yalnızca ilgili sekme
+   açıkken yapılıyor; bir GPU boştaysa o GPU'nun sorgulanması seyrekleşiyor.
+6. **MacMaid'in görünümü korundu.** Pure tasarım dili aynı, simgeler merkezi, açık/koyu tema ve
+   Türkçe/İngilizce destekli. GUI kaynak kodunu tarayan bir test, Türkçe karşılığı eksik metin
+   kalırsa başarısız oluyor.
+7. **Gerçek sistem doğrulamaları yapıldı.** Örnekler:
+   - systemd D-Bus yolu geçici bir kullanıcı servisiyle uçtan uca çalıştırıldı.
+   - SMART verisi gerçek disklerden okundu.
+   - Tüm sekmelerin ekran görüntüsü gerçek veriyle alındı.
+
+## Eksiler ve riskler (dürüstçe)
+
+1. **Silme yolu arayüzden elle denenmedi.** Tara → incele → uygula → geri yükle akışı yalnızca
+   geçici klasörlerde çalışan otomatik testlerle doğrulandı. Gerçek bir sürümden önce bu akışın
+   tek kullanımlık bir hesapta veya VM'de elle denenmesi gerekiyor.
+2. **Sistem servisi işlemleri doğrulanmadı.** Kod, polkit'in kimlik doğrulama penceresini
+   tetikleyecek şekilde yazıldı, ama hiçbir sistem servisi gerçekten başlatılıp durdurulmadı.
+3. **SATA/ATA SMART yolu doğrulanmadı.** Elde SATA disk yok; ayrıştırıcı belgelenen alan adlarına
+   göre yazıldı.
+4. **"GPU'yu uyandırmaz" iddiası kısmen doğrulandı.**
+   - Uykudaki bir GPU'nun hiç sorgulanmadığı yalnızca test verisiyle kanıtlandı.
+   - Bu makinedeki NVIDIA kartı başka bir program tarafından sürekli açık tutulduğu için, uykuya
+     geçme durumu gerçekte gözlemlenemedi.
+5. **Yalnızca tek bir ortamda elle denendi:** CachyOS + KDE + Wayland. X11, GNOME, Fedora,
+   Debian, Mint ve openSUSE denenmedi. Ubuntu yalnızca CI'da, ekransız olarak derlenip test edildi.
+6. **Bilinen bağımlılık uyarısı.** `quick-xml` 0.30'un iki güvenlik uyarısı var. Bu paket eframe 0.31
+   → AccessKit (erişilebilirlik) zinciriyle geliyor ve eframe yükseltilmeden düzelmiyor;
+   `deny.toml`'da gerekçesiyle istisna olarak tutuluyor. eframe yükseltmesi ayrı bir iş.
+7. **CI'da atlanan testler.** systemd testleri CI kapsayıcılarında kullanıcı oturumu olmadığı için
+   kendi kendini atlıyor. Gerçekten çalıştıklarını yalnızca bu makinede
+   `TUXMAID_REQUIRE_USER_MANAGER=1` ile kanıtladım.
+8. **Arayüzdeki küçük eksikler.**
+   - Uzun listeler sanallaştırılmış; ancak süreç tablosu ve bazı görünümler MacMaid'den geldiği
+     gibi duruyor.
+   - Servis listesinin ayrıntı paneli dar pencerede sıkışabiliyor.
+   - Donanım sayfasındaki SMART bölümü ekran görüntüsünde kaydırma alanının altında kaldığı için
+     görsel olarak kontrol edilmedi; verisi testlerle doğrulandı.
+9. **Kullanılan araçlar ve sınırlar.**
+   - D-Bus için `busctl` (systemd'nin kendi aracı) kullanıldı, zbus kütüphanesi değil. Bu fazladan
+     bağımlılık getirmiyor ama systemd olmayan sistemlerde bu yol yok. O durumda arayüz bunu açıkça
+     "kullanılamıyor" olarak gösteriyor.
+   - `cargo deny` bu makinede kurulu değil (izinsiz araç kurmadım); yalnızca CI'da çalışıyor.
+10. **Repo meta verisi.** Belgelerde proje adresi iş tanımına uygun olarak hâlâ
+    `DevOpen-io/TuxMaid` geçiyor, oysa repo şu an `TalhaAksoy/TuxMaid` altında. Taşınma kararı
+    sizde.
+
+## Sıradaki işler (öneri sırası)
+
+1. Silme akışının tek kullanımlık bir hesapta/VM'de elle denenmesi ve kaydının bu rapora eklenmesi.
+2. Paket yönetimi:
+   - Önce salt okunur listeleme. Test verisi gerçek çıktılardan alınacak: bu makinede pacman ve
+     Flatpak, Docker kapsayıcılarında APT/DNF/Zypper.
+   - Sonra kaldırma. İnceleme planı paket yöneticisinin kendi deneme çalıştırmasından (dry-run)
+     üretilecek ve yalnızca dar kapsamlı bir yardımcı üzerinden yapılacak. Bu makinede gerçek
+     kaldırma yalnızca sizin onayınızla denenecek.
+3. Hosts düzenleyici: doğrulama, yedek, atomik yazma ve yetkili yardımcı.
+4. Süreç ağacı ve SMART kendi kendine testi.
+5. Btrfs ve snapshot modülü (yalnızca okuma + incelemeli oluşturma/silme; rollback yok).
+6. Paketleme (PKGBUILD, AppImage, DEB, RPM), eframe yükseltmesi, X11/GNOME ve VM matrisi.
+
+## Kanıtların yeri
+
+| Ne | Nerede |
+|---|---|
+| Test sonuçları ve kapsamı | `docs/TEST_REPORT.md` |
+| Performans ölçümleri | `docs/PERFORMANCE.md` |
+| Özellik uyumu (Stacer + MacMaid) | `docs/FEATURE_PARITY.md` |
+| Uyumluluk matrisi | `docs/COMPATIBILITY.md` |
+| Güvenlik modeli | `SECURITY.md`, `FALLBACK_POLICY.md` |
+| Commit geçmişi | GitHub, `main` dalı |
+| CI çalıştırmaları | GitHub Actions |
+| Ekran görüntüleri (repoda değil; seri numarası ve ana makine adı içerdiği için) | `build/ui-captures/` |
