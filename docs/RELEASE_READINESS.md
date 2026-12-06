@@ -19,10 +19,10 @@ try on disposable data and on the verified configuration below. It is not ready 
 | Distribution | Build | Automated tests | Package inventory (real DB) | GUI on a real session | Privileged (polkit) | Verdict |
 |---|---|---|---|---|---|---|
 | CachyOS (Arch-based), KDE Plasma Wayland — reference machine | ✅ | ✅ host + bubblewrap | ✅ pacman | ✅ all tabs, both themes, both languages | ⚠️ container only (no-agent/deny/allow); no interactive agent | **ALPHA** |
-| Arch Linux (container) | see [COMPATIBILITY](COMPATIBILITY.md) | ″ | ″ | ❌ not run | ✅ container polkit run uses `archlinux:latest` | **ALPHA** if the matrix row is green |
+| Arch Linux (container) | ✅ container + makepkg | ✅ container + `check()` | ✅ pacman | ❌ not run | ⚠️ systemd + polkit container (no agent / deny / allow) | **ALPHA** |
 | Ubuntu 24.04 LTS | ✅ CI + container | ✅ CI + container | ✅ dpkg | ❌ not run | ❌ not run | **ALPHA (build/tests only)** |
 | Ubuntu 22.04 LTS | ✅ CI + container | ✅ CI + container | ✅ dpkg | ❌ not run | ❌ not run | **ALPHA (build/tests only)** |
-| Debian 12, Fedora, openSUSE Tumbleweed / Leap 15.6 | see [COMPATIBILITY](COMPATIBILITY.md) | ″ | ″ | ❌ not run | ❌ not run | per matrix row; never above ALPHA |
+| Debian 12, Fedora, openSUSE Tumbleweed / Leap 15.6 | ✅ container (Fedora also rpmbuild) | ✅ container | ✅ dpkg / rpm | ❌ not run | ❌ not run | **ALPHA (build/tests only)** |
 | Any distribution on X11, GNOME, Cinnamon, XFCE | — | — | — | ❌ not run | ❌ not run | **NOT TESTED** |
 | ARM64 | ❌ not built | — | — | — | — | **NOT TESTED** |
 
