@@ -129,6 +129,7 @@ enum WorkerMessage {
     ReviewStaged(Box<Result<StagedOperation, String>>),
     StartupLoaded(Vec<tuxmaid_linux::autostart::AutostartEntry>),
     HostsLoaded(Result<String, String>, Vec<(String, String)>),
+    RepositoriesLoaded(tuxmaid_linux::repos::RepositoryListing),
     PackagesLoaded(
         Vec<(
             tuxmaid_linux::packages::Manager,
@@ -1322,6 +1323,10 @@ impl TuxMaidGuiApp {
                     self.startup_state.loaded = true;
                     self.startup_state.entries = entries;
                 }
+                WorkerMessage::RepositoriesLoaded(repositories) => {
+                    self.packages_state.repositories_loading = false;
+                    self.packages_state.repositories = Some(repositories);
+                }
                 WorkerMessage::HostsLoaded(text, backups) => {
                     self.hosts_state.set_loaded(text, backups);
                 }
@@ -2185,7 +2190,21 @@ impl TuxMaidGuiApp {
                             self.language,
                         ) {
                             PackagesAction::None => {}
-                            PackagesAction::Refresh => self.start_packages_load(ctx),
+                            PackagesAction::Refresh => {
+                                self.packages_state.repositories = None;
+                                self.start_packages_load(ctx);
+                            }
+                            PackagesAction::LoadRepositories => {
+                                self.packages_state.repositories_loading = true;
+                                self.spawn(ctx, |tx| {
+                                    let repositories = std::panic::catch_unwind(
+                                        tuxmaid_linux::repos::read_repositories,
+                                    )
+                                    .unwrap_or_default();
+                                    let _ =
+                                        tx.send(WorkerMessage::RepositoriesLoaded(repositories));
+                                });
+                            }
                             PackagesAction::StageRemoval(manager, names) => {
                                 self.spawn(ctx, move |tx| {
                                     let staged = std::panic::catch_unwind(|| {

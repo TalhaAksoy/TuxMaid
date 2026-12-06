@@ -1,0 +1,23 @@
+<?xml version='1.0'?>
+<stream>
+<repo-list>
+<repo alias="repo-debug" name="openSUSE-Tumbleweed-Debug" priority="99" enabled="0" autorefresh="1" gpgcheck="1" repo_gpgcheck="1" pkg_gpgcheck="1">
+<url>http://download.opensuse.org/debug/tumbleweed/repo/oss/</url>
+</repo>
+<repo alias="repo-non-oss" name="openSUSE-Tumbleweed-Non-Oss" priority="99" enabled="1" autorefresh="1" gpgcheck="1" repo_gpgcheck="1" pkg_gpgcheck="1">
+<url>http://download.opensuse.org/tumbleweed/repo/non-oss/</url>
+</repo>
+<repo alias="repo-openh264" name="Open H.264 Codec (openSUSE Tumbleweed)" priority="99" enabled="1" autorefresh="1" gpgcheck="1" repo_gpgcheck="1" pkg_gpgcheck="1">
+<url>http://codecs.opensuse.org/openh264/openSUSE_Tumbleweed</url>
+</repo>
+<repo alias="repo-oss" name="openSUSE-Tumbleweed-Oss" priority="99" enabled="1" autorefresh="1" gpgcheck="1" repo_gpgcheck="1" pkg_gpgcheck="1">
+<url>http://download.opensuse.org/tumbleweed/repo/oss/</url>
+</repo>
+<repo alias="repo-source" name="openSUSE-Tumbleweed-Source" priority="99" enabled="0" autorefresh="1" gpgcheck="1" repo_gpgcheck="1" pkg_gpgcheck="1">
+<url>http://download.opensuse.org/source/tumbleweed/repo/oss/</url>
+</repo>
+<repo alias="repo-update" name="openSUSE-Tumbleweed-Update" priority="99" enabled="1" autorefresh="1" gpgcheck="1" repo_gpgcheck="1" pkg_gpgcheck="1">
+<url>http://download.opensuse.org/update/tumbleweed/</url>
+</repo>
+</repo-list>
+</stream>

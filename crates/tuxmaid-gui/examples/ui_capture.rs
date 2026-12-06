@@ -143,6 +143,11 @@ fn main() -> eframe::Result<()> {
             tuxmaid_linux::systemd::unit_details(tuxmaid_linux::systemd::Scope::System, &unit).ok();
         inner.services_state.selected = Some(unit);
     }
+    // `TUXMAID_CAPTURE_PACKAGES=repos` opens the Repositories view of Packages.
+    if env_or("TUXMAID_CAPTURE_PACKAGES", "") == "repos" {
+        inner.packages_state.show_repositories = true;
+        inner.packages_state.repositories = Some(tuxmaid_linux::repos::read_repositories());
+    }
     // `TUXMAID_CAPTURE_PROCESSES=tree|list` selects the Processes view mode.
     match env_or("TUXMAID_CAPTURE_PROCESSES", "app").as_str() {
         "tree" => {

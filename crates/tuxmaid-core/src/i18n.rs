@@ -1207,6 +1207,31 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         }
         // END catalogue block: maintenance-actions
 
+        // BEGIN catalogue block: repositories
+        for (en, tr) in [
+            ("Installed packages", "Kurulu paketler"),
+            ("Repositories", "Depolar"),
+            (
+                "Signature checking is OFF for this repository",
+                "Bu depo için imza denetimi KAPALI",
+            ),
+            ("Signature setting not reported", "İmza ayarı bildirilmiyor"),
+            ("Signatures checked", "İmzalar denetleniyor"),
+            ("Signatures optional", "İmzalar isteğe bağlı"),
+            ("distribution repository", "dağıtım deposu"),
+            ("priority", "öncelik"),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: repositories
+
+        // BEGIN catalogue block: packages-description
+        m.insert(
+            "Installed packages and repositories, read from your distribution's own package manager. Removal and cache cleaning are reviewed first and carried out by the package manager itself; nothing is installed.",
+            "Kurulu paketler ve depolar, dağıtımınızın kendi paket yöneticisinden okunur. Kaldırma ve önbellek temizliği önce incelenir ve paket yöneticisinin kendisi tarafından yapılır; hiçbir şey kurulmaz.",
+        );
+        // END catalogue block: packages-description
+
         m
     });
 

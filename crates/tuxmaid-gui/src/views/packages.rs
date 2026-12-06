@@ -21,6 +21,10 @@ pub enum PackageFilter {
 
 #[derive(Default)]
 pub struct PackagesViewState {
+    /// Repositories instead of installed packages.
+    pub show_repositories: bool,
+    pub repositories: Option<tuxmaid_linux::repos::RepositoryListing>,
+    pub repositories_loading: bool,
     pub inventories: Vec<(Manager, Result<PackageInventory, String>)>,
     pub loading: bool,
     pub loaded: bool,
@@ -36,6 +40,111 @@ pub enum PackagesAction {
     StageCacheClean(tuxmaid_core::packages::CacheManager),
     /// Review uninstalling exactly these packages.
     StageRemoval(Manager, Vec<String>),
+    LoadRepositories,
+}
+
+fn render_repositories(
+    ui: &mut egui::Ui,
+    theme: &ThemeMode,
+    state: &PackagesViewState,
+    language: Language,
+) {
+    use tuxmaid_linux::repos::SignatureCheck;
+    let t = |key| translate(key, language);
+    let Some(all) = &state.repositories else {
+        ui.spinner();
+        return;
+    };
+    egui::ScrollArea::vertical()
+        .id_salt("repositories")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            for (manager, result) in all {
+                ui.label(RichText::new(manager.name()).size(text::SECTION));
+                let repos = match result {
+                    Ok(repos) => repos,
+                    Err(error) => {
+                        ui.label(RichText::new(error).color(theme.warning()));
+                        continue;
+                    }
+                };
+                for repo in repos {
+                    card_frame(theme, 8).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(&repo.name).size(text::BODY));
+                            ui.label(
+                                RichText::new(if repo.enabled {
+                                    t("Enabled")
+                                } else {
+                                    t("Disabled")
+                                })
+                                .size(text::META)
+                                .color(if repo.enabled {
+                                    theme.success()
+                                } else {
+                                    theme.text_secondary()
+                                }),
+                            );
+                            if repo.distribution {
+                                ui.label(
+                                    RichText::new(t("distribution repository"))
+                                        .size(text::META)
+                                        .color(theme.text_secondary()),
+                                );
+                            }
+                        });
+                        let (signature, color) = match &repo.signature {
+                            SignatureCheck::Required(detail) => (
+                                format!("{} · {detail}", t("Signatures checked")),
+                                theme.text_secondary(),
+                            ),
+                            SignatureCheck::Optional(detail) => (
+                                format!("{} · {detail}", t("Signatures optional")),
+                                theme.warning(),
+                            ),
+                            SignatureCheck::Disabled(detail) => (
+                                format!(
+                                    "{} · {detail}",
+                                    t("Signature checking is OFF for this repository")
+                                ),
+                                theme.danger(),
+                            ),
+                            SignatureCheck::Unknown => (
+                                t("Signature setting not reported").to_string(),
+                                theme.text_secondary(),
+                            ),
+                        };
+                        ui.label(RichText::new(signature).size(text::META).color(color));
+                        let mut detail = Vec::new();
+                        if let Some(url) = repo.urls.first() {
+                            detail.push(if repo.urls.len() > 1 {
+                                format!("{url} (+{})", repo.urls.len() - 1)
+                            } else {
+                                url.clone()
+                            });
+                        }
+                        if let Some(priority) = repo.priority {
+                            detail.push(format!("{} {priority}", t("priority")));
+                        }
+                        if let Some(file) = &repo.source_file {
+                            detail.push(file.display().to_string());
+                        }
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(detail.join(" · "))
+                                    .monospace()
+                                    .size(text::META)
+                                    .color(theme.text_secondary()),
+                            )
+                            .truncate(),
+                        );
+                    });
+                    ui.add_space(4.0);
+                }
+                ui.add_space(space::SM);
+            }
+        });
 }
 
 fn matches(row: &PackageRow, filter: PackageFilter, search: &str) -> bool {
@@ -66,13 +175,30 @@ pub fn render_packages_view(
         ui,
         theme,
         t("Packages"),
-        t("Installed packages, read from your distribution's own package manager. Read-only in this version: nothing is installed, removed or cleaned."),
+        t("Installed packages and repositories, read from your distribution's own package manager. Removal and cache cleaning are reviewed first and carried out by the package manager itself; nothing is installed."),
         t("Refresh"),
         !state.loading,
     ) {
         action = PackagesAction::Refresh;
     }
     ui.add_space(space::SM);
+
+    ui.horizontal(|ui| {
+        if selection_button(ui, theme, t("Installed packages"), !state.show_repositories) {
+            state.show_repositories = false;
+        }
+        if selection_button(ui, theme, t("Repositories"), state.show_repositories) {
+            state.show_repositories = true;
+            if state.repositories.is_none() && !state.repositories_loading {
+                action = PackagesAction::LoadRepositories;
+            }
+        }
+    });
+    ui.add_space(space::SM);
+    if state.show_repositories {
+        render_repositories(ui, theme, state, language);
+        return action;
+    }
 
     if state.loading && !state.loaded {
         ui.horizontal(|ui| {

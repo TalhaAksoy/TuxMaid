@@ -18,6 +18,7 @@ pub mod packages;
 pub mod power;
 pub mod process;
 pub mod procfs;
+pub mod repos;
 pub mod sensors;
 pub mod storage;
 pub mod systemd;
