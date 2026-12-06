@@ -463,7 +463,7 @@ fn test_exclusive_rename_never_overwrites() {
     fs::write(&destination, b"already exists").unwrap();
 
     // RENAME_NOREPLACE must refuse to overwrite an existing destination.
-    let res = rename_exclusive(&source, &destination, || Ok(()));
+    let res = rename_exclusive(&source, &destination, None, || Ok(()));
     assert!(
         res.is_err(),
         "Exclusive rename must fail if destination exists"
@@ -474,7 +474,7 @@ fn test_exclusive_rename_never_overwrites() {
 
     // A refused authorization stops the rename before anything moves.
     let free = canonical.join("free.txt");
-    let refused = rename_exclusive(&source, &free, || {
+    let refused = rename_exclusive(&source, &free, None, || {
         Err(PathSafetyError::ProtectedPath(free.clone()))
     });
     assert!(
@@ -485,7 +485,7 @@ fn test_exclusive_rename_never_overwrites() {
     assert!(!free.exists());
 
     // Positive control: a free destination is taken.
-    rename_exclusive(&source, &free, || Ok(())).expect("rename to a free name");
+    rename_exclusive(&source, &free, None, || Ok(())).expect("rename to a free name");
     assert!(!source.exists());
     assert_eq!(fs::read(&free).unwrap(), b"original content");
 }
@@ -538,4 +538,28 @@ fn a_credential_store_in_a_downloads_folder_outside_home_is_refused() {
         Err(PathSafetyError::ProtectedBundle(_)) => {}
         other => panic!("a credential store must never be a Trash candidate, got {other:?}"),
     }
+}
+
+#[test]
+fn a_restore_moves_only_the_recorded_object() {
+    let fixture = tempfile::tempdir().expect("fixture");
+    let source = fixture.path().join("trashed.txt");
+    let other = fixture.path().join("other.txt");
+    fs::write(&source, b"recorded").unwrap();
+    fs::write(&other, b"other").unwrap();
+    let recorded = tuxmaid_core::fs_ops::identity_of(&source).unwrap();
+    let destination = fixture.path().join("restored.txt");
+    // The source name now holds another object than the one recorded.
+    fs::rename(&source, fixture.path().join("aside.txt")).unwrap();
+    fs::rename(&other, &source).unwrap();
+    assert!(
+        rename_exclusive(&source, &destination, Some(&recorded), || Ok(())).is_err(),
+        "a different object under the recorded name is never restored"
+    );
+    assert!(!destination.exists());
+    assert_eq!(
+        fs::read(&source).unwrap(),
+        b"other",
+        "it stays where it was"
+    );
 }

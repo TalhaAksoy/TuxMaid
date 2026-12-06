@@ -111,7 +111,13 @@ impl RecoveryCenter {
             }
             Ok(())
         };
-        rename_exclusive(&verified_trash, &destination, authorize).map_err(|e| e.to_string())?;
+        rename_exclusive(
+            &verified_trash,
+            &destination,
+            recorded_identity.as_deref(),
+            authorize,
+        )
+        .map_err(|e| e.to_string())?;
         // The restored item no longer belongs to the Trash, so its `.trashinfo` goes too. A
         // failure here leaves a stale info entry, never a lost file, and is reported.
         let info_cleanup = crate::trash::remove_info_for(&verified_trash);

@@ -1301,7 +1301,12 @@ fn rename_noreplace(
     Ok(())
 }
 
-pub fn rename_exclusive<F>(source: &Path, destination: &Path, authorize: F) -> io::Result<()>
+pub fn rename_exclusive<F>(
+    source: &Path,
+    destination: &Path,
+    expected: Option<&str>,
+    authorize: F,
+) -> io::Result<()>
 where
     F: Fn() -> Result<(), PathSafetyError>,
 {
@@ -1338,6 +1343,10 @@ where
     } != 0
     {
         return Err(io::Error::last_os_error());
+    }
+    // The object measured here, and compared after the move, must be the recorded one.
+    if let Some(expected) = expected {
+        require_same_dev_ino(expected, source_stat.st_dev, source_stat.st_ino)?;
     }
     let uid = unsafe { libc::getuid() };
     if source_stat.st_uid != uid {
@@ -1389,9 +1398,24 @@ where
         return Err(io::Error::last_os_error());
     }
     if (source_stat.st_dev, source_stat.st_ino) != (moved_stat.st_dev, moved_stat.st_ino) {
-        return Err(io::Error::other(
-            "restored item identity changed during move",
-        ));
+        // Another object took the source name just before the rename: put it back (never over
+        // anything) instead of leaving it at the destination.
+        return Err(
+            match rename_noreplace(
+                destination_dir.fd(),
+                &c_destination,
+                source_dir.fd(),
+                &c_source,
+            ) {
+                Ok(()) => io::Error::other(
+                    "the item changed during the restore; it was put back and nothing was restored",
+                ),
+                Err(_) => io::Error::other(format!(
+                    "the item changed during the restore and could not be put back; it is at {}",
+                    destination.display()
+                )),
+            },
+        );
     }
 
     if unsafe {
