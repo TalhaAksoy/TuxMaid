@@ -61,6 +61,10 @@ pub struct TrashDir {
     pub kind: TrashKind,
     /// Device of `files/`; only items on this device can be moved into it.
     pub device: u64,
+    /// `(device, inode)` of `files/` and `info/` as they were checked. The descriptors a move
+    /// pins must name these very directories.
+    files_identity: (u64, u64),
+    info_identity: (u64, u64),
 }
 
 /// The result of one successful Trash move.
@@ -135,8 +139,10 @@ fn finish_trash_dir(root: PathBuf, kind: TrashKind) -> io::Result<TrashDir> {
     let info = root.join("info");
     ensure_private_directory(&files)?;
     ensure_private_directory(&info)?;
-    let files_device = std::fs::symlink_metadata(&files)?.dev();
-    let info_device = std::fs::symlink_metadata(&info)?.dev();
+    let files_meta = std::fs::symlink_metadata(&files)?;
+    let info_meta = std::fs::symlink_metadata(&info)?;
+    let files_device = files_meta.dev();
+    let info_device = info_meta.dev();
     if files_device != info_device {
         return Err(permission(
             "Trash files and info directories are on different filesystems",
@@ -148,6 +154,8 @@ fn finish_trash_dir(root: PathBuf, kind: TrashKind) -> io::Result<TrashDir> {
         info,
         kind,
         device: files_device,
+        files_identity: (files_device, files_meta.ino()),
+        info_identity: (info_device, info_meta.ino()),
     })
 }
 
@@ -181,11 +189,13 @@ fn topdir_trash(topdir: &Path, item_device: u64) -> io::Result<TrashDir> {
         )));
     }
 
-    // Method 1: an administrator-provided, sticky `$topdir/.Trash` with a per-user child.
+    // Method 1: an administrator-provided, sticky `$topdir/.Trash` with a per-user child. It must
+    // belong to root: the sticky bit does not stop the directory's owner from renaming the
+    // per-user directories inside it, so a `.Trash` another user created is never used.
     let shared = topdir.join(".Trash");
     if let Ok(meta) = std::fs::symlink_metadata(&shared) {
         let sticky = meta.permissions().mode() & 0o1000 != 0;
-        if meta.is_dir() && !meta.file_type().is_symlink() && sticky {
+        if meta.is_dir() && !meta.file_type().is_symlink() && sticky && meta.uid() == 0 {
             let root = shared.join(uid().to_string());
             if ensure_private_directory(&root).is_ok() {
                 if let Ok(dir) = finish_trash_dir(
@@ -347,6 +357,31 @@ fn withdraw_reservation(info_dir: RawFd, name: &CStr, created: (u64, u64)) {
     }
 }
 
+/// Refuse a pinned Trash directory that is not the one that was checked, or that another user
+/// could change.
+fn require_private_pinned(fd: RawFd, checked: (u64, u64), path: &Path) -> io::Result<()> {
+    let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+    // SAFETY: `fd` is an open descriptor and `stat` a valid out-pointer.
+    if unsafe { libc::fstat(fd, &mut stat) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let is_dir = stat.st_mode & libc::S_IFMT == libc::S_IFDIR;
+    if !is_dir
+        || (stat.st_dev, stat.st_ino) != checked
+        || stat.st_uid != uid()
+        || stat.st_mode & 0o002 != 0
+        // Group write is accepted only for the user's own primary group (user-private-group
+        // systems create directories 0775).
+        || (stat.st_mode & 0o020 != 0 && stat.st_gid != unsafe { libc::getgid() })
+    {
+        return Err(permission(format!(
+            "Trash directory changed or is writable by others; nothing was moved: {}",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
 /// Create `info/<name>.trashinfo` exclusively and write its body. Returns `Ok(None)` when the name
 /// is already taken.
 fn reserve_info(info_dir: RawFd, info_name: &CStr, body: &str) -> io::Result<Option<(u64, u64)>> {
@@ -431,6 +466,11 @@ where
     let source_dir = directory_fd(parent)?;
     let files_dir = directory_fd(&trash.files)?;
     let info_dir = directory_fd(&trash.info)?;
+    // The paths were checked first and pinned afterwards; a directory renamed in between must
+    // not receive the item. Each descriptor must name the directory that was checked, still be
+    // the user's own and not be writable by anyone else.
+    require_private_pinned(files_dir.fd(), trash.files_identity, &trash.files)?;
+    require_private_pinned(info_dir.fd(), trash.info_identity, &trash.info)?;
     authorize().map_err(|error| permission(error.to_string()))?;
 
     let source_stat = stat_at(source_dir.fd(), &c_source)?;

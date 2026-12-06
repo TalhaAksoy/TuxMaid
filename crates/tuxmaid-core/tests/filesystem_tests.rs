@@ -10,7 +10,11 @@
 //! - `$TUXMAID_FS_HOME/data`: the top of a second filesystem (ext4), writable by the user;
 //! - `$TUXMAID_FS_HOME/.cache/appcache/mnt`: a third filesystem mounted inside a cache folder;
 //! - `$TUXMAID_FS_HOME/tiny`: a small ext4 filesystem the tests may fill completely;
-//! - `TUXMAID_FS_SUBVOLUME` (Btrfs only): a nested subvolume below the home folder.
+//! - `TUXMAID_FS_SUBVOLUME` (Btrfs only): a nested subvolume below the home folder;
+//! - `$TUXMAID_FS_HOME/shared`: a world-writable sticky filesystem whose `.Trash` (mode 1777)
+//!   belongs to a second user, not to root;
+//! - `$TUXMAID_FS_HOME/bindsrc`, bind-mounted at `$TUXMAID_FS_HOME/.cache/bindcache/bound`: a
+//!   mount of the *same* filesystem inside a cleanup target, invisible to a device comparison.
 
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -194,4 +198,76 @@ fn an_item_in_a_nested_btrfs_subvolume_is_refused_not_moved_across() {
         "the refusal names the reason: {error}"
     );
     assert_eq!(fs::read(&item).unwrap(), b"inside a subvolume");
+}
+
+#[test]
+#[ignore = "needs real mounts; run scripts/test-filesystems.sh"]
+fn a_shared_trash_owned_by_another_user_is_never_used() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = home();
+    let shared = home.join("shared");
+    let foreign = fs::symlink_metadata(shared.join(".Trash")).unwrap();
+    assert_ne!(foreign.uid(), unsafe { libc::getuid() });
+    assert_ne!(
+        foreign.uid(),
+        0,
+        "the fixture .Trash is owned by another user"
+    );
+    assert!(
+        foreign.permissions().mode() & 0o1000 != 0,
+        "and it is sticky"
+    );
+
+    let item = shared.join("ledger.ods");
+    fs::write(&item, b"private").unwrap();
+    let trashed = Cleaner::default()
+        .move_analyzer_item_to_trash(&item, None)
+        .expect("trash into the user's own per-mount Trash");
+    let own = shared.join(format!(".Trash-{}/files", unsafe { libc::getuid() }));
+    assert_eq!(
+        trashed.parent(),
+        Some(own.as_path()),
+        "a .Trash another user can rearrange is not used"
+    );
+    assert!(!shared
+        .join(format!(".Trash/{}", unsafe { libc::getuid() }))
+        .exists());
+}
+
+#[test]
+#[ignore = "needs real mounts; run scripts/test-filesystems.sh"]
+fn a_recursive_cleanup_never_enters_a_bind_mount_of_the_same_filesystem() {
+    let home = home();
+    let target = home.join(".cache/bindcache");
+    let bound = target.join("bound");
+    assert_eq!(
+        device(&bound),
+        device(&target),
+        "a bind mount of the same filesystem has the same device number"
+    );
+    fs::write(target.join("disposable.bin"), vec![1u8; 4096]).unwrap();
+    fs::write(
+        home.join("bindsrc/precious.txt"),
+        b"reached through a bind mount",
+    )
+    .unwrap();
+
+    let item = CleanupItem::new(
+        CleanupCategory::UserCaches,
+        "bindcache",
+        Some(target.clone()),
+        8192,
+        RiskLevel::Safe,
+        "test",
+        CleanupAction::remove_path(),
+    );
+    let result = Cleaner::default()
+        .execute(&[item], true, false, |_, _, _, _| {})
+        .expect("the operation runs and reports per item");
+    assert_eq!(result.failed, 1, "{:?}", result.details);
+    assert_eq!(
+        fs::read(home.join("bindsrc/precious.txt")).unwrap(),
+        b"reached through a bind mount",
+        "nothing behind the bind mount may be removed"
+    );
 }

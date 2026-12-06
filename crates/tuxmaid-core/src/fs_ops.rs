@@ -257,32 +257,56 @@ struct EntryIdentity {
     inode: u64,
     owner: u32,
     kind: AnchoredEntryKind,
+    /// The kernel's id of the mount the object is reached through. A bind mount of the same
+    /// filesystem keeps the device number but has its own mount id.
+    mount: u64,
 }
 
 impl EntryIdentity {
-    /// The identity `stat` reports for one name or descriptor.
-    fn of(stat: &libc::stat) -> Self {
+    fn of(stx: &libc::statx) -> Self {
         Self {
-            device: stat.st_dev,
-            inode: stat.st_ino,
-            owner: stat.st_uid,
-            kind: file_kind(stat.st_mode),
+            device: libc::makedev(stx.stx_dev_major, stx.stx_dev_minor),
+            inode: stx.stx_ino,
+            owner: stx.stx_uid,
+            kind: file_kind(libc::mode_t::from(stx.stx_mode)),
+            mount: stx.stx_mnt_id,
         }
+    }
+
+    /// `statx` with the mount id. A kernel that does not report it (before Linux 5.8) cannot
+    /// show where a bind mount begins, so nothing is removed through it.
+    fn statx(directory: RawFd, name: &CStr, flags: libc::c_int) -> io::Result<Self> {
+        let mut stx: libc::statx = unsafe { std::mem::zeroed() };
+        // SAFETY: `name` is NUL-terminated and `stx` is a valid out-pointer.
+        let res = unsafe {
+            libc::statx(
+                directory,
+                name.as_ptr(),
+                flags,
+                libc::STATX_BASIC_STATS | libc::STATX_MNT_ID,
+                &mut stx,
+            )
+        };
+        if res != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if stx.stx_mask & libc::STATX_MNT_ID == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "the kernel does not report mount ids (Linux 5.8 or later is needed), so a mount point cannot be recognised; nothing was removed",
+            ));
+        }
+        Ok(Self::of(&stx))
     }
 
     /// The identity of the object an open descriptor names, never of the path it was opened from.
     fn of_descriptor(descriptor: RawFd) -> io::Result<Self> {
-        let mut stat: libc::stat = unsafe { std::mem::zeroed() };
-        if unsafe { libc::fstat(descriptor, &mut stat) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(Self::of(&stat))
+        Self::statx(descriptor, c"", libc::AT_EMPTY_PATH)
     }
 
-    /// The identity `fstatat` reports for one name inside `directory`, without following a final
-    /// symbolic link.
+    /// The identity of one name inside `directory`, without following a final symbolic link.
     fn at(directory: RawFd, name: &CStr) -> io::Result<Self> {
-        Ok(Self::of(&stat_at(directory, name)?))
+        Self::statx(directory, name, libc::AT_SYMLINK_NOFOLLOW)
     }
 }
 
@@ -556,6 +580,9 @@ enum RecursionRefusal {
         parent_device: u64,
         root_device: u64,
     },
+    /// The root target is on the parent's filesystem but is the root of another mount (a bind
+    /// mount), which a device comparison cannot see.
+    RootOnAnotherMount { parent_mount: u64, root_mount: u64 },
     /// The descriptor opened for a directory does not name the directory that was measured: a
     /// different device, inode, owner or file type.
     OpenedDirectoryChanged {
@@ -577,6 +604,12 @@ impl RecursionRefusal {
                 root_device,
             } => format!(
                 "refusing to recurse into a root on device {root_device} below a parent on device {parent_device}"
+            ),
+            Self::RootOnAnotherMount {
+                parent_mount,
+                root_mount,
+            } => format!(
+                "refusing to recurse into a root on mount {root_mount} below a parent on mount {parent_mount}"
             ),
             Self::OpenedDirectoryChanged { expected, opened } => format!(
                 "refusing to walk a directory that changed after it was measured: expected {expected:?}, opened {opened:?}"
@@ -662,13 +695,19 @@ mod simulated_metadata {
 ///
 /// The caller runs this before the first child of the root is looked at, so a mount point is
 /// refused while it is still whole instead of after part of a foreign filesystem was removed.
-fn require_same_device(parent_device: u64, root: EntryIdentity) -> Result<(), RecursionRefusal> {
+fn require_same_device(parent: EntryIdentity, root: EntryIdentity) -> Result<(), RecursionRefusal> {
     #[cfg(test)]
     let root = simulated_metadata::root_target(root);
-    if root.device != parent_device {
+    if root.device != parent.device {
         return Err(RecursionRefusal::RootOnAnotherDevice {
-            parent_device,
+            parent_device: parent.device,
             root_device: root.device,
+        });
+    }
+    if root.mount != parent.mount {
+        return Err(RecursionRefusal::RootOnAnotherMount {
+            parent_mount: parent.mount,
+            root_mount: root.mount,
         });
     }
     Ok(())
@@ -762,7 +801,7 @@ where
     if let Some(expected) = expected {
         require_reviewed_identity(dir_fd, &c_name, expected)?;
     }
-    let target = EntryIdentity::of(&stat_buf);
+    let target = EntryIdentity::at(dir_fd, &c_name)?;
     let uid = unsafe { libc::getuid() };
     if target.owner != uid {
         return Err(io::Error::new(
@@ -775,8 +814,7 @@ where
         // The root target must sit on the device of the directory that pins it. A mount point below
         // the reviewed path is refused here, before its first child is removed.
         let parent_directory = EntryIdentity::of_descriptor(dir_fd)?;
-        require_same_device(parent_directory.device, target)
-            .map_err(RecursionRefusal::into_io_error)?;
+        require_same_device(parent_directory, target).map_err(RecursionRefusal::into_io_error)?;
         remove_dir_contents_fd(dir_fd, &c_name, target)?;
 
         // The name is measured again directly before the directory itself is removed, so a root
@@ -864,11 +902,11 @@ fn remove_dir_contents_fd(
                 ),
             ));
         }
-        if entry.device != expected.device {
+        if entry.device != expected.device || entry.mount != expected.mount {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 format!(
-                    "refusing to cross a filesystem boundary below: {}",
+                    "refusing to cross a filesystem or mount boundary below: {}",
                     d_name.to_string_lossy()
                 ),
             ));
@@ -1125,25 +1163,44 @@ mod deletion_guard_tests {
             inode,
             owner,
             kind,
+            mount: 0,
         }
     }
 
     #[test]
     fn a_root_on_another_device_is_refused() {
+        let parent = identity(7, 2, 501, DIRECTORY);
         let root = identity(7, 11, 501, DIRECTORY);
         assert_eq!(
-            require_same_device(7, root),
+            require_same_device(parent, root),
             Ok(()),
             "a root on the parent's device is the reviewed object"
         );
 
         assert_eq!(
-            require_same_device(7, identity(8, 11, 501, DIRECTORY)),
+            require_same_device(parent, identity(8, 11, 501, DIRECTORY)),
             Err(RecursionRefusal::RootOnAnotherDevice {
                 parent_device: 7,
                 root_device: 8,
             }),
             "a root on another device is a mount point below the reviewed path"
+        );
+    }
+
+    #[test]
+    fn a_root_on_another_mount_of_the_same_device_is_refused() {
+        let parent = identity(7, 2, 501, DIRECTORY);
+        let bind_root = EntryIdentity {
+            mount: 99,
+            ..identity(7, 11, 501, DIRECTORY)
+        };
+        assert_eq!(
+            require_same_device(parent, bind_root),
+            Err(RecursionRefusal::RootOnAnotherMount {
+                parent_mount: 0,
+                root_mount: 99,
+            }),
+            "a bind mount keeps the device number but not the mount"
         );
     }
 
