@@ -1266,6 +1266,10 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("Flatpak and Snap", "Flatpak ve Snap"),
             ("Depends on", "Bağımlılıkları"),
             ("Needed by", "Bunu gerektiren paketler"),
+            (
+                "System changes are turned off: TuxMaid's privileged helper is not installed by a package. Everything can still be viewed.",
+                "Sistem değişiklikleri kapalı: TuxMaid'in yetkili yardımcısı bir paketle kurulmamış. Her şey yine de görüntülenebilir.",
+            ),
             ("Change /etc/hosts", "/etc/hosts dosyasını değiştir"),
             ("Short self-test", "Kısa öz test"),
             ("Clean the download cache", "İndirme önbelleğini temizle"),

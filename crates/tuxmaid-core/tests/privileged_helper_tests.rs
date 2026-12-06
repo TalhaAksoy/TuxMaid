@@ -271,3 +271,21 @@ fn the_snapshot_verbs_follow_their_own_polkit_actions() {
         "{phase}: snapshot-delete needs its own action"
     );
 }
+
+#[test]
+#[ignore = "inspects the helper installed in the disposable VM; run scripts/test-system-services.sh"]
+fn the_helper_is_trusted_only_when_root_owned_and_installed() {
+    use tuxmaid_core::privileged::{helper_status, run_helper, Request};
+    let phase = phase();
+    if phase == "helper-user-owned" {
+        let error = helper_status().expect_err("a helper the user owns is never trusted");
+        assert!(error.contains("not owned by root"), "{error}");
+        let refused = run_helper(&Request::SnapshotsList).expect_err("refused before pkexec");
+        assert!(refused.contains("not owned by root"), "{refused}");
+        assert!(tuxmaid_core::operations::OperationService::default()
+            .stage_journal_vacuum(tuxmaid_core::review::MIN_JOURNAL_BYTES)
+            .is_err());
+    } else {
+        helper_status().expect("the packaged layout is trusted");
+    }
+}

@@ -96,16 +96,53 @@ pub fn describe_pkexec_status(status: i32) -> &'static str {
     }
 }
 
+/// Where a package installs the polkit policy that names the helper.
+pub const POLICY_PATH: &str = "/usr/share/polkit-1/actions/io.devopen.tuxmaid.policy";
+
+/// Whether system changes can be offered at all: the helper must be installed by a package, owned
+/// by root and writable by root alone, in directories only root can change, with its polkit policy
+/// and pkexec present. An AppImage, the archive run without installing, or a development build has
+/// no such helper, and a helper the user could have replaced is never started.
+pub fn helper_status() -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+    let missing = || {
+        format!("the privileged helper is not installed at {HELPER_PATH}; install TuxMaid from a distribution package (or the archive's install.sh) to make system changes")
+    };
+    let check = |path: &str, want_dir: bool| -> Result<(), String> {
+        let meta = std::fs::symlink_metadata(path).map_err(|_| missing())?;
+        let right_kind = if want_dir {
+            meta.is_dir()
+        } else {
+            meta.is_file()
+        };
+        if !right_kind || meta.uid() != 0 || meta.mode() & 0o022 != 0 {
+            return Err(format!(
+                "{path} is not owned by root or is writable by others; system changes are turned off"
+            ));
+        }
+        Ok(())
+    };
+    check("/usr", true)?;
+    check("/usr/lib", true)?;
+    check("/usr/lib/tuxmaid", true)?;
+    check(HELPER_PATH, false)?;
+    if !std::path::Path::new(POLICY_PATH).is_file() {
+        return Err(format!(
+            "the polkit policy {POLICY_PATH} is not installed; system changes are turned off"
+        ));
+    }
+    if tuxmaid_linux::command::find_program("pkexec").is_none() {
+        return Err("pkexec (polkit) is not installed; system changes are turned off".into());
+    }
+    Ok(())
+}
+
 /// Run one request through `pkexec` and the installed helper. Waits for the user's answer in the
 /// authentication dialog.
 pub fn run_helper(request: &Request) -> Result<Response, String> {
     use std::time::Duration;
     use tuxmaid_linux::command::{run, CommandSpec};
-    if !std::path::Path::new(HELPER_PATH).is_file() {
-        return Err(format!(
-            "the privileged helper is not installed at {HELPER_PATH}; install TuxMaid from a package to make system changes"
-        ));
-    }
+    helper_status()?;
     let body = serde_json::to_vec(request).map_err(|e| e.to_string())?;
     let spec = CommandSpec::system("pkexec")
         .ok_or_else(|| "pkexec (polkit) is not installed".to_string())?

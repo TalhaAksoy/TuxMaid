@@ -84,6 +84,7 @@ pub fn render_hosts_view(
         action = HostsAction::Refresh;
     }
     ui.add_space(space::SM);
+    crate::views::widgets::privileged_notice(ui, theme, language);
     if state.loading && !state.loaded {
         ui.spinner();
         return action;
@@ -276,7 +277,14 @@ pub fn render_hosts_view(
     ui.horizontal(|ui| {
         let ready = !changes.is_empty();
         let label = format!("{} ({})", t("Review changes"), changes.len());
-        if primary_button(ui, theme, &label, ready).clicked() {
+        if primary_button(
+            ui,
+            theme,
+            &label,
+            ready && crate::views::widgets::can_change_system(),
+        )
+        .clicked()
+        {
             if let Some(draft) = &state.draft {
                 action = HostsAction::Review(draft.render());
             }
@@ -297,7 +305,14 @@ pub fn render_hosts_view(
         for (path, name) in state.backups.iter().rev().take(5) {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(name).monospace().size(text::META));
-                if quiet_button(ui, theme, t("Review restore"), true).clicked() {
+                if quiet_button(
+                    ui,
+                    theme,
+                    t("Review restore"),
+                    crate::views::widgets::can_change_system(),
+                )
+                .clicked()
+                {
                     action = HostsAction::RestoreBackup(path.clone());
                 }
             });

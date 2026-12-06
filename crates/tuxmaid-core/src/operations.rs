@@ -522,6 +522,7 @@ impl OperationService {
     /// Review replacing `/etc/hosts` with `contents`: the exact lines that change, computed from
     /// the file as it is now.
     pub fn stage_hosts_change(&self, contents: String) -> Result<StagedOperation, String> {
+        crate::privileged::helper_status()?;
         let current = std::fs::read_to_string(crate::hosts::HOSTS_PATH)
             .map_err(|e| format!("cannot read {}: {e}", crate::hosts::HOSTS_PATH))?;
         crate::hosts::validate_replacement(&current, &contents)?;
@@ -549,6 +550,7 @@ impl OperationService {
         subvolume: &str,
         description: &str,
     ) -> Result<StagedOperation, String> {
+        crate::privileged::helper_status()?;
         if !crate::snapshots::valid_description(description) {
             return Err(
                 "the description must be one printable line of at most 200 characters".into(),
@@ -571,6 +573,7 @@ impl OperationService {
         config: &str,
         snapshot: crate::snapshots::Snapshot,
     ) -> Result<StagedOperation, String> {
+        crate::privileged::helper_status()?;
         if let Some(reason) = snapshot.protected_reason() {
             return Err(format!(
                 "snapshot {} is {reason} and is never deleted by TuxMaid",
@@ -608,6 +611,7 @@ impl OperationService {
         repo: &tuxmaid_linux::repos::Repository,
         enabled: bool,
     ) -> Result<StagedOperation, String> {
+        crate::privileged::helper_status()?;
         tuxmaid_linux::repos::set_enabled_command(repo.manager, &repo.id, enabled)?;
         if repo.enabled == enabled {
             return Err("the repository is already in that state".into());
@@ -636,6 +640,7 @@ impl OperationService {
 
     /// Review shrinking the systemd journal to `max_bytes` (journald's own vacuum).
     pub fn stage_journal_vacuum(&self, max_bytes: u64) -> Result<StagedOperation, String> {
+        crate::privileged::helper_status()?;
         if max_bytes < crate::review::MIN_JOURNAL_BYTES {
             return Err("TuxMaid keeps at least 64 MiB of journal".into());
         }
@@ -653,6 +658,7 @@ impl OperationService {
         manager: tuxmaid_linux::packages::Manager,
         names: &[String],
     ) -> Result<StagedOperation, String> {
+        crate::privileged::helper_status()?;
         let preview = crate::packages::removal_preview(manager, names)?;
         let plan = crate::review::package_removal_plan(&preview);
         self.stage(plan, OperationKind::PackageRemove(preview))
@@ -663,6 +669,7 @@ impl OperationService {
         &self,
         manager: crate::packages::CacheManager,
     ) -> Result<StagedOperation, String> {
+        crate::privileged::helper_status()?;
         let preview = crate::packages::cache_clean_preview(manager)?;
         if preview.remove.is_empty() && preview.unused_sync_dbs.is_empty() {
             return Err(

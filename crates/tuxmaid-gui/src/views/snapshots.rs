@@ -45,11 +45,12 @@ pub fn render_snapshots_view(
         t("Snapshots"),
         t("Btrfs subvolumes and Snapper snapshots, created and deleted only through Snapper. Nothing is rolled back."),
         t("Read snapshots"),
-        !state.loading,
+        !state.loading && crate::views::widgets::can_change_system(),
     ) {
         action = SnapshotsAction::Read;
     }
     ui.add_space(space::SM);
+    crate::views::widgets::privileged_notice(ui, theme, language);
     if state.loading {
         ui.spinner();
         return action;
@@ -108,7 +109,13 @@ pub fn render_snapshots_view(
                                 .desired_width(260.0),
                         );
                         let ready = !description.trim().is_empty();
-                        if primary_button(ui, theme, t("Review snapshot creation"), ready).clicked()
+                        if primary_button(
+                            ui,
+                            theme,
+                            t("Review snapshot creation"),
+                            ready && crate::views::widgets::can_change_system(),
+                        )
+                        .clicked()
                         {
                             action = SnapshotsAction::StageCreate {
                                 config: config.name.clone(),
@@ -143,7 +150,14 @@ pub fn render_snapshots_view(
                                         icon(ui, Icon::Lock, theme.text_secondary(), 11.0);
                                     }
                                     None => {
-                                        if quiet_button(ui, theme, t("Delete…"), true).clicked() {
+                                        if quiet_button(
+                                            ui,
+                                            theme,
+                                            t("Delete…"),
+                                            crate::views::widgets::can_change_system(),
+                                        )
+                                        .clicked()
+                                        {
                                             action = SnapshotsAction::StageDelete {
                                                 config: config.name.clone(),
                                                 snapshot: snapshot.clone(),

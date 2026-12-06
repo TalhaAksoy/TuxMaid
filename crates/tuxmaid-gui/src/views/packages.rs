@@ -141,7 +141,12 @@ fn render_repositories(
                                         } else {
                                             (t("Enable…"), !unsigned)
                                         };
-                                        let response = quiet_button(ui, theme, label, allowed);
+                                        let response = quiet_button(
+                                            ui,
+                                            theme,
+                                            label,
+                                            allowed && crate::views::widgets::can_change_system(),
+                                        );
                                         if !allowed {
                                             response.clone().on_disabled_hover_text(t(
                                                 "Signature checking is off: TuxMaid never enables this repository",
@@ -555,6 +560,7 @@ pub fn render_packages_view(
         }
     });
     ui.add_space(space::SM);
+    crate::views::widgets::privileged_notice(ui, theme, language);
     let secondary = match state.mode {
         PackagesMode::Repositories => Some(render_repositories(ui, theme, state, language)),
         PackagesMode::Updates => Some(render_updates(ui, theme, state, language)),
@@ -656,8 +662,13 @@ pub fn render_packages_view(
         if let Some(manager) = tuxmaid_core::packages::CacheManager::from_manager(inventory.manager)
         {
             if inventory.cache_bytes.unwrap_or(0) > 0
-                && crate::views::widgets::quiet_button(ui, theme, t("Review cache cleaning"), true)
-                    .clicked()
+                && crate::views::widgets::quiet_button(
+                    ui,
+                    theme,
+                    t("Review cache cleaning"),
+                    crate::views::widgets::can_change_system(),
+                )
+                .clicked()
             {
                 action = PackagesAction::StageCacheClean(manager);
             }
@@ -724,7 +735,13 @@ pub fn render_packages_view(
             orphans.len()
         );
         if !orphans.is_empty()
-            && crate::views::widgets::quiet_button(ui, theme, &label, true).clicked()
+            && crate::views::widgets::quiet_button(
+                ui,
+                theme,
+                &label,
+                crate::views::widgets::can_change_system(),
+            )
+            .clicked()
         {
             action = PackagesAction::StageRemoval(inventory.manager, orphans);
         }
@@ -796,7 +813,7 @@ pub fn render_packages_view(
                                             ui,
                                             theme,
                                             t("Remove…"),
-                                            true,
+                                            crate::views::widgets::can_change_system(),
                                         )
                                         .clicked()
                                     {

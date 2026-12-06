@@ -117,6 +117,7 @@ fn render_managed_storage(
                         .size(10.0)
                         .color(theme.text_secondary()),
                 );
+                crate::views::widgets::privileged_notice(ui, theme, language);
                 let current = *bytes;
                 ui.horizontal(|ui| {
                     // Only targets below the current size are offered; journald never goes below
@@ -127,7 +128,14 @@ fn render_managed_storage(
                             continue;
                         }
                         let label = format!("{} {}", t("Review shrinking to"), human_bytes(target));
-                        if crate::views::widgets::quiet_button(ui, theme, &label, true).clicked() {
+                        if crate::views::widgets::quiet_button(
+                            ui,
+                            theme,
+                            &label,
+                            crate::views::widgets::can_change_system(),
+                        )
+                        .clicked()
+                        {
                             *action = DeveloperStorageAction::StageJournalVacuum(target);
                         }
                     }

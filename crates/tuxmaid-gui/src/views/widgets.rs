@@ -674,3 +674,41 @@ pub fn selection_button(ui: &mut egui::Ui, theme: &ThemeMode, label: &str, selec
     .min_size(egui::vec2(0.0, 24.0));
     ui.add(button).clicked()
 }
+
+/// Why system changes cannot be offered (the root helper is not installed by a package, or it is
+/// not owned by root), measured once per run; `None` when they can.
+pub fn privileged_unavailable() -> Option<&'static str> {
+    static STATUS: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    STATUS
+        .get_or_init(|| tuxmaid_core::privileged::helper_status().err())
+        .as_deref()
+}
+
+/// Whether buttons that stage a privileged change may be enabled.
+pub fn can_change_system() -> bool {
+    privileged_unavailable().is_none()
+}
+
+/// The notice a view with privileged changes shows when they are turned off. Uses an icon and
+/// words, never colour alone.
+pub fn privileged_notice(ui: &mut egui::Ui, theme: &ThemeMode, language: Language) {
+    let Some(reason) = privileged_unavailable() else {
+        return;
+    };
+    ui.horizontal_wrapped(|ui| {
+        crate::icons::icon(ui, crate::icons::Icon::Lock, theme.warning(), 13.0);
+        ui.label(
+            RichText::new(translate(
+                "System changes are turned off: TuxMaid's privileged helper is not installed by a package. Everything can still be viewed.",
+                language,
+            ))
+            .size(text::META)
+            .color(theme.warning()),
+        );
+    });
+    ui.label(
+        RichText::new(reason)
+            .size(text::META)
+            .color(theme.text_secondary()),
+    );
+}

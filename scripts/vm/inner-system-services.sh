@@ -171,5 +171,11 @@ polkit.addRule(function(action, subject) {
 EOF
 run_phase remove-allow privileged_helper_tests:package_removal_follows_polkit_and_never_cascades || status=1
 
+# A helper the user could replace is never trusted: system changes are refused before polkit.
+set_rule </dev/null
+chown 1000:1000 /usr/lib/tuxmaid/tuxmaid-helper
+run_phase helper-user-owned privileged_helper_tests:the_helper_is_trusted_only_when_root_owned_and_installed || status=1
+chown 0:0 /usr/lib/tuxmaid/tuxmaid-helper
+
 echo "system service verification: $([ $status = 0 ] && echo passed || echo FAILED)"
 exit $status
