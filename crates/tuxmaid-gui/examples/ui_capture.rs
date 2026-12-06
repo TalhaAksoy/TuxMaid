@@ -143,6 +143,15 @@ fn main() -> eframe::Result<()> {
             tuxmaid_linux::systemd::unit_details(tuxmaid_linux::systemd::Scope::System, &unit).ok();
         inner.services_state.selected = Some(unit);
     }
+    // `TUXMAID_CAPTURE_PROCESSES=tree|list` selects the Processes view mode.
+    match env_or("TUXMAID_CAPTURE_PROCESSES", "app").as_str() {
+        "tree" => {
+            inner.memory_state.group_by_app = false;
+            inner.memory_state.tree_view = true;
+        }
+        "list" => inner.memory_state.group_by_app = false,
+        _ => {}
+    }
     inner.language = if env_or("TUXMAID_CAPTURE_LANGUAGE", "en") == "tr" {
         Language::Turkish
     } else {

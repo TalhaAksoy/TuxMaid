@@ -667,6 +667,7 @@ fn populated_memory_state() -> MemoryViewState {
         ],
         search_query: String::new(),
         group_by_app: true,
+        tree_view: false,
         is_refreshing: false,
         has_loaded: true,
         selected: None,

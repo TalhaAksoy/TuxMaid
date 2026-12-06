@@ -1066,6 +1066,16 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         }
         // END catalogue block: btrfs-allocation
 
+        // BEGIN catalogue block: process-views
+        for (en, tr) in [
+            ("By app", "Uygulamaya göre"),
+            ("Tree", "Ağaç"),
+            ("List", "Liste"),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: process-views
+
         m
     });
 

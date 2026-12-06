@@ -3,8 +3,8 @@ use crate::icons::{icon, paint_icon, Icon};
 use crate::theme::{space, text, ThemeMode};
 use crate::views::sidebar::NavTab;
 use crate::views::widgets::{
-    card_frame, page_header_with_icon, rich_empty_state, safety_assurance_strip, separator,
-    trailing_label,
+    card_frame, page_header_with_icon, rich_empty_state, safety_assurance_strip, selection_button,
+    separator, trailing_label,
 };
 use eframe::egui::{self, RichText, Sense};
 use egui_extras::{Column, TableBuilder};
@@ -17,6 +17,8 @@ pub struct MemoryViewState {
     pub processes: Vec<ProcessInfo>,
     pub search_query: String,
     pub group_by_app: bool,
+    /// Parent/child tree instead of the flat list (when not grouped by app).
+    pub tree_view: bool,
     pub is_refreshing: bool,
     pub has_loaded: bool,
     /// PID plus start time, so a recycled PID never reopens the previous process.
@@ -33,6 +35,7 @@ impl Default for MemoryViewState {
             processes: Vec::new(),
             search_query: String::new(),
             group_by_app: true,
+            tree_view: false,
             is_refreshing: false,
             has_loaded: false,
             selected: None,
@@ -111,7 +114,17 @@ pub fn render_memory_view(
                     .hint_text(t("Search..."))
                     .desired_width(200.0),
             );
-            ui.checkbox(&mut state.group_by_app, t("Group by App"));
+            for (label, by_app, tree) in [
+                (t("By app"), true, false),
+                (t("Tree"), false, true),
+                (t("List"), false, false),
+            ] {
+                let current = state.group_by_app == by_app && (by_app || state.tree_view == tree);
+                if selection_button(ui, theme, label, current) {
+                    state.group_by_app = by_app;
+                    state.tree_view = tree;
+                }
+            }
             if state.is_refreshing {
                 ui.spinner();
             }
@@ -279,10 +292,12 @@ pub fn render_memory_view(
                     .id_salt(key)
                     .default_open(true)
                     .show(ui, |ui| {
+                        let rows: Vec<(&ProcessInfo, usize)> =
+                            processes.iter().map(|process| (*process, 0)).collect();
                         process_table(
                             ui,
                             theme,
-                            &processes,
+                            &rows,
                             language,
                             &mut action,
                             &mut state.selected,
@@ -293,12 +308,27 @@ pub fn render_memory_view(
                 ui.add_space(space::XS);
             }
         });
-    } else {
+    } else if state.tree_view {
+        let rows = tree_order(&filtered);
         card_frame(theme, 10).show(ui, |ui| {
             process_table(
                 ui,
                 theme,
-                &filtered,
+                &rows,
+                language,
+                &mut action,
+                &mut state.selected,
+                &mut state.icons,
+            );
+        });
+    } else {
+        let rows: Vec<(&ProcessInfo, usize)> =
+            filtered.iter().map(|process| (*process, 0)).collect();
+        card_frame(theme, 10).show(ui, |ui| {
+            process_table(
+                ui,
+                theme,
+                &rows,
                 language,
                 &mut action,
                 &mut state.selected,
@@ -383,10 +413,62 @@ fn group_status_text(processes: &[&ProcessInfo], language: Language) -> String {
     t("Stable").to_string()
 }
 
+/// Processes in parent-before-child order with their depth. A process whose parent is not in the
+/// list (filtered out, or not visible to this user) starts a new root, so nothing is dropped and
+/// nothing appears twice, even if PIDs were to form a loop.
+pub fn tree_order<'a>(processes: &[&'a ProcessInfo]) -> Vec<(&'a ProcessInfo, usize)> {
+    let present: HashSet<u32> = processes.iter().map(|process| process.pid).collect();
+    let mut children: BTreeMap<u32, Vec<&'a ProcessInfo>> = BTreeMap::new();
+    let mut roots: Vec<&'a ProcessInfo> = Vec::new();
+    for process in processes {
+        if process.ppid != process.pid && present.contains(&process.ppid) {
+            children.entry(process.ppid).or_default().push(process);
+        } else {
+            roots.push(process);
+        }
+    }
+    roots.sort_by_key(|process| process.pid);
+    for list in children.values_mut() {
+        list.sort_by_key(|process| process.pid);
+    }
+    fn walk<'a>(
+        start: &'a ProcessInfo,
+        children: &BTreeMap<u32, Vec<&'a ProcessInfo>>,
+        visited: &mut HashSet<u32>,
+        ordered: &mut Vec<(&'a ProcessInfo, usize)>,
+    ) {
+        let mut stack = vec![(start, 0usize)];
+        while let Some((process, depth)) = stack.pop() {
+            if !visited.insert(process.pid) {
+                continue;
+            }
+            ordered.push((process, depth));
+            if let Some(list) = children.get(&process.pid) {
+                for child in list.iter().rev() {
+                    stack.push((child, depth + 1));
+                }
+            }
+        }
+    }
+    let mut ordered = Vec::with_capacity(processes.len());
+    let mut visited: HashSet<u32> = HashSet::new();
+    for root in roots {
+        walk(root, &children, &mut visited, &mut ordered);
+    }
+    // Members of a parent loop have no root; they are still listed.
+    for process in processes {
+        if !visited.contains(&process.pid) {
+            walk(process, &children, &mut visited, &mut ordered);
+        }
+    }
+    ordered
+}
+
+/// One table of processes; each row carries its tree depth (0 outside the tree view).
 fn process_table(
     ui: &mut egui::Ui,
     theme: &ThemeMode,
-    processes: &[&ProcessInfo],
+    rows: &[(&ProcessInfo, usize)],
     language: Language,
     action: &mut MemoryAction,
     selected: &mut Option<(u32, u64)>,
@@ -413,12 +495,13 @@ fn process_table(
             header.col(|ui| header_label(ui, theme, t("Action")));
         })
         .body(|body| {
-            body.rows(50.0, processes.len(), |mut row| {
-                let process = processes[row.index()];
+            body.rows(50.0, rows.len(), |mut row| {
+                let (process, depth) = rows[row.index()];
                 let is_selected = selected
                     .is_some_and(|(pid, start)| pid == process.pid && start == process.start_time);
                 row.col(|ui| {
                     ui.horizontal(|ui| {
+                        ui.add_space(depth.min(10) as f32 * 14.0);
                         row_icon(ui, theme, icons, process.bundle_path.as_deref());
                         ui.vertical(|ui| {
                             // Align the name with the sub-line; a selectable label otherwise
@@ -851,5 +934,58 @@ fn local_category(category: &str, language: Language) -> &'static str {
         "flutter" => translate("Flutter / Dart", language),
         "high" => translate("High memory", language),
         _ => translate("Other", language),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn process(pid: u32, ppid: u32) -> ProcessInfo {
+        ProcessInfo {
+            pid,
+            ppid,
+            name: format!("p{pid}"),
+            ..ProcessInfo::default()
+        }
+    }
+
+    fn order(processes: &[ProcessInfo]) -> Vec<(u32, usize)> {
+        let refs: Vec<&ProcessInfo> = processes.iter().collect();
+        tree_order(&refs)
+            .into_iter()
+            .map(|(process, depth)| (process.pid, depth))
+            .collect()
+    }
+
+    #[test]
+    fn children_follow_their_parent_with_depth() {
+        let processes = [
+            process(1, 0),
+            process(300, 100),
+            process(100, 1),
+            process(200, 1),
+            process(301, 100),
+        ];
+        assert_eq!(
+            order(&processes),
+            [(1, 0), (100, 1), (300, 2), (301, 2), (200, 1)]
+        );
+    }
+
+    #[test]
+    fn a_process_whose_parent_is_hidden_starts_its_own_root() {
+        // Search filtered out PID 100; its child is still listed, as a root.
+        let processes = [process(1, 0), process(300, 100)];
+        assert_eq!(order(&processes), [(1, 0), (300, 0)]);
+    }
+
+    #[test]
+    fn a_parent_loop_lists_every_process_once() {
+        let processes = [process(10, 11), process(11, 10), process(12, 12)];
+        let ordered = order(&processes);
+        let mut pids: Vec<u32> = ordered.iter().map(|(pid, _)| *pid).collect();
+        pids.sort();
+        assert_eq!(pids, [10, 11, 12]);
     }
 }

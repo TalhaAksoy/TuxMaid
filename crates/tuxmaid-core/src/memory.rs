@@ -20,7 +20,7 @@ pub const GROWTH_MINIMUM_RATIO: f64 = 0.25;
 pub const GROWTH_WINDOW_TOLERANCE_SECONDS: u64 = 5;
 pub const MAX_UI_HISTORY_POINTS: usize = 121;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProcessInfo {
     pub pid: u32,
