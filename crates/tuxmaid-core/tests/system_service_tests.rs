@@ -25,8 +25,10 @@ const FIXTURE: &str = "tuxmaid-fixture.service";
 fn phase() -> String {
     assert!(
         std::path::Path::new("/.dockerenv").exists()
-            || std::path::Path::new("/run/.containerenv").exists(),
-        "system service tests run only inside the disposable container"
+            || std::path::Path::new("/run/.containerenv").exists()
+            // Written only by scripts/vm/run-test-vm.sh when it provisions the disposable VM.
+            || std::path::Path::new("/etc/tuxmaid-disposable-test-vm").exists(),
+        "system service tests run only inside the disposable test VM or container"
     );
     assert_ne!(
         unsafe { libc::geteuid() },

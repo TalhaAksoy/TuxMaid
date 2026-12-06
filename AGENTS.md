@@ -56,6 +56,32 @@ cargo build --release --workspace
   deletion of managed files, never automatic removal of orphans or disabling of services.
 - If safety cannot be proven, fail closed and say why.
 
+## Host protection (P0)
+
+The developer's machine is never a test subject. These rules bind every contributor, every
+script, every agent, every reviewer and every subagent, without exception:
+
+- Never run `losetup -D` / `--detach-all`, and never detach, unmount or delete a loop device,
+  mount, container, image or file that the current test did not itself create.
+- Never expose the host's `/dev`, `/sys/fs/cgroup` or any host namespace (`--privileged`,
+  `--device`, `--cgroupns=host`, `--pid/--net/--ipc=host`) to a test. A privileged container is
+  **not** isolation for storage or system tests.
+- Destructive filesystem tests (loop images, mounts, Btrfs/Snapper) and privileged system tests
+  (systemd units, polkit rules, the root helper) run only in a disposable virtual machine:
+  `scripts/vm/run-test-vm.sh` (Arch guest) or `scripts/test-vm-desktop.sh` (desktop guests).
+- Never modify the host's mounts, services, packages, polkit rules, users or filesystems during
+  testing; never run cleanup commands against shared resources (`docker system prune`, killing
+  processes by name, `rm` of shared directories).
+- Track exactly what a test creates (a temporary directory, a named container, a VM overlay)
+  and remove only that, in a cleanup that is idempotent and survives an interrupted run.
+- Unprivileged containers (no extra capabilities, no host mounts besides read-only source and a
+  private output directory) remain fine for builds, package builds and package-manager checks.
+- Read-only inspection of the host (listing mounts, reading logs) is allowed; repairing the host
+  is not — report what was found instead.
+
+`crates/tuxmaid-core/tests/host_isolation_tests.rs` scans every script and fails on the
+constructs above. Do not weaken it.
+
 ## Tests and destructive fixtures
 
 Tests that write below a home directory must use `tests/support/isolated_home.rs` or

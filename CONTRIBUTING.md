@@ -94,6 +94,23 @@ Temporary mutations must never remain in committed code.
 Use focused integration tests with temporary directories. Do not execute destructive operations
 against real user data.
 
+### Where each kind of test runs
+
+| Kind | Environment | Script |
+|---|---|---|
+| Unit and fixture integration tests | host, or bubblewrap with an empty `/home` | `cargo test`, `scripts/test-isolated.sh` |
+| Real filesystems (ext4, Btrfs, XFS, vfat, tmpfs, ramfs, bind mounts, second user) | disposable Arch VM | `scripts/test-filesystems.sh` |
+| Btrfs/Snapper helper verbs | disposable Arch VM | `scripts/test-snapshots.sh` |
+| systemd, polkit phases, root helper | disposable Arch VM | `scripts/test-system-services.sh` |
+| Build, tests and package-manager checks per distribution | unprivileged containers | `scripts/test-distros.sh` |
+| Package builds and install/upgrade/uninstall | unprivileged containers | `scripts/build-packages.sh`, `scripts/test-packages.sh` |
+| Desktop sessions and graphical polkit agents | disposable desktop VMs | `scripts/test-vm-desktop.sh` |
+
+Host protection is mandatory: read "Host protection (P0)" in [AGENTS.md](AGENTS.md) before
+writing or running any script. Never share the host's `/dev`, cgroup tree or namespaces with a
+test, never use `losetup` on the host, never clean up resources a test did not create.
+`host_isolation_tests` enforces this on every script.
+
 ## Required verification
 
 ```sh

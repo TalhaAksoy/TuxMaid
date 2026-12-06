@@ -13,8 +13,9 @@ const MARKER: &str = "tuxmaid-helper-test";
 
 fn phase() -> String {
     assert!(
-        std::path::Path::new("/.dockerenv").exists(),
-        "privileged helper tests run only inside the disposable container"
+        std::path::Path::new("/.dockerenv").exists()
+            || std::path::Path::new("/etc/tuxmaid-disposable-test-vm").exists(),
+        "privileged helper tests run only inside the disposable test VM or container"
     );
     assert_ne!(
         unsafe { libc::geteuid() },
