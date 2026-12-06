@@ -1,0 +1,22 @@
+[package]
+name = "tuxmaid-helper"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "TuxMaid's root helper: one reviewed, typed change per call, started only by pkexec"
+
+[[bin]]
+name = "tuxmaid-helper"
+path = "src/main.rs"
+
+[dependencies]
+tuxmaid-core = { workspace = true }
+serde_json = { workspace = true }
+libc = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

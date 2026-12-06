@@ -75,6 +75,10 @@ enum OperationKind {
         interface: tuxmaid_linux::udisks::SmartInterface,
         model: String,
     },
+    Hosts {
+        expected_sha256: String,
+        contents: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -109,7 +113,8 @@ impl ReviewedIdentities {
             | OperationKind::Restore { .. }
             | OperationKind::Startup { .. }
             | OperationKind::Service { .. }
-            | OperationKind::SmartSelftest { .. } => Vec::new(),
+            | OperationKind::SmartSelftest { .. }
+            | OperationKind::Hosts { .. } => Vec::new(),
         };
         let mut identities = std::collections::HashMap::with_capacity(targets.len());
         for target in targets {
@@ -488,6 +493,29 @@ impl OperationService {
         self.stage(plan, OperationKind::BrowserCaches { items })
     }
 
+    /// Review replacing `/etc/hosts` with `contents`: the exact lines that change, computed from
+    /// the file as it is now.
+    pub fn stage_hosts_change(&self, contents: String) -> Result<StagedOperation, String> {
+        let current = std::fs::read_to_string(crate::hosts::HOSTS_PATH)
+            .map_err(|e| format!("cannot read {}: {e}", crate::hosts::HOSTS_PATH))?;
+        crate::hosts::validate_replacement(&current, &contents)?;
+        let changes = crate::hosts::diff(
+            &crate::hosts::HostsFile::parse(&current),
+            &crate::hosts::HostsFile::parse(&contents),
+        );
+        if changes.is_empty() {
+            return Err("there is no change to review".into());
+        }
+        let plan = crate::review::hosts_plan(&changes);
+        self.stage(
+            plan,
+            OperationKind::Hosts {
+                expected_sha256: crate::atomic::sha256_hex(current.as_bytes()),
+                contents,
+            },
+        )
+    }
+
     /// Review starting the short SMART self-test of one drive UDisks2 lists now.
     pub fn stage_smart_selftest(&self, object_path: &str) -> Result<StagedOperation, String> {
         let (interface, model) = smart_drive(object_path)?;
@@ -812,6 +840,33 @@ impl OperationService {
                     report
                         .details
                         .push(format!("Restored: {}", restored.display()));
+                }
+                OperationKind::Hosts {
+                    expected_sha256,
+                    contents,
+                } => {
+                    let current = std::fs::read(crate::hosts::HOSTS_PATH)
+                        .map_err(|e| format!("cannot read {}: {e}", crate::hosts::HOSTS_PATH))?;
+                    if crate::atomic::sha256_hex(&current) != expected_sha256 {
+                        return Err(format!(
+                            "{} changed since it was reviewed; nothing was written",
+                            crate::hosts::HOSTS_PATH
+                        ));
+                    }
+                    let response =
+                        crate::privileged::run_helper(&crate::privileged::Request::HostsWrite {
+                            expected_sha256,
+                            contents,
+                        })?;
+                    if !response.ok {
+                        return Err(response.message);
+                    }
+                    report.details.push(response.message);
+                    if let Some(backup) = response.backup {
+                        report
+                            .details
+                            .push(format!("previous version saved as {backup}"));
+                    }
                 }
                 OperationKind::SmartSelftest {
                     object_path,

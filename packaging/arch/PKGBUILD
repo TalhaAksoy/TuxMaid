@@ -17,6 +17,7 @@ depends=(
     'gcc-libs'
     'glibc'
     'hicolor-icon-theme'
+    'polkit'
     'libglvnd'
     'libx11'
     'libxcursor'
@@ -50,7 +51,7 @@ build() {
     cd "$pkgname-$pkgver"
     export RUSTUP_TOOLCHAIN=stable
     export CARGO_TARGET_DIR=target
-    cargo build --frozen --release -p tuxmaid-gui
+    cargo build --frozen --release -p tuxmaid-gui -p tuxmaid-helper
 }
 
 check() {
@@ -63,6 +64,9 @@ check() {
 package() {
     cd "$pkgname-$pkgver"
     install -Dm755 target/release/tuxmaid "$pkgdir/usr/bin/tuxmaid"
+    install -Dm755 target/release/tuxmaid-helper "$pkgdir/usr/lib/tuxmaid/tuxmaid-helper"
+    install -Dm644 packaging/linux/io.devopen.tuxmaid.policy \
+        "$pkgdir/usr/share/polkit-1/actions/io.devopen.tuxmaid.policy"
     install -Dm644 packaging/linux/io.devopen.tuxmaid.desktop \
         "$pkgdir/usr/share/applications/io.devopen.tuxmaid.desktop"
     install -Dm644 packaging/linux/io.devopen.tuxmaid.metainfo.xml \

@@ -14,10 +14,13 @@ arch=$(uname -m)
 name="tuxmaid-$version-$arch"
 stage="build/linux/$name"
 
-cargo build --release --locked -p tuxmaid-gui
+cargo build --release --locked -p tuxmaid-gui -p tuxmaid-helper
 
 rm -rf "$stage"
 install -Dm755 target/release/tuxmaid "$stage/usr/bin/tuxmaid"
+install -Dm755 target/release/tuxmaid-helper "$stage/usr/lib/tuxmaid/tuxmaid-helper"
+install -Dm644 packaging/linux/io.devopen.tuxmaid.policy \
+    "$stage/usr/share/polkit-1/actions/io.devopen.tuxmaid.policy"
 install -Dm644 packaging/linux/io.devopen.tuxmaid.desktop \
     "$stage/usr/share/applications/io.devopen.tuxmaid.desktop"
 install -Dm644 packaging/linux/io.devopen.tuxmaid.metainfo.xml \

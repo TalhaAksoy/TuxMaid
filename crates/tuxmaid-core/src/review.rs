@@ -402,6 +402,43 @@ pub fn service_plan(
     }
 }
 
+/// Review of a change to `/etc/hosts`: one item per added or removed line.
+pub fn hosts_plan(changes: &[String]) -> ReviewPlan {
+    let items = changes
+        .iter()
+        .enumerate()
+        .map(|(index, change)| {
+            let (action, line) = match change.split_at(2) {
+                ("+ ", line) => ("Add line", line),
+                (_, line) => ("Remove line", line),
+            };
+            ReviewItem {
+                key: format!("hosts:{index}"),
+                label: line.to_string(),
+                target: crate::hosts::HOSTS_PATH.to_string(),
+                action: action.into(),
+                reversibility: Reversibility::Permanent,
+                risk: "MODERATE".into(),
+                reason: "Name resolution changes for every program on this computer".into(),
+                estimated_bytes: 0,
+                requires_app_closed: None,
+                user_data: false,
+                identity: None,
+            }
+        })
+        .collect();
+    ReviewPlan {
+        scope: "hosts".into(),
+        title: "Change /etc/hosts".into(),
+        items,
+        impact: "Your desktop asks for an administrator password. The file is written only if it is still exactly the one you reviewed.".into(),
+        estimate_note: "The previous version is saved in /var/lib/tuxmaid/backups and can be restored from Hosts.".into(),
+        total_bytes: 0,
+        requires_extra_opt_in: false,
+        opt_in_label: String::new(),
+    }
+}
+
 /// Review of starting a drive's short SMART self-test.
 pub fn smart_selftest_plan(model: &str, object_path: &str) -> ReviewPlan {
     let item = ReviewItem {

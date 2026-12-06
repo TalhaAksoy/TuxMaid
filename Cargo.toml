@@ -4,6 +4,7 @@ members = [
     "crates/tuxmaid-core",
     "crates/tuxmaid-linux",
     "crates/tuxmaid-gui",
+    "crates/tuxmaid-helper",
 ]
 # The MacMaid checkout next to this workspace is a read-only reference, never a member.
 exclude = ["MacMaid"]

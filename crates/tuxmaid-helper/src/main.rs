@@ -1,0 +1,239 @@
+//! `tuxmaid-helper`: TuxMaid's root helper.
+//!
+//! It is not a command-line tool. It runs only when `pkexec` starts it as root on behalf of an
+//! unprivileged user (polkit sets `PKEXEC_UID`), takes exactly one argument — the verb, which also
+//! selects the polkit action — and reads one typed request as JSON from stdin. Each verb repeats,
+//! as root, every check TuxMaid did when the user reviewed the change and refuses on any
+//! difference. It runs no shell and no program chosen by the caller, and it answers with one JSON
+//! object on stdout.
+
+use std::io::Read;
+use std::path::Path;
+
+use tuxmaid_core::privileged::{Request, Response, BACKUP_DIR, MAX_REQUEST_BYTES};
+
+const VERBS: &[&str] = &["hosts-write"];
+/// Previous versions kept per file.
+const KEEP_BACKUPS: usize = 10;
+
+fn main() {
+    let response = run().unwrap_or_else(|message| Response {
+        ok: false,
+        message,
+        backup: None,
+    });
+    let ok = response.ok;
+    println!(
+        "{}",
+        serde_json::to_string(&response).unwrap_or_else(|_| "{\"ok\":false}".into())
+    );
+    std::process::exit(if ok { 0 } else { 1 });
+}
+
+fn run() -> Result<Response, String> {
+    // Only pkexec may start the helper: root, with the caller's uid in PKEXEC_UID.
+    if unsafe { libc::geteuid() } != 0 {
+        return Err("tuxmaid-helper must be started by pkexec".into());
+    }
+    let caller: u32 = std::env::var("PKEXEC_UID")
+        .ok()
+        .and_then(|uid| uid.parse().ok())
+        .ok_or("tuxmaid-helper must be started by pkexec")?;
+    if caller == 0 {
+        return Err("TuxMaid never acts for root".into());
+    }
+    unsafe {
+        libc::umask(0o022);
+    }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let [verb] = args.as_slice() else {
+        return Err("expected exactly one verb".into());
+    };
+    if !VERBS.contains(&verb.as_str()) {
+        return Err(format!("unknown verb {verb:?}"));
+    }
+    let mut body = Vec::new();
+    std::io::stdin()
+        .take(MAX_REQUEST_BYTES as u64 + 1)
+        .read_to_end(&mut body)
+        .map_err(|e| e.to_string())?;
+    if body.len() > MAX_REQUEST_BYTES {
+        return Err("the request is too large".into());
+    }
+    let request: Request =
+        serde_json::from_slice(&body).map_err(|e| format!("bad request: {e}"))?;
+    if request.verb() != verb {
+        return Err("the request does not match the authorized verb".into());
+    }
+    match request {
+        Request::HostsWrite {
+            expected_sha256,
+            contents,
+        } => hosts_write(
+            Path::new(tuxmaid_core::hosts::HOSTS_PATH),
+            Path::new(BACKUP_DIR),
+            &expected_sha256,
+            &contents,
+        ),
+    }
+}
+
+/// Replace the hosts file at `hosts` with `contents` if it still hashes to `expected_sha256`,
+/// keeping its permissions and owner and saving the previous version in `backups`.
+fn hosts_write(
+    hosts: &Path,
+    backups: &Path,
+    expected_sha256: &str,
+    contents: &str,
+) -> Result<Response, String> {
+    use tuxmaid_core::atomic::{sha256_hex, write_atomic, Expected};
+    let current =
+        std::fs::read(hosts).map_err(|e| format!("cannot read {}: {e}", hosts.display()))?;
+    if sha256_hex(&current) != expected_sha256 {
+        return Err(format!(
+            "{} changed since it was reviewed; nothing was written",
+            hosts.display()
+        ));
+    }
+    let current_text = String::from_utf8(current.clone())
+        .map_err(|_| format!("{} is not UTF-8 text; nothing was written", hosts.display()))?;
+    tuxmaid_core::hosts::validate_replacement(&current_text, contents)?;
+    let backup = save_backup(backups, "hosts", &current)?;
+    write_atomic(
+        hosts,
+        contents.as_bytes(),
+        0o644,
+        &Expected::Content(expected_sha256.to_string()),
+    )
+    .map_err(|e| format!("{} was not changed: {e}", hosts.display()))?;
+    Ok(Response {
+        ok: true,
+        message: format!("{} updated", hosts.display()),
+        backup: Some(backup),
+    })
+}
+
+/// Write `bytes` as a new backup `<name>-<seconds>.bak` in `dir` (created 0755 if missing), and
+/// keep only the newest [`KEEP_BACKUPS`].
+fn save_backup(dir: &Path, name: &str, bytes: &[u8]) -> Result<String, String> {
+    use tuxmaid_core::atomic::{write_atomic, Expected};
+    if !dir.exists() {
+        std::fs::create_dir_all(dir)
+            .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .map_err(|e| e.to_string())?;
+    }
+    let meta = std::fs::symlink_metadata(dir).map_err(|e| e.to_string())?;
+    if !meta.is_dir() || meta.file_type().is_symlink() {
+        return Err(format!("{} is not a directory", dir.display()));
+    }
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs();
+    let mut path = dir.join(format!("{name}-{seconds}.bak"));
+    let mut attempt = 1;
+    while path.exists() {
+        path = dir.join(format!("{name}-{seconds}-{attempt}.bak"));
+        attempt += 1;
+    }
+    write_atomic(&path, bytes, 0o644, &Expected::Absent)
+        .map_err(|e| format!("the backup could not be written, so nothing was changed: {e}"))?;
+    prune_backups(dir, name);
+    Ok(path.display().to_string())
+}
+
+fn prune_backups(dir: &Path, name: &str) {
+    let prefix = format!("{name}-");
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut backups: Vec<(std::time::SystemTime, std::path::PathBuf)> = entries
+        .flatten()
+        .filter(|entry| {
+            let file = entry.file_name().to_string_lossy().to_string();
+            file.starts_with(&prefix) && file.ends_with(".bak")
+        })
+        .filter_map(|entry| {
+            let meta = std::fs::symlink_metadata(entry.path()).ok()?;
+            if !meta.is_file() {
+                return None;
+            }
+            Some((meta.modified().ok()?, entry.path()))
+        })
+        .collect();
+    backups.sort();
+    while backups.len() > KEEP_BACKUPS {
+        let (_, oldest) = backups.remove(0);
+        let _ = std::fs::remove_file(oldest);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tuxmaid_core::atomic::sha256_hex;
+
+    const HOSTS: &str = "127.0.0.1 localhost\n::1 localhost\n127.0.1.1 workstation\n";
+
+    fn fixture() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        let hosts = root.join("hosts");
+        std::fs::write(&hosts, HOSTS).unwrap();
+        (dir, hosts, root.join("backups"))
+    }
+
+    #[test]
+    fn a_reviewed_change_is_written_with_a_backup() {
+        let (_dir, hosts, backups) = fixture();
+        let new = format!("{HOSTS}10.0.0.5\tnas\n");
+        let response = hosts_write(&hosts, &backups, &sha256_hex(HOSTS.as_bytes()), &new).unwrap();
+        assert!(response.ok);
+        assert_eq!(std::fs::read_to_string(&hosts).unwrap(), new);
+        let backup = response.backup.unwrap();
+        assert_eq!(std::fs::read_to_string(backup).unwrap(), HOSTS);
+    }
+
+    #[test]
+    fn a_file_changed_since_review_is_not_written() {
+        let (_dir, hosts, backups) = fixture();
+        std::fs::write(&hosts, format!("{HOSTS}10.9.9.9 other\n")).unwrap();
+        let error = hosts_write(
+            &hosts,
+            &backups,
+            &sha256_hex(HOSTS.as_bytes()),
+            &format!("{HOSTS}10.0.0.5 nas\n"),
+        )
+        .unwrap_err();
+        assert!(error.contains("changed since it was reviewed"), "{error}");
+        assert!(std::fs::read_to_string(&hosts).unwrap().contains("other"));
+        assert!(!backups.exists(), "nothing is written, not even a backup");
+    }
+
+    #[test]
+    fn the_localhost_entries_cannot_be_dropped() {
+        let (_dir, hosts, backups) = fixture();
+        let error = hosts_write(
+            &hosts,
+            &backups,
+            &sha256_hex(HOSTS.as_bytes()),
+            "127.0.1.1 workstation\n",
+        )
+        .unwrap_err();
+        assert!(error.contains("protected"), "{error}");
+        assert_eq!(std::fs::read_to_string(&hosts).unwrap(), HOSTS);
+    }
+
+    #[test]
+    fn only_the_newest_backups_are_kept() {
+        let (_dir, hosts, backups) = fixture();
+        let mut current = HOSTS.to_string();
+        for i in 0..(KEEP_BACKUPS + 3) {
+            let next = format!("{current}10.0.0.{i} host{i}\n");
+            hosts_write(&hosts, &backups, &sha256_hex(current.as_bytes()), &next).unwrap();
+            current = next;
+        }
+        assert_eq!(std::fs::read_dir(&backups).unwrap().count(), KEEP_BACKUPS);
+    }
+}

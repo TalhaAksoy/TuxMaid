@@ -24,6 +24,7 @@ use crate::views::downloads::{
 use crate::views::duplicates::{render_duplicates_view, DuplicateAction, DuplicateFinderViewState};
 use crate::views::hardware::{render_hardware_view, HardwareAction};
 use crate::views::history::{render_history_view, HistoryAction, HistoryViewState};
+use crate::views::hosts::{render_hosts_view, HostsAction, HostsViewState};
 use crate::views::large_files::{render_large_files_view, LargeFilesAction, LargeFilesViewState};
 use crate::views::memory::{render_memory_view, MemoryAction, MemoryViewState};
 use crate::views::monitor::{render_monitor_view, MonitorAction};
@@ -127,6 +128,7 @@ enum WorkerMessage {
     ServiceJournalLoaded(String, Result<String, String>),
     ReviewStaged(Box<Result<StagedOperation, String>>),
     StartupLoaded(Vec<tuxmaid_linux::autostart::AutostartEntry>),
+    HostsLoaded(Result<String, String>, Vec<(String, String)>),
     PackagesLoaded(
         Vec<(
             tuxmaid_linux::packages::Manager,
@@ -201,6 +203,7 @@ pub struct TuxMaidGuiApp {
     pub services_state: ServicesViewState,
     pub startup_state: StartupViewState,
     pub packages_state: PackagesViewState,
+    pub hosts_state: HostsViewState,
     /// How many Storage Treemap walks were started; lets tests observe a rescan even when the
     /// walk already finished before the assertion runs.
     #[cfg(test)]
@@ -261,6 +264,7 @@ impl TuxMaidGuiApp {
             services_state: ServicesViewState::default(),
             startup_state: StartupViewState::default(),
             packages_state: PackagesViewState::default(),
+            hosts_state: HostsViewState::default(),
             #[cfg(test)]
             treemap_scans_started: 0,
             system_monitor: Arc::new(std::sync::Mutex::new(
@@ -571,6 +575,45 @@ impl TuxMaidGuiApp {
                 });
             }
         }
+    }
+
+    fn start_hosts_load(&mut self, ctx: &egui::Context) {
+        if self.hosts_state.loading {
+            return;
+        }
+        self.hosts_state.loading = true;
+        self.invalidate_reviews_for("hosts");
+        self.spawn(ctx, |tx| {
+            let text = std::fs::read_to_string(tuxmaid_core::hosts::HOSTS_PATH)
+                .map_err(|e| format!("{}: {e}", tuxmaid_core::hosts::HOSTS_PATH));
+            let mut backups: Vec<(String, String)> =
+                std::fs::read_dir(tuxmaid_core::privileged::BACKUP_DIR)
+                    .map(|entries| {
+                        entries
+                            .flatten()
+                            .filter_map(|entry| {
+                                let name = entry.file_name().to_string_lossy().to_string();
+                                (name.starts_with("hosts-") && name.ends_with(".bak"))
+                                    .then(|| (entry.path().display().to_string(), name))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+            backups.sort();
+            let _ = tx.send(WorkerMessage::HostsLoaded(text, backups));
+        });
+    }
+
+    fn stage_hosts(&mut self, contents: Result<String, String>, ctx: &egui::Context) {
+        self.spawn(ctx, move |tx| {
+            let staged = contents.and_then(|contents| {
+                std::panic::catch_unwind(|| {
+                    OperationService::default().stage_hosts_change(contents)
+                })
+                .unwrap_or_else(|_| Err("hosts staging panicked".into()))
+            });
+            let _ = tx.send(WorkerMessage::ReviewStaged(Box::new(staged)));
+        });
     }
 
     fn start_packages_load(&mut self, ctx: &egui::Context) {
@@ -1279,6 +1322,9 @@ impl TuxMaidGuiApp {
                     self.startup_state.loaded = true;
                     self.startup_state.entries = entries;
                 }
+                WorkerMessage::HostsLoaded(text, backups) => {
+                    self.hosts_state.set_loaded(text, backups);
+                }
                 WorkerMessage::PackagesLoaded(inventories) => {
                     self.packages_state.loading = false;
                     self.packages_state.loaded = true;
@@ -1453,6 +1499,7 @@ impl TuxMaidGuiApp {
             NavTab::Services => self.services_state.loading,
             NavTab::Startup => self.startup_state.loading,
             NavTab::Packages => self.packages_state.loading,
+            NavTab::Hosts => self.hosts_state.loading,
             NavTab::Settings => false,
         };
         if busy {
@@ -1485,6 +1532,7 @@ impl TuxMaidGuiApp {
             NavTab::Services => self.start_services_load(ctx),
             NavTab::Startup => self.start_startup_load(ctx),
             NavTab::Packages => self.start_packages_load(ctx),
+            NavTab::Hosts => self.start_hosts_load(ctx),
             NavTab::Settings => {}
         }
     }
@@ -1510,6 +1558,7 @@ impl TuxMaidGuiApp {
             ("browser", NavTab::BrowserPrivacy) => self.start_browser_scan(ctx),
             ("restore", NavTab::History) => self.start_history_load(ctx),
             ("smart", NavTab::Hardware) => self.start_hardware_load(ctx),
+            ("hosts", NavTab::Hosts) => self.start_hosts_load(ctx),
             ("startup", NavTab::Startup) => {
                 self.startup_state.new_name.clear();
                 self.startup_state.new_exec.clear();
@@ -1542,6 +1591,7 @@ impl TuxMaidGuiApp {
             NavTab::Services => self.start_services_load(ctx),
             NavTab::Startup => self.start_startup_load(ctx),
             NavTab::Packages => self.start_packages_load(ctx),
+            NavTab::Hosts => self.start_hosts_load(ctx),
             _ => {}
         }
     }
@@ -2114,6 +2164,23 @@ impl TuxMaidGuiApp {
                             self.language,
                         ) {
                             self.start_packages_load(ctx);
+                        }
+                    }
+                    NavTab::Hosts => {
+                        match render_hosts_view(
+                            ui,
+                            &self.theme_mode,
+                            &mut self.hosts_state,
+                            self.language,
+                        ) {
+                            HostsAction::None => {}
+                            HostsAction::Refresh => self.start_hosts_load(ctx),
+                            HostsAction::Review(contents) => self.stage_hosts(Ok(contents), ctx),
+                            HostsAction::RestoreBackup(path) => {
+                                let contents = std::fs::read_to_string(&path)
+                                    .map_err(|e| format!("{path}: {e}"));
+                                self.stage_hosts(contents, ctx);
+                            }
                         }
                     }
                     NavTab::Settings => {

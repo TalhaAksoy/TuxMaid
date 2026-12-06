@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  TuxMaid's root helper. pkexec matches an action by the helper's path and its first argument,
+  so each verb has its own action: authorizing one never authorizes another. Every action asks
+  for an administrator password each time (no "keep"), because each one changes the system.
+-->
+<policyconfig>
+  <vendor>DevOpen.io</vendor>
+  <vendor_url>https://github.com/TalhaAksoy/TuxMaid</vendor_url>
+
+  <action id="io.devopen.tuxmaid.hosts-write">
+    <description>Change the hosts file</description>
+    <description xml:lang="tr">Hosts dosyasını değiştir</description>
+    <message>Authentication is required to apply the reviewed change to /etc/hosts</message>
+    <message xml:lang="tr">İncelenen değişikliği /etc/hosts dosyasına uygulamak için kimlik doğrulama gerekiyor</message>
+    <icon_name>io.devopen.tuxmaid</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/tuxmaid/tuxmaid-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">hosts-write</annotate>
+  </action>
+</policyconfig>

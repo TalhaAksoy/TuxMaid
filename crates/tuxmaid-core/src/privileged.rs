@@ -1,0 +1,103 @@
+//! The request/response protocol between TuxMaid and `tuxmaid-helper`, its root helper.
+//!
+//! TuxMaid itself never runs as root. A change that needs root goes through `pkexec` to the helper
+//! installed at [`HELPER_PATH`]. Every verb has its own polkit action (see
+//! `packaging/linux/io.devopen.tuxmaid.policy`), so authorizing one never authorizes another. The
+//! request carries what the user reviewed (for a file, the SHA-256 of the content the review was
+//! computed from); the helper checks it again as root and refuses on any difference. There is no
+//! verb that takes a command, a path or free-form arguments.
+
+use serde::{Deserialize, Serialize};
+
+pub const HELPER_PATH: &str = "/usr/lib/tuxmaid/tuxmaid-helper";
+/// Where the helper keeps the previous versions of files it replaced.
+pub const BACKUP_DIR: &str = "/var/lib/tuxmaid/backups";
+/// The most bytes a request may have.
+pub const MAX_REQUEST_BYTES: usize = 4 * 1024 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "verb", rename_all = "kebab-case")]
+pub enum Request {
+    /// Replace `/etc/hosts` with `contents`, only if it still hashes to `expected_sha256`.
+    HostsWrite {
+        expected_sha256: String,
+        contents: String,
+    },
+}
+
+impl Request {
+    /// The verb, which is also the helper's only argument and selects the polkit action.
+    pub fn verb(&self) -> &'static str {
+        match self {
+            Self::HostsWrite { .. } => "hosts-write",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Response {
+    pub ok: bool,
+    pub message: String,
+    /// Where the previous version was saved, for changes that replace a file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup: Option<String>,
+}
+
+/// Why a helper call did not produce a response.
+pub fn describe_pkexec_status(status: i32) -> &'static str {
+    match status {
+        126 => "authorization was refused or cancelled; nothing was changed",
+        127 => "authorization is not available (no authentication agent, or the helper is not installed); nothing was changed",
+        _ => "the helper failed",
+    }
+}
+
+/// Run one request through `pkexec` and the installed helper. Waits for the user's answer in the
+/// authentication dialog.
+pub fn run_helper(request: &Request) -> Result<Response, String> {
+    use std::time::Duration;
+    use tuxmaid_linux::command::{run, CommandSpec};
+    if !std::path::Path::new(HELPER_PATH).is_file() {
+        return Err(format!(
+            "the privileged helper is not installed at {HELPER_PATH}; install TuxMaid from a package to make system changes"
+        ));
+    }
+    let body = serde_json::to_vec(request).map_err(|e| e.to_string())?;
+    let spec = CommandSpec::system("pkexec")
+        .ok_or_else(|| "pkexec (polkit) is not installed".to_string())?
+        .args([HELPER_PATH, request.verb()])
+        .stdin(body)
+        .timeout(Duration::from_secs(300))
+        .output_limit(256 * 1024);
+    let output = run(&spec).map_err(|error| error.to_string())?;
+    match serde_json::from_str::<Response>(output.stdout.trim()) {
+        Ok(response) => Ok(response),
+        Err(_) if output.status == 126 || output.status == 127 => {
+            Err(describe_pkexec_status(output.status).to_string())
+        }
+        Err(_) => Err(format!(
+            "{}: {}",
+            describe_pkexec_status(output.status),
+            output.stderr.trim()
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_request_names_its_verb_and_round_trips() {
+        let request = Request::HostsWrite {
+            expected_sha256: "ab".repeat(32),
+            contents: "127.0.0.1 localhost\n".into(),
+        };
+        assert_eq!(request.verb(), "hosts-write");
+        let json = serde_json::to_string(&request).unwrap();
+        assert!(json.contains("\"verb\":\"hosts-write\""));
+        assert_eq!(serde_json::from_str::<Request>(&json).unwrap(), request);
+        // An unknown verb or an extra command field is not a request.
+        assert!(serde_json::from_str::<Request>(r#"{"verb":"run","command":"rm -rf /"}"#).is_err());
+    }
+}

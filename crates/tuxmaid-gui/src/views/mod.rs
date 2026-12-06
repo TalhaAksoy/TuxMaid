@@ -6,6 +6,7 @@ pub mod downloads;
 pub mod duplicates;
 pub mod hardware;
 pub mod history;
+pub mod hosts;
 pub mod large_files;
 pub mod memory;
 pub mod monitor;

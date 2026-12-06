@@ -5,7 +5,7 @@ Priority: optional
 Architecture: amd64
 Maintainer: DevOpen.io <maintainer@devopen.invalid>
 Installed-Size: @SIZE@
-Depends: libc6 (>= 2.35), libgcc-s1, libwayland-client0, libxkbcommon0, libx11-6, libxcursor1, libxi6, libxrandr2, libvulkan1, libegl1, hicolor-icon-theme
+Depends: libc6 (>= 2.35), libgcc-s1, libwayland-client0, libxkbcommon0, libx11-6, libxcursor1, libxi6, libxrandr2, libvulkan1, libegl1, hicolor-icon-theme, pkexec | policykit-1
 Recommends: udisks2, fontconfig
 Suggests: xdg-utils
 Homepage: https://github.com/TalhaAksoy/TuxMaid

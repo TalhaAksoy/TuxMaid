@@ -63,12 +63,14 @@ for kind in $kinds; do
                 . \$HOME/.cargo/env
                 tar -xzf /work/tuxmaid-*.tar.gz
                 cd tuxmaid-*/
-                cargo build --release --locked -q -p tuxmaid-gui
+                cargo build --release --locked -q -p tuxmaid-gui -p tuxmaid-helper
             "
             src=$(ls -d /home/builder/tuxmaid-*/)
             version=$(sed -n "s/^version = \"\(.*\)\"/\1/p" "$src/Cargo.toml" | head -n 1)
             pkg=/tmp/tuxmaid_${version}_amd64
             install -Dm755 "$src/target/release/tuxmaid" "$pkg/usr/bin/tuxmaid"
+            install -Dm755 "$src/target/release/tuxmaid-helper" "$pkg/usr/lib/tuxmaid/tuxmaid-helper"
+            install -Dm644 "$src/packaging/linux/io.devopen.tuxmaid.policy" "$pkg/usr/share/polkit-1/actions/io.devopen.tuxmaid.policy"
             install -Dm644 "$src/packaging/linux/io.devopen.tuxmaid.desktop" "$pkg/usr/share/applications/io.devopen.tuxmaid.desktop"
             install -Dm644 "$src/packaging/linux/io.devopen.tuxmaid.metainfo.xml" "$pkg/usr/share/metainfo/io.devopen.tuxmaid.metainfo.xml"
             install -Dm644 "$src/packaging/icons/io.devopen.tuxmaid.svg" "$pkg/usr/share/icons/hicolor/scalable/apps/io.devopen.tuxmaid.svg"
@@ -78,7 +80,7 @@ for kind in $kinds; do
             install -Dm644 /packaging/deb/copyright "$pkg/usr/share/doc/tuxmaid/copyright"
             gzip -9n -c /packaging/deb/changelog > /tmp/changelog.gz
             install -Dm644 /tmp/changelog.gz "$pkg/usr/share/doc/tuxmaid/changelog.Debian.gz"
-            strip --strip-unneeded "$pkg/usr/bin/tuxmaid"
+            strip --strip-unneeded "$pkg/usr/bin/tuxmaid" "$pkg/usr/lib/tuxmaid/tuxmaid-helper"
             mkdir -p "$pkg/DEBIAN"
             size=$(du -sk --exclude=DEBIAN "$pkg" | cut -f1)
             sed -e "s/@VERSION@/$version-1/" -e "s/@SIZE@/$size/" /packaging/deb/control > "$pkg/DEBIAN/control"

@@ -61,7 +61,9 @@ impl Driver {
 
     fn frame(&mut self, events: Vec<Event>) {
         let input = egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1180.0, 790.0))),
+            // Tall enough that every sidebar entry is on screen; the workflows, not the sidebar's
+            // scrolling, are under test here.
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1180.0, 1000.0))),
             events,
             ..Default::default()
         };

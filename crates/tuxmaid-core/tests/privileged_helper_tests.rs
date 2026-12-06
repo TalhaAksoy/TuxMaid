@@ -1,0 +1,86 @@
+//! The whole privileged chain — review → single-use token → pkexec → polkit → `tuxmaid-helper` →
+//! audit — against a real polkit, inside the disposable container that
+//! `scripts/test-system-services.sh` boots. The helper and its policy are installed there at their
+//! real paths; the container's own `/etc/hosts` is the file changed. Refuses to run elsewhere.
+
+#[path = "support/isolated_home.rs"]
+mod isolated_home;
+
+use tuxmaid_core::operations::OperationService;
+
+const HOSTS: &str = "/etc/hosts";
+const MARKER: &str = "tuxmaid-helper-test";
+
+fn phase() -> String {
+    assert!(
+        std::path::Path::new("/.dockerenv").exists(),
+        "privileged helper tests run only inside the disposable container"
+    );
+    assert_ne!(
+        unsafe { libc::geteuid() },
+        0,
+        "the tests run as an ordinary user"
+    );
+    std::env::var("TUXMAID_POLKIT_PHASE").expect("run through scripts/test-system-services.sh")
+}
+
+#[test]
+#[ignore = "changes /etc/hosts through pkexec; run scripts/test-system-services.sh"]
+fn a_hosts_change_follows_the_polkit_decision_for_its_own_action() {
+    const TEST_NAME: &str = "a_hosts_change_follows_the_polkit_decision_for_its_own_action";
+    let phase = phase();
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    assert!(tuxmaid_core::reporting::AuditLogger::default()
+        .log_file
+        .starts_with(isolated_home::home()));
+    let before = std::fs::read_to_string(HOSTS).unwrap();
+    let line = format!("10.77.0.{}\t{MARKER}-{phase}", before.lines().count() % 250);
+    let next = format!("{}{}\n", before, line);
+    let service = OperationService::default();
+    let staged = service
+        .stage_hosts_change(next.clone())
+        .expect("staging needs no authorization");
+    assert_eq!(staged.plan().items.len(), 1);
+    let outcome = service.execute(staged, false);
+    let after = std::fs::read_to_string(HOSTS).unwrap();
+    match phase.as_str() {
+        // No rule (administrator authentication, no agent), a deny rule, and an allow rule for a
+        // *different* action must all leave the file untouched.
+        "no-agent" | "deny" | "allow" | "no-reload" => {
+            assert!(outcome.is_err(), "{phase}: {outcome:?}");
+            assert_eq!(after, before, "{phase}: nothing was written");
+        }
+        "hosts-allow" => {
+            let report = outcome.expect("authorized");
+            assert_eq!(report.failed, 0, "{:?}", report.details);
+            assert_eq!(after, next, "exactly the reviewed content");
+            let backup = report
+                .details
+                .iter()
+                .find_map(|d| d.strip_prefix("previous version saved as "))
+                .expect("a backup is reported");
+            assert_eq!(std::fs::read_to_string(backup).unwrap(), before);
+            let meta = std::fs::metadata(HOSTS).unwrap();
+            use std::os::unix::fs::{MetadataExt, PermissionsExt};
+            assert_eq!(meta.uid(), 0, "still owned by root");
+            assert_eq!(meta.permissions().mode() & 0o777, 0o644);
+        }
+        other => panic!("unknown phase {other}"),
+    }
+}
+
+#[test]
+#[ignore = "needs the disposable container; run scripts/test-system-services.sh"]
+fn the_helper_refuses_requests_that_do_not_come_through_pkexec() {
+    phase();
+    // Run directly (not through pkexec) the helper must refuse, whatever it is asked.
+    let output = std::process::Command::new(tuxmaid_core::privileged::HELPER_PATH)
+        .arg("hosts-write")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("helper installed");
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("must be started by pkexec"));
+}

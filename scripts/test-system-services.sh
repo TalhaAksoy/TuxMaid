@@ -17,10 +17,16 @@ cd "$root"
 image=${TUXMAID_TEST_IMAGE:-archlinux:latest}
 name=tuxmaid-system-test-$$
 
-binary=$(cargo test -p tuxmaid-core --test system_service_tests --no-run --message-format=json 2>/dev/null \
-    | grep '"profile":{[^}]*"test":true' \
-    | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | head -n 1)
-[ -n "$binary" ] || { echo "test binary was not built" >&2; exit 2; }
+test_binary() {
+    cargo test -p tuxmaid-core --test "$1" --no-run --message-format=json 2>/dev/null \
+        | grep '"profile":{[^}]*"test":true' \
+        | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | head -n 1
+}
+binary=$(test_binary system_service_tests)
+helper_tests=$(test_binary privileged_helper_tests)
+cargo build -q -p tuxmaid-helper
+helper="$root/target/debug/tuxmaid-helper"
+[ -n "$binary" ] && [ -n "$helper_tests" ] && [ -x "$helper" ] || { echo "test binaries were not built" >&2; exit 2; }
 
 cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
 trap cleanup EXIT INT TERM
@@ -28,6 +34,9 @@ trap cleanup EXIT INT TERM
 docker run -d --name "$name" --privileged --cgroupns=host \
     -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
     -v "$binary:/opt/tuxmaid/system_service_tests:ro" \
+    -v "$helper_tests:/opt/tuxmaid/privileged_helper_tests:ro" \
+    -v "$helper:/opt/tuxmaid/tuxmaid-helper:ro" \
+    -v "$root/packaging/linux/io.devopen.tuxmaid.policy:/opt/tuxmaid/io.devopen.tuxmaid.policy:ro" \
     "$image" sh -c 'pacman -Sy --noconfirm --needed polkit >/dev/null 2>&1 && exec /usr/lib/systemd/systemd' >/dev/null
 
 in_ctr() { docker exec "$name" sh -eu -c "$1"; }
@@ -51,6 +60,15 @@ ExecStart=/usr/bin/sleep infinity
 WantedBy=multi-user.target
 EOF
     systemctl daemon-reload
+    # Docker bind-mounts /etc/hosts; a real system has a plain file there, which the atomic
+    # rename needs (over a mount point it fails closed with EBUSY).
+    if mountpoint -q /etc/hosts; then
+        cp /etc/hosts /tmp/hosts.orig && umount /etc/hosts && cp /tmp/hosts.orig /etc/hosts
+        chmod 0644 /etc/hosts
+    fi
+    # The helper and its policy at the paths a package installs them to.
+    install -Dm755 /opt/tuxmaid/tuxmaid-helper /usr/lib/tuxmaid/tuxmaid-helper
+    install -Dm644 /opt/tuxmaid/io.devopen.tuxmaid.policy /usr/share/polkit-1/actions/io.devopen.tuxmaid.policy
 '
 
 reset_fixture() { in_ctr 'systemctl enable --now tuxmaid-fixture.service >/dev/null 2>&1'; }
@@ -63,27 +81,35 @@ set_rule() {
         if [ -n "$rule" ]; then
             printf "%s\n" "$rule" > /etc/polkit-1/rules.d/50-tuxmaid-test.rules
         fi
+        systemctl reset-failed polkit.service 2>/dev/null || true
         systemctl restart polkit.service'
 }
 
+# Run the given test binaries (names under /opt/tuxmaid) as the test user in one polkit phase.
 run_phase() {
     phase=$1
+    shift
     reset_fixture
     echo "-- phase $phase"
-    out=$(docker exec "$name" setpriv --reuid=1000 --regid=1000 --init-groups env -i \
-        PATH=/usr/bin:/bin HOME=/home/tester TMPDIR=/tmp TUXMAID_POLKIT_PHASE="$phase" \
-        /opt/tuxmaid/system_service_tests --ignored --test-threads=1 --nocapture 2>&1) && rc=0 || rc=$?
-    if [ $rc = 0 ]; then
-        printf '%s\n' "$out" | grep -E '^test |test result|RELOAD_DENIAL'
-    else
-        printf '%s\n' "$out" | grep -v '^$' | tail -n 25
-    fi
-    return $rc
+    phase_status=0
+    for tests in "$@"; do
+        out=$(docker exec "$name" setpriv --reuid=1000 --regid=1000 --init-groups env -i \
+            PATH=/usr/bin:/bin HOME=/home/tester TMPDIR=/tmp TUXMAID_POLKIT_PHASE="$phase" \
+            "/opt/tuxmaid/$tests" --ignored --test-threads=1 --nocapture 2>&1) && rc=0 || rc=$?
+        if [ $rc = 0 ]; then
+            printf '%s\n' "$out" | grep -E '^test |test result|RELOAD_DENIAL'
+        else
+            printf '%s\n' "$out" | grep -v '^$' | tail -n 25
+            phase_status=1
+        fi
+    done
+    return $phase_status
 }
+both="system_service_tests privileged_helper_tests"
 
 status=0
 set_rule </dev/null
-run_phase no-agent || status=1
+run_phase no-agent $both || status=1
 
 set_rule <<'EOF'
 polkit.addRule(function(action, subject) {
@@ -92,7 +118,7 @@ polkit.addRule(function(action, subject) {
     }
 });
 EOF
-run_phase deny || status=1
+run_phase deny $both || status=1
 
 set_rule <<'EOF'
 polkit.addRule(function(action, subject) {
@@ -108,7 +134,7 @@ polkit.addRule(function(action, subject) {
     return polkit.Result.NOT_HANDLED;
 });
 EOF
-run_phase allow || status=1
+run_phase allow $both || status=1
 
 set_rule <<'EOF'
 polkit.addRule(function(action, subject) {
@@ -118,7 +144,18 @@ polkit.addRule(function(action, subject) {
     return polkit.Result.NOT_HANDLED;
 });
 EOF
-run_phase no-reload || status=1
+run_phase no-reload $both || status=1
+
+# Only the hosts action is allowed: the hosts change goes through, nothing else is unlocked.
+set_rule <<'EOF'
+polkit.addRule(function(action, subject) {
+    if (subject.user == "tester" && action.id == "io.devopen.tuxmaid.hosts-write") {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
+EOF
+run_phase hosts-allow privileged_helper_tests || status=1
 
 echo "system service verification: $([ $status = 0 ] && echo passed || echo FAILED)"
 exit $status

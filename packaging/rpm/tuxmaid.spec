@@ -16,6 +16,7 @@ BuildRequires:  gcc
 # only glibc and libgcc.
 # These are dlopen()ed, so rpm cannot see them; they are required by soname.
 Requires:       hicolor-icon-theme
+Requires:       polkit
 Requires:       libwayland-client.so.0()(64bit)
 Requires:       libxkbcommon.so.0()(64bit)
 Requires:       libX11.so.6()(64bit)
@@ -39,13 +40,16 @@ autostart entries and installed packages, and never runs as root.
 %autosetup
 
 %build
-cargo build --release --locked -p tuxmaid-gui
+cargo build --release --locked -p tuxmaid-gui -p tuxmaid-helper
 
 %check
 cargo test --locked --workspace
 
 %install
 install -Dm755 target/release/tuxmaid %{buildroot}%{_bindir}/tuxmaid
+install -Dm755 target/release/tuxmaid-helper %{buildroot}%{_prefix}/lib/tuxmaid/tuxmaid-helper
+install -Dm644 packaging/linux/io.devopen.tuxmaid.policy \
+    %{buildroot}%{_datadir}/polkit-1/actions/io.devopen.tuxmaid.policy
 install -Dm644 packaging/linux/io.devopen.tuxmaid.desktop \
     %{buildroot}%{_datadir}/applications/io.devopen.tuxmaid.desktop
 install -Dm644 packaging/linux/io.devopen.tuxmaid.metainfo.xml \
@@ -61,6 +65,9 @@ done
 %license LICENSE
 %doc THIRD_PARTY_NOTICES.md README.md
 %{_bindir}/tuxmaid
+%dir %{_prefix}/lib/tuxmaid
+%{_prefix}/lib/tuxmaid/tuxmaid-helper
+%{_datadir}/polkit-1/actions/io.devopen.tuxmaid.policy
 %{_datadir}/applications/io.devopen.tuxmaid.desktop
 %{_metainfodir}/io.devopen.tuxmaid.metainfo.xml
 %{_datadir}/icons/hicolor/*/apps/io.devopen.tuxmaid.*

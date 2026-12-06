@@ -1133,6 +1133,35 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         }
         // END catalogue block: temp-inspection
 
+        // BEGIN catalogue block: hosts-editor
+        for (en, tr) in [
+            ("Hosts", "Hosts dosyası"),
+            ("Name-to-address entries in /etc/hosts. Edits change a draft; the exact difference is reviewed, then written with a backup after administrator authorization.", "/etc/hosts içindeki ad-adres kayıtları. Düzenlemeler bir taslağı değiştirir; tam fark incelenir, ardından yönetici yetkisiyle ve yedek alınarak yazılır."),
+            ("Conflicting addresses for", "Çakışan adresler:"),
+            ("Duplicate entry for", "Yinelenen kayıt:"),
+            ("Line not understood (kept as is):", "Anlaşılamayan satır (olduğu gibi korunur):"),
+            ("Edit", "Düzenle"),
+            ("Edit entry", "Kaydı düzenle"),
+            ("Add entry", "Kayıt ekle"),
+            ("IPv4 or IPv6 address", "IPv4 veya IPv6 adresi"),
+            ("Host names, separated by spaces", "Ana bilgisayar adları, boşlukla ayrılmış"),
+            ("Comment (optional)", "Açıklama (isteğe bağlı)"),
+            ("Apply to draft", "Taslağa uygula"),
+            ("Add to draft", "Taslağa ekle"),
+            ("Review changes", "Değişiklikleri incele"),
+            ("Discard draft", "Taslağı at"),
+            ("Previous versions saved by TuxMaid", "TuxMaid'in kaydettiği önceki sürümler"),
+            ("Review restore", "Geri yüklemeyi incele"),
+            ("Add line", "Satır ekle"),
+            ("Remove line", "Satırı kaldır"),
+            ("Name resolution changes for every program on this computer", "Bu bilgisayardaki her programın ad çözümlemesi değişir"),
+            ("Your desktop asks for an administrator password. The file is written only if it is still exactly the one you reviewed.", "Masaüstünüz yönetici şifresi ister. Dosya yalnızca hâlâ incelediğinizle tıpatıp aynıysa yazılır."),
+            ("The previous version is saved in /var/lib/tuxmaid/backups and can be restored from Hosts.", "Önceki sürüm /var/lib/tuxmaid/backups içine kaydedilir ve Hosts sayfasından geri yüklenebilir."),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: hosts-editor
+
         m
     });
 

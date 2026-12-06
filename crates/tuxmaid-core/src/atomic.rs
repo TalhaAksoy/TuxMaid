@@ -114,6 +114,8 @@ pub fn write_atomic(
     // A new file gets `mode`; a replacement keeps the permission bits of the file it replaces
     // (never set-id or sticky bits), so a private file never becomes readable by others.
     let mut final_mode = mode & 0o777;
+    // Owner and group of the replaced file; root keeps them (an ordinary user cannot change them).
+    let mut final_owner: Option<(libc::uid_t, libc::gid_t)> = None;
     if let Expected::Content(hash) = expected {
         let current = read_regular_file(target, 16 * 1024 * 1024)?;
         if &sha256_hex(&current) != hash {
@@ -135,6 +137,7 @@ pub fn write_atomic(
             return Err(io::Error::last_os_error());
         }
         final_mode = stat.st_mode & 0o777;
+        final_owner = Some((stat.st_uid, stat.st_gid));
     }
 
     // Temporary file next to the target, created exclusively.
@@ -171,6 +174,17 @@ pub fn write_atomic(
     } else {
         Err(io::Error::last_os_error())
     };
+    // SAFETY: fchown on the descriptor this function owns.
+    let chmod = chmod.and_then(|()| match final_owner {
+        Some((uid, gid)) if unsafe { libc::geteuid() } == 0 => {
+            if unsafe { libc::fchown(fd, uid, gid) } == 0 {
+                Ok(())
+            } else {
+                Err(io::Error::last_os_error())
+            }
+        }
+        _ => Ok(()),
+    });
     if let Err(error) = chmod
         .and_then(|()| file.write_all(contents))
         .and_then(|()| file.sync_all())
