@@ -142,11 +142,21 @@ pub struct HardwareInfo {
     pub os: OsRelease,
     pub kernel: KernelIdentity,
     pub session: SessionInfo,
+    /// SMART health from UDisks2, empty when unavailable.
+    pub drives: Vec<tuxmaid_linux::udisks::DriveHealth>,
+    /// Why drive health could not be read (UDisks2 or busctl missing), if so.
+    pub drives_error: Option<String>,
 }
 
 impl HardwareInfo {
     pub fn detect() -> Self {
+        let (drives, drives_error) = match tuxmaid_linux::udisks::read_drives() {
+            Ok(drives) => (drives, None),
+            Err(error) => (Vec::new(), Some(error)),
+        };
         Self {
+            drives,
+            drives_error,
             cpu: tuxmaid_linux::cpu::read_identity(),
             governor: tuxmaid_linux::cpu::read_governor(),
             machine: tuxmaid_linux::dmi::read(),

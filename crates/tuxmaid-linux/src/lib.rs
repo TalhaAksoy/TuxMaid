@@ -16,4 +16,5 @@ pub mod process;
 pub mod procfs;
 pub mod sensors;
 pub mod storage;
+pub mod udisks;
 pub mod xdg;

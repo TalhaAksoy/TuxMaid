@@ -8,6 +8,7 @@ use tuxmaid_linux::power::PowerSnapshot;
 use tuxmaid_linux::procfs::MemInfo;
 use tuxmaid_linux::sensors::SensorSnapshot;
 use tuxmaid_linux::storage::FilesystemUsage;
+use tuxmaid_linux::udisks::{DriveHealth, DriveSmart};
 
 /// Filesystem fill level that is worth a warning.
 pub const FILESYSTEM_WARNING_FRACTION: f32 = 0.90;
@@ -18,6 +19,8 @@ pub const BATTERY_WEAR_PERCENT: f32 = 80.0;
 /// Available memory below this share of total, together with heavy swap use, is memory pressure.
 pub const MEMORY_PRESSURE_AVAILABLE_FRACTION: f32 = 0.10;
 pub const MEMORY_PRESSURE_SWAP_FRACTION: f32 = 0.50;
+/// NVMe "percentage used" (vendor endurance estimate) at which wear is reported.
+pub const NVME_WEAR_PERCENT: u8 = 90;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
@@ -47,6 +50,18 @@ pub enum HealthWarning {
         available_fraction: f32,
         swap_used_fraction: f32,
     },
+    /// The drive itself raised a critical warning or a failing SMART assessment.
+    DriveFailing { drive: String, reasons: Vec<String> },
+    /// Media/data-integrity errors or reallocated (bad) sectors were recorded.
+    DriveErrors { drive: String, count: u64 },
+    /// Available spare at or below the vendor's threshold.
+    DriveSpareLow {
+        drive: String,
+        spare: u8,
+        threshold: u8,
+    },
+    /// Vendor endurance estimate at or above `NVME_WEAR_PERCENT`.
+    DriveWorn { drive: String, percent_used: u8 },
 }
 
 impl HealthWarning {
@@ -56,6 +71,8 @@ impl HealthWarning {
             Self::TemperatureAtThreshold { .. } => Severity::Critical,
             Self::BatteryWorn { .. } => Severity::Info,
             Self::MemoryPressure { .. } => Severity::Warning,
+            Self::DriveFailing { .. } | Self::DriveSpareLow { .. } => Severity::Critical,
+            Self::DriveErrors { .. } | Self::DriveWorn { .. } => Severity::Warning,
         }
     }
 }
@@ -68,6 +85,7 @@ pub struct HealthInputs<'a> {
     pub sensors: Option<&'a SensorSnapshot>,
     pub power: Option<&'a PowerSnapshot>,
     pub memory: Option<&'a MemInfo>,
+    pub drives: &'a [DriveHealth],
 }
 
 pub fn warnings(inputs: HealthInputs<'_>) -> Vec<HealthWarning> {
@@ -134,6 +152,63 @@ pub fn warnings(inputs: HealthInputs<'_>) -> Vec<HealthWarning> {
                     });
                 }
             }
+        }
+    }
+    for drive in inputs.drives {
+        let name = drive.model.clone().unwrap_or_else(|| {
+            drive
+                .object_path
+                .rsplit('/')
+                .next()
+                .unwrap_or("")
+                .to_string()
+        });
+        match &drive.smart {
+            DriveSmart::Nvme(nvme) => {
+                if !nvme.critical_warnings.is_empty() {
+                    out.push(HealthWarning::DriveFailing {
+                        drive: name.clone(),
+                        reasons: nvme.critical_warnings.clone(),
+                    });
+                }
+                if let Some(errors) = nvme.media_errors.filter(|e| *e > 0) {
+                    out.push(HealthWarning::DriveErrors {
+                        drive: name.clone(),
+                        count: errors,
+                    });
+                }
+                if let (Some(spare), Some(threshold)) = (nvme.available_spare, nvme.spare_threshold)
+                {
+                    if threshold > 0 && spare <= threshold {
+                        out.push(HealthWarning::DriveSpareLow {
+                            drive: name.clone(),
+                            spare,
+                            threshold,
+                        });
+                    }
+                }
+                if let Some(used) = nvme.percent_used.filter(|u| *u >= NVME_WEAR_PERCENT) {
+                    out.push(HealthWarning::DriveWorn {
+                        drive: name.clone(),
+                        percent_used: used,
+                    });
+                }
+            }
+            DriveSmart::Ata(ata) => {
+                if ata.failing == Some(true) {
+                    out.push(HealthWarning::DriveFailing {
+                        drive: name.clone(),
+                        reasons: vec!["smart-failing".into()],
+                    });
+                }
+                if let Some(bad) = ata.bad_sectors.filter(|b| *b > 0) {
+                    out.push(HealthWarning::DriveErrors {
+                        drive: name.clone(),
+                        count: bad as u64,
+                    });
+                }
+            }
+            DriveSmart::None => {}
         }
     }
     out.sort_by_key(|w| std::cmp::Reverse(w.severity()));
@@ -243,6 +318,48 @@ mod tests {
                 health_percent: 72.0
             }]
         );
+    }
+
+    #[test]
+    fn nvme_warnings_come_only_from_the_drive_report() {
+        use tuxmaid_linux::udisks::NvmeHealth;
+        let drive = |nvme: NvmeHealth| DriveHealth {
+            object_path: "/org/freedesktop/UDisks2/drives/x".into(),
+            model: Some("Disk".into()),
+            revision: None,
+            size_bytes: None,
+            rotation_rate: Some(0),
+            connection_bus: None,
+            removable: false,
+            smart: DriveSmart::Nvme(nvme),
+            smart_updated: None,
+        };
+        let healthy = [drive(NvmeHealth {
+            percent_used: Some(7),
+            available_spare: Some(100),
+            spare_threshold: Some(5),
+            media_errors: Some(0),
+            ..Default::default()
+        })];
+        assert!(warnings(HealthInputs {
+            drives: &healthy,
+            ..Default::default()
+        })
+        .is_empty());
+        let failing = [drive(NvmeHealth {
+            critical_warnings: vec!["spare".into()],
+            available_spare: Some(4),
+            spare_threshold: Some(5),
+            media_errors: Some(3),
+            percent_used: Some(95),
+            ..Default::default()
+        })];
+        let found = warnings(HealthInputs {
+            drives: &failing,
+            ..Default::default()
+        });
+        assert_eq!(found.len(), 4);
+        assert_eq!(found[0].severity(), Severity::Critical);
     }
 
     #[test]

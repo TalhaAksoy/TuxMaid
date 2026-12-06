@@ -854,10 +854,17 @@ fn every_gui_translation_key_has_turkish_entry() {
     }
 
     assert!(!keys.is_empty(), "expected extracted GUI translation keys");
-    let identical_terms: HashSet<&'static str> =
-        ["CPU", "PID", "RSS", "Flutter / Dart", "Model", "VRAM"]
-            .into_iter()
-            .collect();
+    let identical_terms: HashSet<&'static str> = [
+        "CPU",
+        "PID",
+        "RSS",
+        "Flutter / Dart",
+        "Model",
+        "VRAM",
+        "SMART",
+    ]
+    .into_iter()
+    .collect();
     let mut missing: Vec<String> = keys
         .into_iter()
         .filter(|key| !identical_terms.contains(key.as_str()))

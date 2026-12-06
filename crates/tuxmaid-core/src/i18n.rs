@@ -888,6 +888,39 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         }
         // END catalogue block: phase3-monitoring
 
+        // BEGIN catalogue block: phase3-smart
+        for (en, tr) in [
+            ("Available spare", "Kullanılabilir yedek alan"),
+            ("Bad sectors", "Bozuk sektörler"),
+            ("Critical warnings", "Kritik uyarılar"),
+            ("Data read / written", "Okunan / yazılan veri"),
+            ("Disk SMART details are in Hardware & Health.", "Disk SMART ayrıntıları Donanım ve Sağlık bölümündedir."),
+            ("Drive endurance used (vendor estimate):", "Sürücü dayanıklılığı kullanımı (üretici tahmini):"),
+            ("Drive health unavailable", "Sürücü sağlığı okunamıyor"),
+            ("Drive recorded media errors or bad sectors:", "Sürücü ortam hatası veya bozuk sektör kaydetti:"),
+            ("Drive reports a critical condition:", "Sürücü kritik bir durum bildiriyor:"),
+            ("Drive spare capacity at its threshold:", "Sürücü yedek alanı eşik değerinde:"),
+            ("Failing", "Arızalı"),
+            ("Last self-test", "Son kendi kendine test"),
+            ("Media and data integrity errors", "Ortam ve veri bütünlüğü hataları"),
+            ("No single health percentage is shown: drives do not report one. Self-tests are not started by TuxMaid in this version.", "Tek bir sağlık yüzdesi gösterilmez: sürücüler böyle bir değer bildirmez. Bu sürümde TuxMaid kendi kendine test başlatmaz."),
+            ("Not available for this drive (USB bridge or virtual disk)", "Bu sürücü için kullanılamıyor (USB köprüsü veya sanal disk)"),
+            ("Not read yet", "Henüz okunmadı"),
+            ("Passed", "Başarılı"),
+            ("Percentage used (vendor estimate)", "Kullanım yüzdesi (üretici tahmini)"),
+            ("Power cycles / unsafe shutdowns", "Güç döngüsü / güvensiz kapanma"),
+            ("Power-on hours", "Çalışma saati"),
+            ("Remaining endurance (derived estimate)", "Kalan dayanıklılık (türetilmiş tahmin)"),
+            ("SMART", "SMART"),
+            ("SMART health (UDisks2)", "SMART sağlığı (UDisks2)"),
+            ("SMART not supported", "SMART desteklenmiyor"),
+            ("SMART overall assessment", "SMART genel değerlendirmesi"),
+            ("threshold", "eşik"),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: phase3-smart
+
         m
     });
 

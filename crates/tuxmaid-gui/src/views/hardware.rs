@@ -250,7 +250,60 @@ pub fn render_hardware_view(
                     }
                 }
                 ui.add_space(space::XS);
-                ui.label(RichText::new(t("SMART health is not read yet: it needs UDisks2 or smartctl with authorization, which a later version adds.")).size(text::META).color(theme.text_secondary()));
+                ui.add_space(space::SM);
+                ui.label(RichText::new(t("SMART health (UDisks2)")).size(text::BODY).color(theme.text_primary()));
+                if let Some(error) = &hardware.drives_error {
+                    ui.label(RichText::new(format!("{}: {error}", t("Drive health unavailable"))).size(text::META).color(theme.text_secondary()));
+                }
+                for (index, drive) in hardware.drives.iter().enumerate() {
+                    let name = drive.model.clone().unwrap_or_else(|| unknown.to_string());
+                    let mut list: Vec<(&str, String)> = vec![(t("Model"), name)];
+                    if let Some(revision) = &drive.revision {
+                        list.push((t("Firmware"), revision.clone()));
+                    }
+                    match &drive.smart {
+                        tuxmaid_linux::udisks::DriveSmart::Nvme(nvme) => {
+                            list.push((t("Critical warnings"), if nvme.critical_warnings.is_empty() { t("None").to_string() } else { nvme.critical_warnings.join(", ") }));
+                            list.push((t("Temperature"), nvme.temperature_c.map(|c| format!("{c:.0} °C")).unwrap_or_else(|| unknown.to_string())));
+                            list.push((t("Power-on hours"), nvme.power_on_hours.map(|h| h.to_string()).unwrap_or_else(|| unknown.to_string())));
+                            list.push((t("Percentage used (vendor estimate)"), nvme.percent_used.map(|p| format!("{p}%")).unwrap_or_else(|| unknown.to_string())));
+                            list.push((t("Remaining endurance (derived estimate)"), nvme.remaining_endurance_estimate().map(|p| format!("{p}%")).unwrap_or_else(|| unknown.to_string())));
+                            list.push((t("Available spare"), match (nvme.available_spare, nvme.spare_threshold) {
+                                (Some(s), Some(th)) => format!("{s}% ({} {th}%)", t("threshold")),
+                                (Some(s), None) => format!("{s}%"),
+                                _ => unknown.to_string(),
+                            }));
+                            list.push((t("Data read / written"), match (nvme.data_read_bytes, nvme.data_written_bytes) {
+                                (Some(r), Some(w)) => format!("{} / {}", human_bytes(r), human_bytes(w)),
+                                _ => unknown.to_string(),
+                            }));
+                            list.push((t("Media and data integrity errors"), nvme.media_errors.map(|e| e.to_string()).unwrap_or_else(|| unknown.to_string())));
+                            list.push((t("Power cycles / unsafe shutdowns"), match (nvme.power_cycles, nvme.unsafe_shutdowns) {
+                                (Some(c), Some(u)) => format!("{c} / {u}"),
+                                _ => unknown.to_string(),
+                            }));
+                            list.push((t("Last self-test"), nvme.selftest_status.clone().unwrap_or_else(|| unknown.to_string())));
+                        }
+                        tuxmaid_linux::udisks::DriveSmart::Ata(ata) => {
+                            list.push((t("SMART overall assessment"), match ata.failing {
+                                Some(true) => t("Failing").to_string(),
+                                Some(false) => t("Passed").to_string(),
+                                None if !ata.smart_supported => t("SMART not supported").to_string(),
+                                None => t("Not read yet").to_string(),
+                            }));
+                            list.push((t("Temperature"), ata.temperature_c.map(|c| format!("{c:.0} °C")).unwrap_or_else(|| unknown.to_string())));
+                            list.push((t("Power-on hours"), ata.power_on_hours.map(|h| h.to_string()).unwrap_or_else(|| unknown.to_string())));
+                            list.push((t("Bad sectors"), ata.bad_sectors.map(|b| b.to_string()).unwrap_or_else(|| unknown.to_string())));
+                            list.push((t("Last self-test"), ata.selftest_status.clone().unwrap_or_else(|| unknown.to_string())));
+                        }
+                        tuxmaid_linux::udisks::DriveSmart::None => {
+                            list.push((t("SMART"), t("Not available for this drive (USB bridge or virtual disk)").to_string()));
+                        }
+                    }
+                    rows(ui, theme, &format!("hw_smart_{index}"), &list);
+                    ui.add_space(space::SM);
+                }
+                ui.label(RichText::new(t("No single health percentage is shown: drives do not report one. Self-tests are not started by TuxMaid in this version.")).size(text::META).color(theme.text_secondary()));
             });
 
             if let Some(live) = &state.live {

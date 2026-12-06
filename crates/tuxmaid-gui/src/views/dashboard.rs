@@ -149,6 +149,32 @@ fn warning_text(warning: &HealthWarning, language: Language) -> String {
             "{} {battery} · {health_percent:.0}%",
             t("Battery holds less than 80% of its design capacity:")
         ),
+        HealthWarning::DriveFailing { drive, reasons } => format!(
+            "{} {drive} · {}",
+            t("Drive reports a critical condition:"),
+            reasons.join(", ")
+        ),
+        HealthWarning::DriveErrors { drive, count } => {
+            format!(
+                "{} {drive} · {count}",
+                t("Drive recorded media errors or bad sectors:")
+            )
+        }
+        HealthWarning::DriveSpareLow {
+            drive,
+            spare,
+            threshold,
+        } => format!(
+            "{} {drive} · {spare}% ≤ {threshold}%",
+            t("Drive spare capacity at its threshold:")
+        ),
+        HealthWarning::DriveWorn {
+            drive,
+            percent_used,
+        } => format!(
+            "{} {drive} · {percent_used}%",
+            t("Drive endurance used (vendor estimate):")
+        ),
         HealthWarning::MemoryPressure {
             available_fraction,
             swap_used_fraction,
@@ -523,6 +549,11 @@ pub fn render_dashboard_view(
                         sensors: Some(&live.sensors),
                         power: Some(&live.power),
                         memory: sample.memory.as_ref(),
+                        drives: state
+                            .hardware
+                            .as_ref()
+                            .map(|h| h.drives.as_slice())
+                            .unwrap_or(&[]),
                     });
                     if found.is_empty() {
                         ui.horizontal(|ui| {
@@ -552,7 +583,7 @@ pub fn render_dashboard_view(
                         });
                     }
                     ui.add_space(space::XS);
-                    line(ui, theme, t("Disk SMART health is in Hardware & Health."));
+                    line(ui, theme, t("Disk SMART details are in Hardware & Health."));
                 });
             });
             ui.add_space(space::LG);
