@@ -1,6 +1,7 @@
 # Performance
 
 Measured, not estimated. Re-measure on every release candidate and record the hardware.
+`scripts/measure-performance.sh` reproduces every row marked "script" below.
 
 ## Reference system (2026-12-06)
 
@@ -9,18 +10,36 @@ Intel UHD (Raptor Lake, primary) + NVIDIA RTX 4060 Laptop (offload, driver 620.8
 KIOXIA EXCERIA G2 NVMe · CachyOS, kernel 7.3.7-2-cachyos · KDE Plasma (Wayland) · Btrfs ·
 TuxMaid 0.1.0-dev, `cargo build --release` (thin LTO).
 
-## Results
+The machine was not idle during these runs (builds and test containers were running); CPU figures
+are the TuxMaid process's own `utime+stime`, which other load does not inflate, but wall-clock
+figures such as start-up time carry that noise.
+
+## eframe/egui 0.31 → 0.38 upgrade (same machine, same script, minutes apart)
+
+| Metric | eframe 0.31 / wgpu 24 | eframe 0.38 / wgpu 30 |
+|---|---|---|
+| Cold start → first frame saved and window closed (6 runs) | 193, 194, 199, 203, 209, 269 ms | 203, 207, 213, 214, 215, 219 ms |
+| Idle CPU, Smart Clean tab, 30 s | 0.00 % | 0.00 % |
+| CPU, Dashboard visible (2 s refresh), 60 s | 0.33 % own + 0.20 % children (`nvidia-smi`) | 0.35 % own + 0.20 % children |
+| Resident memory (VmRSS / VmHWM) | 76–78 / 78–86 MiB | 80–82 / 80–87 MiB |
+| NVIDIA library or `/dev/nvidia*` opened by the release binary | none | none (Intel `renderD128`, `libvulkan_intel` only) |
+
+The differences are within run-to-run noise except memory, which is 2–6 MiB higher on 0.38.
+
+## Earlier results (0.31, still representative)
 
 | Metric | Target | Measured | Method |
 |---|---|---|---|
-| Cold start → first frame | < 2 s | 167–247 ms (6 runs) | Capture example with 0 ms delay: process start until the first viewport screenshot is saved and the window closes |
-| Idle CPU, non-monitoring tab | < 1 % | 0.07 % | Release binary, Smart Clean tab after its scan finished, `utime+stime` delta over 30 s |
-| CPU, Dashboard visible (2 s refresh, NVIDIA GPU awake) | — (live view) | 0.32 % own + 0.32 % children (`nvidia-smi`) | `utime+stime` and `cutime+cstime` over 60 s |
-| CPU, Dashboard at 1 s refresh (before tuning) | — | 0.63 % own + 0.77 % children | same; led to 2 s default and a 5 s GPU floor |
-| Resident memory | < 150 MiB | 78–83 MiB (`VmRSS`), peak 87 MiB after a Smart Clean scan | `/proc/<pid>/status` |
-| NVIDIA device opened by TuxMaid's renderer | none | none (`/proc/<pid>/fd`, `/proc/<pid>/maps`) | before the fix: `/dev/nvidia0`, libEGL_nvidia mapped, 167 MB RSS (debug) |
-| Smart Clean scan of a real home | no UI freeze | completes in < 4 s on worker thread; UI stays interactive | capture taken 4 s after launch shows completed results |
-| `nvidia-smi` query cost | — | 19 ms wall per call (20 calls) | only run while the dGPU is already awake and a monitoring tab is visible |
+| CPU, Dashboard at 1 s refresh (before tuning) | — | 0.63 % own + 0.77 % children | led to the 2 s default and a 5 s floor for `nvidia-smi` |
+| Smart Clean scan of a real home | no UI freeze | completes in < 4 s on a worker thread; the UI stays interactive | capture 4 s after launch shows completed results |
+| `nvidia-smi` query cost | — | 19 ms wall per call (20 calls) | only while the dGPU is already awake and a monitoring tab is visible |
+| Package inventory (pacman, 1 472 packages) | — | 0.57 s including `pacman -Qdtq` and the 13.4 GiB cache measurement | `package_inventory_tests` on the host |
+
+## Long monitoring run
+
+| Metric | Measured | Method |
+|---|---|---|
+| System Monitor tab visible for 30 minutes (1 800 s) | see below | script, `MONITOR_SECONDS=1800 scripts/measure-performance.sh monitor` |
 
 ## Design choices that keep it light
 
@@ -29,8 +48,9 @@ TuxMaid 0.1.0-dev, `cargo build --release` (thin LTO).
 - GPU metrics: runtime-PM status first; `nvidia-smi` at most every 5 s; nothing on a sleeping GPU.
 - The renderer requests the low-power adapter and hides an offload NVIDIA GPU on hybrid laptops.
 - One bounded worker channel (256) drained at most 64 messages per frame.
+- Long lists (services, packages) are virtualised: only visible rows are laid out.
 
 ## Not yet measured
 
-- 60 FPS interaction under load, large-directory treemap scans (> 1 M files), X11 and GNOME
-  sessions, other hardware. Do not assume targets hold there until measured.
+- 60 FPS interaction under load, large-directory treemap scans (> 1 M files), scan cancellation
+  latency, X11 and GNOME sessions, other hardware. Do not assume targets hold there until measured.

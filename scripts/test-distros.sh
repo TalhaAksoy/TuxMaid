@@ -25,6 +25,7 @@ images=${*:-ubuntu:24.04 ubuntu:22.04 debian:12 fedora:latest opensuse/tumblewee
 snapshot=$(mktemp -d)
 trap 'rm -rf "$snapshot"' EXIT
 git archive "$commit" | tar -x -C "$snapshot"
+chmod 755 "$snapshot"
 echo "commit $commit"
 
 status=0
