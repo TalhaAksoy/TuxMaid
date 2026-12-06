@@ -136,6 +136,16 @@ pub fn identity_at(dir_fd: RawFd, name: &CStr) -> io::Result<String> {
     Ok(identity)
 }
 
+/// Whether an identity can tell a recreated object from the original: it carries an inode
+/// generation or a birth time. Without either, a freed inode number reused by a new file under
+/// the same name would compare equal.
+pub fn identity_is_strong(identity: &str) -> bool {
+    identity
+        .split(':')
+        .skip(2)
+        .any(|part| part.starts_with('g') || part.starts_with('b'))
+}
+
 /// The identity of the object at `path`, measured through its pinned parent directory.
 pub fn identity_of(path: &Path) -> io::Result<String> {
     let parent = path
@@ -1165,6 +1175,18 @@ mod deletion_guard_tests {
             kind,
             mount: 0,
         }
+    }
+
+    #[test]
+    fn identity_strength_needs_a_generation_or_a_birth_time() {
+        // Captured on ext4, tmpfs, vfat and ramfs (scripts/test-filesystems.sh probe).
+        assert!(identity_is_strong(
+            "1792:37:g1406757887:b1796572605.730712544"
+        ));
+        assert!(identity_is_strong("183:2:b1796572605.731614493"));
+        assert!(identity_is_strong("1797:4:b1796572605.730000000"));
+        assert!(!identity_is_strong("186:3102891"));
+        assert!(!identity_is_strong(ABSENT_IDENTITY));
     }
 
     #[test]

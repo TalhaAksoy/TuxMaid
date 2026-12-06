@@ -120,6 +120,40 @@ impl ReviewedIdentities {
         Ok(Self(identities))
     }
 
+    /// Refuse a permanent deletion whose target is on a filesystem that reports neither an inode
+    /// generation nor a birth time (ramfs, some network and FUSE filesystems). There a file
+    /// replaced after the review could reuse the inode number and be indistinguishable from the
+    /// reviewed one. Moves to the Trash stay possible: they are recoverable.
+    fn require_strong_for_permanent(&self, kind: &OperationKind) -> Result<(), String> {
+        let permanent: Vec<PathBuf> = match kind {
+            OperationKind::Cleanup(items) => items
+                .iter()
+                .filter(|item| item.action.kind != ActionType::MoveToTrash)
+                .filter_map(|item| item.path.clone())
+                .collect(),
+            OperationKind::BrowserCaches { items } => {
+                items.iter().filter_map(|item| item.path.clone()).collect()
+            }
+            OperationKind::Developer(section) if section.action_type != "trash" => {
+                section.path.iter().map(PathBuf::from).collect()
+            }
+            _ => Vec::new(),
+        };
+        for path in permanent {
+            if let Some(identity) = self.0.get(&path) {
+                if identity != crate::fs_ops::ABSENT_IDENTITY
+                    && !crate::fs_ops::identity_is_strong(identity)
+                {
+                    return Err(format!(
+                        "{} is on a filesystem that cannot tell a replaced file from the reviewed one; permanent deletion is refused there (moving to the Trash is still possible)",
+                        path.display()
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// The identity recorded for `path`. A target the review did not measure is refused.
     fn of(&self, path: &std::path::Path) -> Result<&str, String> {
         self.0.get(path).map(String::as_str).ok_or_else(|| {
@@ -478,6 +512,7 @@ impl OperationService {
             return Err("The reviewed operation has no items".into());
         }
         let identities = ReviewedIdentities::measure(&kind)?;
+        identities.require_strong_for_permanent(&kind)?;
         // The identities are part of the plan, so they are part of what the token authorizes.
         for item in &mut plan.items {
             item.identity = identities.0.get(&PathBuf::from(&item.target)).cloned();

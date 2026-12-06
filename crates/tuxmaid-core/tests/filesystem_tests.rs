@@ -271,3 +271,72 @@ fn a_recursive_cleanup_never_enters_a_bind_mount_of_the_same_filesystem() {
         "nothing behind the bind mount may be removed"
     );
 }
+
+/// Which identity components each mounted filesystem provides, and whether a file deleted and
+/// recreated under the same name gets an identity that differs from the original. Run by
+/// `scripts/test-filesystems.sh` with `TUXMAID_FS_PROBE_DIRS` listing one directory per filesystem.
+#[test]
+#[ignore = "needs real mounts; run scripts/test-filesystems.sh"]
+fn identity_components_and_reuse_per_filesystem() {
+    let dirs =
+        std::env::var("TUXMAID_FS_PROBE_DIRS").expect("run through scripts/test-filesystems.sh");
+    for dir in dirs.split(':').filter(|d| !d.is_empty()) {
+        let dir = Path::new(dir);
+        let path = dir.join("identity-probe.bin");
+        fs::write(&path, b"first").unwrap();
+        let first = tuxmaid_core::fs_ops::identity_of(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        fs::write(&path, b"second").unwrap();
+        let second = tuxmaid_core::fs_ops::identity_of(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        let strong = tuxmaid_core::fs_ops::identity_is_strong(&first);
+        println!(
+            "PROBE {} first={first} second={second} reused_inode={} strong={strong}",
+            dir.display(),
+            first.split(':').nth(1) == second.split(':').nth(1),
+        );
+        if strong {
+            assert_ne!(
+                first,
+                second,
+                "{}: a recreated file must not match",
+                dir.display()
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs real mounts; run scripts/test-filesystems.sh"]
+fn permanent_deletion_is_refused_where_identity_is_weak() {
+    let home = home();
+    // The script mounts a ramfs (identity is device and inode only) inside the cache home.
+    let weak = home.join(".cache/weakcache");
+    let probe = weak.join("probe");
+    fs::write(&probe, b"x").unwrap();
+    let identity = tuxmaid_core::fs_ops::identity_of(&probe).unwrap();
+    fs::remove_file(&probe).unwrap();
+    assert!(
+        !tuxmaid_core::fs_ops::identity_is_strong(&identity),
+        "the fixture must be a weak-identity filesystem: {identity}"
+    );
+    // The cache folder itself is the target, as Smart Clean offers direct children of the cache
+    // home.
+    let target = weak.clone();
+    fs::write(target.join("blob"), vec![1u8; 4096]).unwrap();
+    let item = CleanupItem::new(
+        CleanupCategory::UserCaches,
+        "weakcache",
+        Some(target.clone()),
+        4096,
+        RiskLevel::Safe,
+        "test",
+        CleanupAction::remove_path(),
+    );
+    let error = match tuxmaid_core::operations::OperationService::new().stage_clean(vec![item]) {
+        Ok(_) => panic!("a permanent deletion on a weak-identity filesystem must not be staged"),
+        Err(error) => error,
+    };
+    assert!(error.contains("cannot tell a replaced file"), "{error}");
+    assert!(target.join("blob").exists());
+}

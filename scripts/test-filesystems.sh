@@ -49,9 +49,7 @@ for kind in $kinds; do
         -v "$root:$root:ro" -v "$work:/images" \
         -e KIND="$kind" -e BINARIES="$binaries" -e FS_BINARY="$fs_binary" \
         "$image" sh -eu -c '
-            if [ "$KIND" = btrfs ]; then
-                pacman -Sy --noconfirm --needed btrfs-progs >/dev/null 2>&1
-            fi
+            pacman -Sy --noconfirm --needed btrfs-progs dosfstools xfsprogs >/dev/null 2>&1
             useradd -m -u 1000 tester >/dev/null 2>&1 || true
             useradd -m -u 1001 other >/dev/null 2>&1 || true
             mkdir -p /mnt/primary
@@ -64,6 +62,18 @@ for kind in $kinds; do
             mount -o loop /images/tiny.img "$H/tiny"
             mount -o loop /images/shared.img "$H/shared"
             mount --bind "$H/bindsrc" "$H/.cache/bindcache/bound"
+            # Probe filesystems for identity components: tmpfs, vfat and XFS besides the primary.
+            mkdir -p /probe/tmpfs /probe/vfat /probe/xfs /probe/ramfs
+            mount -t ramfs ramfs /probe/ramfs && chmod 1777 /probe/ramfs
+            mkdir -p "$H/.cache/weakcache" && mount -t ramfs ramfs "$H/.cache/weakcache" && chown 1000:1000 "$H/.cache/weakcache"
+            mount -t tmpfs -o size=16m,mode=1777 tmpfs /probe/tmpfs
+            truncate -s 64M /probe-vfat.img && mkfs.vfat /probe-vfat.img >/dev/null
+            mount -o loop,uid=1000,gid=1000 /probe-vfat.img /probe/vfat
+            truncate -s 320M /probe-xfs.img && mkfs.xfs -q /probe-xfs.img
+            mount -o loop /probe-xfs.img /probe/xfs && chmod 1777 /probe/xfs
+            mkdir -p "$H/probe" && chown 1000:1000 "$H/probe"
+            PROBE="$H/probe:/probe/tmpfs:/probe/vfat:/probe/xfs:/probe/ramfs"
+            WEAK=/probe/ramfs
             chown -R 1000:1000 /mnt/primary/home /mnt/primary/tmp "$H/data" "$H/.cache" "$H/tiny"
             chmod 1777 /mnt/primary/tmp
             chown 1000:1000 "$H/bindsrc"
@@ -80,13 +90,13 @@ for kind in $kinds; do
             as_tester() {
                 setpriv --reuid=1000 --regid=1000 --clear-groups env -i \
                     PATH=/usr/bin:/bin HOME="$H" TMPDIR=/mnt/primary/tmp \
-                    TUXMAID_FS_HOME="$H" TUXMAID_FS_SUBVOLUME="$SUBVOL" "$@"
+                    TUXMAID_FS_HOME="$H" TUXMAID_FS_SUBVOLUME="$SUBVOL" TUXMAID_FS_PROBE_DIRS="$PROBE" TUXMAID_FS_WEAK_DIR="$WEAK" "$@"
             }
             echo "-- real-filesystem tests"
             if [ "$KIND" = btrfs ]; then
-                as_tester "$FS_BINARY" --include-ignored --test-threads=1 2>&1 | grep -E "^test |test result"
+                as_tester "$FS_BINARY" --include-ignored --test-threads=1 --nocapture 2>&1 | grep -A1 -E "^test |test result|^PROBE|panicked|^[a-z_ ]*error|must|refused"
             else
-                as_tester "$FS_BINARY" --include-ignored --test-threads=1 --skip nested_btrfs 2>&1 | grep -E "^test |test result"
+                as_tester "$FS_BINARY" --include-ignored --test-threads=1 --nocapture --skip nested_btrfs 2>&1 | grep -A1 -E "^test |test result|^PROBE|panicked|^[a-z_ ]*error|must|refused"
             fi
             echo "-- whole suite with fixtures on $KIND"
             failed=0
