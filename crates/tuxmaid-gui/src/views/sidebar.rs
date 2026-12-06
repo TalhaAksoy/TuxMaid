@@ -41,6 +41,7 @@ pub enum NavTab {
     Startup,
     Packages,
     Hosts,
+    Snapshots,
     Settings,
 }
 
@@ -63,6 +64,7 @@ const ANALYSIS_TABS: &[NavTab] = &[
     NavTab::LargeFiles,
     NavTab::SmartDownloads,
     NavTab::BrowserPrivacy,
+    NavTab::Snapshots,
 ];
 
 const SYSTEM_TABS: &[NavTab] = &[
@@ -95,6 +97,7 @@ impl NavTab {
                 Self::Startup => "Startup Apps",
                 Self::Packages => "Packages",
                 Self::Hosts => "Hosts",
+                Self::Snapshots => "Snapshots",
                 Self::Settings => "Settings",
             },
             language,
@@ -120,6 +123,7 @@ impl NavTab {
             Self::Startup => Icon::Startup,
             Self::Packages => Icon::Package,
             Self::Hosts => Icon::Network,
+            Self::Snapshots => Icon::HardDrive,
             Self::Settings => Icon::Settings,
         }
     }

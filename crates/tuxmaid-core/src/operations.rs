@@ -85,6 +85,14 @@ enum OperationKind {
         max_bytes: u64,
     },
     DockerBuildCache,
+    SnapshotCreate {
+        config: String,
+        description: String,
+    },
+    SnapshotDelete {
+        config: String,
+        snapshot: crate::snapshots::Snapshot,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -124,7 +132,9 @@ impl ReviewedIdentities {
             | OperationKind::PackageCacheClean(_)
             | OperationKind::PackageRemove(_)
             | OperationKind::JournalVacuum { .. }
-            | OperationKind::DockerBuildCache => Vec::new(),
+            | OperationKind::DockerBuildCache
+            | OperationKind::SnapshotCreate { .. }
+            | OperationKind::SnapshotDelete { .. } => Vec::new(),
         };
         let mut identities = std::collections::HashMap::with_capacity(targets.len());
         for target in targets {
@@ -526,6 +536,51 @@ impl OperationService {
         )
     }
 
+    /// Review creating a Snapper snapshot in `config` (of `subvolume`).
+    pub fn stage_snapshot_create(
+        &self,
+        config: &str,
+        subvolume: &str,
+        description: &str,
+    ) -> Result<StagedOperation, String> {
+        if !crate::snapshots::valid_description(description) {
+            return Err(
+                "the description must be one printable line of at most 200 characters".into(),
+            );
+        }
+        let plan = crate::review::snapshot_create_plan(config, subvolume, description);
+        self.stage(
+            plan,
+            OperationKind::SnapshotCreate {
+                config: config.to_string(),
+                description: description.to_string(),
+            },
+        )
+    }
+
+    /// Review deleting one snapshot read from Snapper. Protected snapshots are refused here and
+    /// again by the helper.
+    pub fn stage_snapshot_delete(
+        &self,
+        config: &str,
+        snapshot: crate::snapshots::Snapshot,
+    ) -> Result<StagedOperation, String> {
+        if let Some(reason) = snapshot.protected_reason() {
+            return Err(format!(
+                "snapshot {} is {reason} and is never deleted by TuxMaid",
+                snapshot.number
+            ));
+        }
+        let plan = crate::review::snapshot_delete_plan(config, &snapshot);
+        self.stage(
+            plan,
+            OperationKind::SnapshotDelete {
+                config: config.to_string(),
+                snapshot,
+            },
+        )
+    }
+
     /// Review removing Docker's unused build cache.
     pub fn stage_docker_build_cache(&self) -> Result<StagedOperation, String> {
         let reclaimable = tuxmaid_linux::managed_storage::docker_disk_usage()?
@@ -903,6 +958,35 @@ impl OperationService {
                     report
                         .details
                         .push(format!("Restored: {}", restored.display()));
+                }
+                OperationKind::SnapshotCreate {
+                    config,
+                    description,
+                } => {
+                    let response = crate::privileged::run_helper(
+                        &crate::privileged::Request::SnapshotCreate {
+                            config,
+                            description,
+                        },
+                    )?;
+                    if !response.ok {
+                        return Err(response.message);
+                    }
+                    report.details.push(response.message);
+                }
+                OperationKind::SnapshotDelete { config, snapshot } => {
+                    let response = crate::privileged::run_helper(
+                        &crate::privileged::Request::SnapshotDelete {
+                            config,
+                            number: snapshot.number,
+                            date: snapshot.date,
+                            description: snapshot.description,
+                        },
+                    )?;
+                    if !response.ok {
+                        return Err(response.message);
+                    }
+                    report.details.push(response.message);
                 }
                 OperationKind::DockerBuildCache => {
                     report

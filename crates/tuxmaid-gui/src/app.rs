@@ -38,6 +38,7 @@ use crate::views::sidebar::{
     render_sidebar_with_status, NavTab, SidebarDiskSummary, SIDEBAR_WIDTH,
 };
 use crate::views::smart_clean::{render_smart_clean_view, SmartCleanAction, SmartCleanViewState};
+use crate::views::snapshots::{render_snapshots_view, SnapshotsAction, SnapshotsViewState};
 use crate::views::startup::{render_startup_view, StartupAction, StartupViewState};
 use crate::views::treemap::{
     render_treemap_view, TreemapAction, TreemapListingPolicy, TreemapScanDecision, TreemapViewState,
@@ -129,6 +130,7 @@ enum WorkerMessage {
     ReviewStaged(Box<Result<StagedOperation, String>>),
     StartupLoaded(Vec<tuxmaid_linux::autostart::AutostartEntry>),
     HostsLoaded(Result<String, String>, Vec<(String, String)>),
+    SnapshotsLoaded(Result<tuxmaid_core::snapshots::SnapshotInventory, String>),
     RepositoriesLoaded(tuxmaid_linux::repos::RepositoryListing),
     PackagesLoaded(
         Vec<(
@@ -205,6 +207,7 @@ pub struct TuxMaidGuiApp {
     pub startup_state: StartupViewState,
     pub packages_state: PackagesViewState,
     pub hosts_state: HostsViewState,
+    pub snapshots_state: SnapshotsViewState,
     /// How many Storage Treemap walks were started; lets tests observe a rescan even when the
     /// walk already finished before the assertion runs.
     #[cfg(test)]
@@ -266,6 +269,7 @@ impl TuxMaidGuiApp {
             startup_state: StartupViewState::default(),
             packages_state: PackagesViewState::default(),
             hosts_state: HostsViewState::default(),
+            snapshots_state: SnapshotsViewState::default(),
             #[cfg(test)]
             treemap_scans_started: 0,
             system_monitor: Arc::new(std::sync::Mutex::new(
@@ -602,6 +606,19 @@ impl TuxMaidGuiApp {
                     .unwrap_or_default();
             backups.sort();
             let _ = tx.send(WorkerMessage::HostsLoaded(text, backups));
+        });
+    }
+
+    fn start_snapshots_read(&mut self, ctx: &egui::Context) {
+        if self.snapshots_state.loading {
+            return;
+        }
+        self.snapshots_state.loading = true;
+        self.invalidate_reviews_for("snapshots");
+        self.spawn(ctx, |tx| {
+            let result = std::panic::catch_unwind(tuxmaid_core::snapshots::read_inventory)
+                .unwrap_or_else(|_| Err("snapshot reading panicked".into()));
+            let _ = tx.send(WorkerMessage::SnapshotsLoaded(result));
         });
     }
 
@@ -1327,6 +1344,10 @@ impl TuxMaidGuiApp {
                     self.packages_state.repositories_loading = false;
                     self.packages_state.repositories = Some(repositories);
                 }
+                WorkerMessage::SnapshotsLoaded(result) => {
+                    self.snapshots_state.loading = false;
+                    self.snapshots_state.inventory = Some(result);
+                }
                 WorkerMessage::HostsLoaded(text, backups) => {
                     self.hosts_state.set_loaded(text, backups);
                 }
@@ -1505,6 +1526,7 @@ impl TuxMaidGuiApp {
             NavTab::Startup => self.startup_state.loading,
             NavTab::Packages => self.packages_state.loading,
             NavTab::Hosts => self.hosts_state.loading,
+            NavTab::Snapshots => self.snapshots_state.loading,
             NavTab::Settings => false,
         };
         if busy {
@@ -1538,6 +1560,8 @@ impl TuxMaidGuiApp {
             NavTab::Startup => self.start_startup_load(ctx),
             NavTab::Packages => self.start_packages_load(ctx),
             NavTab::Hosts => self.start_hosts_load(ctx),
+            // Reading snapshots asks for a password, so it never starts by itself.
+            NavTab::Snapshots => {}
             NavTab::Settings => {}
         }
     }
@@ -1564,6 +1588,7 @@ impl TuxMaidGuiApp {
             ("restore", NavTab::History) => self.start_history_load(ctx),
             ("smart", NavTab::Hardware) => self.start_hardware_load(ctx),
             ("hosts", NavTab::Hosts) => self.start_hosts_load(ctx),
+            ("snapshots", NavTab::Snapshots) => self.start_snapshots_read(ctx),
             ("packages", NavTab::Packages) => self.start_packages_load(ctx),
             ("journal" | "docker", NavTab::DeveloperStorage) => self.start_developer_scan(ctx),
             ("startup", NavTab::Startup) => {
@@ -2242,6 +2267,34 @@ impl TuxMaidGuiApp {
                                     .map_err(|e| format!("{path}: {e}"));
                                 self.stage_hosts(contents, ctx);
                             }
+                        }
+                    }
+                    NavTab::Snapshots => {
+                        match render_snapshots_view(
+                            ui,
+                            &self.theme_mode,
+                            &mut self.snapshots_state,
+                            self.language,
+                        ) {
+                            SnapshotsAction::None => {}
+                            SnapshotsAction::Read => self.start_snapshots_read(ctx),
+                            SnapshotsAction::StageCreate {
+                                config,
+                                subvolume,
+                                description,
+                            } => self.open_review(
+                                OperationService::default().stage_snapshot_create(
+                                    &config,
+                                    &subvolume,
+                                    &description,
+                                ),
+                                false,
+                            ),
+                            SnapshotsAction::StageDelete { config, snapshot } => self.open_review(
+                                OperationService::default()
+                                    .stage_snapshot_delete(&config, snapshot),
+                                false,
+                            ),
                         }
                     }
                     NavTab::Settings => {

@@ -17,6 +17,9 @@ const VERBS: &[&str] = &[
     "package-cache-clean",
     "package-remove",
     "journal-vacuum",
+    "snapshots-list",
+    "snapshot-create",
+    "snapshot-delete",
 ];
 /// Previous versions kept per file.
 const KEEP_BACKUPS: usize = 10;
@@ -27,6 +30,7 @@ fn main() {
         message,
         backup: None,
         removed: Vec::new(),
+        payload: None,
     });
     let ok = response.ok;
     println!(
@@ -87,7 +91,256 @@ fn run() -> Result<Response, String> {
         } => package_cache_clean(manager, &expected_sha256),
         Request::PackageRemove { manager, targets } => package_remove(manager, &targets),
         Request::JournalVacuum { max_bytes } => journal_vacuum(max_bytes),
+        Request::SnapshotsList => snapshots_list(),
+        Request::SnapshotCreate {
+            config,
+            description,
+        } => snapshot_create(&config, &description),
+        Request::SnapshotDelete {
+            config,
+            number,
+            date,
+            description,
+        } => snapshot_delete(&config, number, &date, &description),
     }
+}
+
+fn tool(program: &str, args: &[&str]) -> Result<String, String> {
+    use tuxmaid_linux::command::{run, CommandSpec};
+    let spec = CommandSpec::system(program)
+        .ok_or_else(|| format!("{program} is not installed"))?
+        .args(args)
+        .timeout(std::time::Duration::from_secs(300))
+        .output_limit(8 * 1024 * 1024);
+    let output = run(&spec).map_err(|e| e.to_string())?;
+    if output.success() {
+        Ok(output.stdout)
+    } else {
+        Err(format!("{program}: {}", output.stderr.trim()))
+    }
+}
+
+/// Snapper is used directly (`--no-dbus`): it works the same with or without snapperd.
+fn snapper(args: &[&str]) -> Result<String, String> {
+    let mut all = vec!["--no-dbus"];
+    all.extend_from_slice(args);
+    tool("snapper", &all)
+}
+
+fn snapper_configs() -> Result<Vec<(String, String)>, String> {
+    Ok(tuxmaid_core::snapshots::parse_snapper_configs(&snapper(
+        &["--jsonout", "list-configs"],
+    )?))
+}
+
+fn snapper_snapshots(config: &str) -> Result<Vec<tuxmaid_core::snapshots::Snapshot>, String> {
+    Ok(tuxmaid_core::snapshots::parse_snapper_list(
+        &snapper(&["--jsonout", "-c", config, "list"])?,
+        config,
+    ))
+}
+
+fn snapshots_list() -> Result<Response, String> {
+    use tuxmaid_core::snapshots::*;
+    let mut inventory = SnapshotInventory {
+        timeshift: tuxmaid_linux::command::find_program("timeshift").is_some(),
+        ..SnapshotInventory::default()
+    };
+    if tuxmaid_linux::command::find_program("snapper").is_some() {
+        match snapper_configs() {
+            Ok(configs) => {
+                for (name, subvolume) in configs {
+                    match snapper_snapshots(&name) {
+                        Ok(snapshots) => inventory.snapper.push(SnapperConfig {
+                            name,
+                            subvolume,
+                            snapshots,
+                        }),
+                        Err(error) => inventory.notes.push(error),
+                    }
+                }
+            }
+            Err(error) => inventory.notes.push(error),
+        }
+    }
+    // One listing per Btrfs filesystem, through its first mount.
+    let mounts = tuxmaid_linux::procfs::read_mountinfo();
+    let mut seen = std::collections::HashSet::new();
+    for mount in mounts.iter().filter(|m| m.fs_type == "btrfs") {
+        if !seen.insert(mount.source.clone()) {
+            continue;
+        }
+        let point = mount.mount_point.display().to_string();
+        let listing = match tool("btrfs", &["subvolume", "list", &point]) {
+            Ok(listing) => listing,
+            Err(error) => {
+                inventory.notes.push(error);
+                continue;
+            }
+        };
+        let readonly: std::collections::HashSet<u64> =
+            tool("btrfs", &["subvolume", "list", "-r", &point])
+                .map(|t| {
+                    parse_subvolume_list(&t)
+                        .into_iter()
+                        .map(|(id, _, _)| id)
+                        .collect()
+                })
+                .unwrap_or_default();
+        let default = tool("btrfs", &["subvolume", "get-default", &point])
+            .ok()
+            .and_then(|t| parse_default_subvolume(&t));
+        let subvolumes = parse_subvolume_list(&listing)
+            .into_iter()
+            .map(|(id, top_level, path)| {
+                let mounted_at = mounts
+                    .iter()
+                    .filter(|m| m.source == mount.source)
+                    .find(|m| m.root.to_string_lossy().trim_start_matches('/') == path)
+                    .map(|m| m.mount_point.display().to_string());
+                Subvolume {
+                    id,
+                    top_level,
+                    readonly: readonly.contains(&id),
+                    default: default == Some(id),
+                    mounted_at,
+                    path,
+                }
+            })
+            .collect();
+        inventory.filesystems.push(BtrfsSubvolumes {
+            mount: point,
+            subvolumes,
+        });
+    }
+    Ok(Response {
+        ok: true,
+        message: "snapshots read".into(),
+        backup: None,
+        removed: Vec::new(),
+        payload: Some(serde_json::to_value(&inventory).map_err(|e| e.to_string())?),
+    })
+}
+
+fn snapshot_create(config: &str, description: &str) -> Result<Response, String> {
+    if !tuxmaid_core::snapshots::valid_description(description) {
+        return Err("the description must be one printable line of at most 200 characters".into());
+    }
+    if !snapper_configs()?.iter().any(|(name, _)| name == config) {
+        return Err(format!(
+            "there is no Snapper configuration named {config:?}"
+        ));
+    }
+    let number = snapper(&[
+        "-c",
+        config,
+        "create",
+        "--description",
+        description,
+        "--cleanup-algorithm",
+        "number",
+        "--print-number",
+    ])?;
+    Ok(Response {
+        ok: true,
+        message: format!("snapshot {} created in {config}", number.trim()),
+        backup: None,
+        removed: Vec::new(),
+        payload: None,
+    })
+}
+
+fn snapshot_delete(
+    config: &str,
+    number: u64,
+    date: &str,
+    description: &str,
+) -> Result<Response, String> {
+    let snapshots = snapper_snapshots(config)?;
+    let snapshot = snapshots
+        .iter()
+        .find(|s| s.number == number)
+        .ok_or_else(|| format!("snapshot {number} no longer exists in {config}"))?;
+    if snapshot.date != date || snapshot.description != description {
+        return Err(format!(
+            "snapshot {number} is not the one that was reviewed; nothing was deleted"
+        ));
+    }
+    if let Some(reason) = snapshot.protected_reason() {
+        return Err(format!(
+            "snapshot {number} is {reason} and is never deleted by TuxMaid"
+        ));
+    }
+    // Snapper's own flags only know the booted system; ask the kernel too.
+    let (_, subvolume) = snapper_configs()?
+        .into_iter()
+        .find(|(name, _)| name == config)
+        .ok_or_else(|| format!("there is no Snapper configuration named {config:?}"))?;
+    if let Some(reason) = snapshot_subvolume_in_use(&subvolume, number)? {
+        return Err(format!(
+            "snapshot {number} is {reason} and is never deleted by TuxMaid"
+        ));
+    }
+    snapper(&["-c", config, "delete", &number.to_string()])?;
+    if snapper_snapshots(config)?
+        .iter()
+        .any(|s| s.number == number)
+    {
+        return Err(format!(
+            "snapper reported success but snapshot {number} is still there"
+        ));
+    }
+    Ok(Response {
+        ok: true,
+        message: format!("snapshot {number} deleted from {config}"),
+        backup: None,
+        removed: vec![number.to_string()],
+        payload: None,
+    })
+}
+
+/// Whether the snapshot's subvolume is mounted anywhere or is the filesystem's default (boot)
+/// subvolume. Fails closed when its subvolume ID cannot be read.
+fn snapshot_subvolume_in_use(subvolume: &str, number: u64) -> Result<Option<&'static str>, String> {
+    let path = format!(
+        "{}/.snapshots/{number}/snapshot",
+        subvolume.trim_end_matches('/')
+    );
+    let id = tuxmaid_core::snapshots::parse_subvolume_show_id(&tool(
+        "btrfs",
+        &["subvolume", "show", &path],
+    )?)
+    .ok_or_else(|| format!("the subvolume ID of {path} could not be read; nothing was deleted"))?;
+    let default = tool("btrfs", &["subvolume", "get-default", subvolume])
+        .ok()
+        .and_then(|t| tuxmaid_core::snapshots::parse_default_subvolume(&t))
+        .ok_or_else(|| {
+            format!("the default subvolume of {subvolume} could not be read; nothing was deleted")
+        })?;
+    if default == id {
+        return Ok(Some("the default boot subvolume"));
+    }
+    // Subvolume IDs are per filesystem: only mounts of the snapshot's own filesystem count.
+    let mounts = tuxmaid_linux::procfs::read_mountinfo();
+    let filesystem = mounts
+        .iter()
+        .filter(|m| {
+            m.fs_type == "btrfs" && std::path::Path::new(subvolume).starts_with(&m.mount_point)
+        })
+        .max_by_key(|m| m.mount_point.as_os_str().len())
+        .map(|m| (m.major, m.minor))
+        .ok_or_else(|| {
+            format!("the Btrfs mount of {subvolume} was not found; nothing was deleted")
+        })?;
+    let wanted = format!("subvolid={id}");
+    let mounted = mounts
+        .iter()
+        .filter(|m| m.fs_type == "btrfs" && (m.major, m.minor) == filesystem)
+        .any(|m| m.super_options.split(',').any(|o| o == wanted));
+    if mounted {
+        return Ok(Some("mounted"));
+    }
+    Ok(None)
 }
 
 /// journald's own vacuum down to `max_bytes`; never below the floor TuxMaid offers.
@@ -119,6 +372,7 @@ fn journal_vacuum(max_bytes: u64) -> Result<Response, String> {
         message: summary,
         backup: None,
         removed: Vec::new(),
+        payload: None,
     })
 }
 
@@ -203,6 +457,7 @@ fn package_remove(
         },
         backup: None,
         removed,
+        payload: None,
     })
 }
 
@@ -258,6 +513,7 @@ fn package_cache_clean(
         ),
         backup: None,
         removed,
+        payload: None,
     })
 }
 
@@ -294,6 +550,7 @@ fn hosts_write(
         message: format!("{} updated", hosts.display()),
         backup: Some(backup),
         removed: Vec::new(),
+        payload: None,
     })
 }
 

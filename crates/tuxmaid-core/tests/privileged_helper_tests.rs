@@ -226,3 +226,47 @@ fn the_journal_vacuum_verb_follows_its_own_polkit_action() {
         Err(_) => true,
     });
 }
+
+#[test]
+#[ignore = "calls the snapshot verbs through pkexec; run scripts/test-system-services.sh"]
+fn the_snapshot_verbs_follow_their_own_polkit_actions() {
+    use tuxmaid_core::privileged::{run_helper, Request};
+    let phase = phase();
+    let refused = |outcome: Result<tuxmaid_core::privileged::Response, String>| match outcome {
+        Ok(response) => !response.ok,
+        Err(_) => true,
+    };
+    let list = run_helper(&Request::SnapshotsList);
+    if phase == "snapshots-allow" {
+        let response = list.expect("authorized");
+        assert!(response.ok, "{response:?}");
+        assert!(
+            response.payload.is_some(),
+            "the listing carries the inventory"
+        );
+    } else {
+        assert!(
+            refused(list),
+            "{phase}: snapshots-list needs its own action"
+        );
+    }
+    // Allowing the listing unlocks neither creation nor deletion.
+    let create = run_helper(&Request::SnapshotCreate {
+        config: "root".into(),
+        description: "tuxmaid polkit test".into(),
+    });
+    assert!(
+        refused(create),
+        "{phase}: snapshot-create needs its own action"
+    );
+    let delete = run_helper(&Request::SnapshotDelete {
+        config: "root".into(),
+        number: 1,
+        date: String::new(),
+        description: String::new(),
+    });
+    assert!(
+        refused(delete),
+        "{phase}: snapshot-delete needs its own action"
+    );
+}

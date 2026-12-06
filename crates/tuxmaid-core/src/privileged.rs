@@ -29,6 +29,17 @@ pub enum Request {
         manager: crate::packages::CacheManager,
         expected_sha256: String,
     },
+    /// Read Btrfs subvolumes and Snapper snapshots (both need root on a default system).
+    SnapshotsList,
+    /// `snapper create` in `config` with the user's description.
+    SnapshotCreate { config: String, description: String },
+    /// `snapper delete` of one reviewed snapshot, refused for protected snapshots.
+    SnapshotDelete {
+        config: String,
+        number: u64,
+        date: String,
+        description: String,
+    },
     /// `journalctl --vacuum-size`: remove archived journal files, oldest first, until the journal
     /// takes at most `max_bytes`. journald never removes the files it is writing to.
     JournalVacuum { max_bytes: u64 },
@@ -47,6 +58,9 @@ impl Request {
             Self::PackageCacheClean { .. } => "package-cache-clean",
             Self::PackageRemove { .. } => "package-remove",
             Self::JournalVacuum { .. } => "journal-vacuum",
+            Self::SnapshotsList => "snapshots-list",
+            Self::SnapshotCreate { .. } => "snapshot-create",
+            Self::SnapshotDelete { .. } => "snapshot-delete",
         }
     }
 }
@@ -61,6 +75,9 @@ pub struct Response {
     /// Files a cleaning command actually removed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub removed: Vec<String>,
+    /// Structured data a read verb returns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload: Option<serde_json::Value>,
 }
 
 /// Why a helper call did not produce a response.

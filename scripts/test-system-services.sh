@@ -10,6 +10,8 @@
 #   phase no-agent   no polkit rule and no agent: systemd must refuse
 #   phase deny       a polkit rule refuses the test user
 #   phase allow      a polkit rule allows the fixture unit only
+#   later phases     one rule per TuxMaid action (hosts, cache, journal, snapshots, removal):
+#                    each allows its own action and nothing else
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -185,6 +187,17 @@ polkit.addRule(function(action, subject) {
 });
 EOF
 run_phase journal-allow privileged_helper_tests:the_journal_vacuum_verb_follows_its_own_polkit_action || status=1
+
+# Only the snapshot listing is allowed: creation and deletion stay refused.
+set_rule <<'EOF'
+polkit.addRule(function(action, subject) {
+    if (subject.user == "tester" && action.id == "io.devopen.tuxmaid.snapshots-list") {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
+EOF
+run_phase snapshots-allow privileged_helper_tests:the_snapshot_verbs_follow_their_own_polkit_actions || status=1
 
 # Only package removal is allowed (last: it uninstalls `which` for good).
 set_rule <<'EOF'

@@ -1232,6 +1232,66 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         );
         // END catalogue block: packages-description
 
+        // BEGIN catalogue block: snapshots
+        for (en, tr) in [
+            ("Snapshots", "Anlık Görüntüler"),
+            (
+                "Btrfs subvolumes and Snapper snapshots, created and deleted only through Snapper. Nothing is rolled back.",
+                "Btrfs alt birimleri ve Snapper anlık görüntüleri; yalnızca Snapper ile oluşturulur ve silinir. Hiçbir şey geri alınmaz.",
+            ),
+            ("Btrfs subvolumes", "Btrfs alt birimleri"),
+            ("Delete…", "Sil…"),
+            ("Description of the new snapshot", "Yeni anlık görüntünün açıklaması"),
+            ("No Snapper configuration was found.", "Snapper yapılandırması bulunamadı."),
+            (
+                "Nothing is read until you ask: your desktop will request an administrator password.",
+                "Siz istemedikçe hiçbir şey okunmaz: masaüstünüz yönetici parolası isteyecek.",
+            ),
+            ("Read snapshots", "Anlık görüntüleri oku"),
+            ("Review snapshot creation", "Anlık görüntü oluşturmayı incele"),
+            (
+                "Timeshift is installed: its snapshots are managed by Timeshift and are never changed here.",
+                "Timeshift kurulu: anlık görüntülerini Timeshift yönetir ve burada asla değiştirilmez.",
+            ),
+            ("cleanup:", "temizleme:"),
+            ("default", "varsayılan"),
+            ("mounted at", "bağlama noktası"),
+            ("read-only", "salt okunur"),
+            ("the current system", "geçerli sistem"),
+            ("the running system", "çalışan sistem"),
+            ("the default boot snapshot", "varsayılan önyükleme anlık görüntüsü"),
+            ("marked important", "önemli olarak işaretli"),
+            ("Create snapshot", "Anlık görüntü oluştur"),
+            ("Delete snapshot", "Anlık görüntüyü sil"),
+            (
+                "Snapper creates it and removes it later by its number cleanup rule",
+                "Snapper oluşturur ve daha sonra numara temizleme kuralına göre kaldırır",
+            ),
+            (
+                "snapper create runs with administrator authorization. A new snapshot shares data with the subvolume and grows as files change.",
+                "snapper create yönetici yetkisiyle çalışır. Yeni anlık görüntü verileri alt birimle paylaşır ve dosyalar değiştikçe büyür.",
+            ),
+            (
+                "Snapper deletes it; the running system, the default boot snapshot and important snapshots are refused",
+                "Snapper siler; çalışan sistem, varsayılan önyükleme anlık görüntüsü ve önemli anlık görüntüler reddedilir",
+            ),
+            (
+                "snapper delete runs with administrator authorization, only if the snapshot still has the reviewed date and description.",
+                "snapper delete yönetici yetkisiyle, yalnızca anlık görüntü hâlâ incelenen tarih ve açıklamaya sahipse çalışır.",
+            ),
+            (
+                "Space is released when no other snapshot shares the data.",
+                "Alan, veriyi başka bir anlık görüntü paylaşmadığında serbest kalır.",
+            ),
+            (
+                "I understand this snapshot is deleted for good and cannot be used to go back to this state.",
+                "Bu anlık görüntünün kalıcı olarak silindiğini ve bu duruma geri dönmek için artık kullanılamayacağını anlıyorum.",
+            ),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: snapshots
+
         m
     });
 

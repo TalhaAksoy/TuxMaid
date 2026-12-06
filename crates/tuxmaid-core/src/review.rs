@@ -479,6 +479,61 @@ pub fn package_removal_plan(preview: &crate::packages::RemovalPreview) -> Review
     }
 }
 
+pub const OPT_IN_SNAPSHOT_DELETE: &str =
+    "I understand this snapshot is deleted for good and cannot be used to go back to this state.";
+
+/// Review of creating one Snapper snapshot.
+pub fn snapshot_create_plan(config: &str, subvolume: &str, description: &str) -> ReviewPlan {
+    ReviewPlan {
+        scope: "snapshots".into(),
+        title: format!("Create a snapshot of {subvolume}"),
+        items: vec![ReviewItem {
+            key: format!("snapshot-create:{config}"),
+            label: description.to_string(),
+            target: format!("{config} · {subvolume}"),
+            action: "Create snapshot".into(),
+            reversibility: Reversibility::Permanent,
+            risk: "SAFE".into(),
+            reason: "Snapper creates it and removes it later by its number cleanup rule".into(),
+            estimated_bytes: 0,
+            requires_app_closed: None,
+            user_data: false,
+            identity: None,
+        }],
+        impact: "snapper create runs with administrator authorization. A new snapshot shares data with the subvolume and grows as files change.".into(),
+        estimate_note: "Nothing is deleted or changed.".into(),
+        total_bytes: 0,
+        requires_extra_opt_in: false,
+        opt_in_label: String::new(),
+    }
+}
+
+/// Review of deleting one Snapper snapshot.
+pub fn snapshot_delete_plan(config: &str, snapshot: &crate::snapshots::Snapshot) -> ReviewPlan {
+    ReviewPlan {
+        scope: "snapshots".into(),
+        title: format!("Delete snapshot {}", snapshot.number),
+        items: vec![ReviewItem {
+            key: format!("snapshot-delete:{config}:{}", snapshot.number),
+            label: format!("#{} · {} · {}", snapshot.number, snapshot.date, snapshot.description),
+            target: config.to_string(),
+            action: "Delete snapshot".into(),
+            reversibility: Reversibility::Permanent,
+            risk: "AGGRESSIVE".into(),
+            reason: "Snapper deletes it; the running system, the default boot snapshot and important snapshots are refused".into(),
+            estimated_bytes: 0,
+            requires_app_closed: None,
+            user_data: false,
+            identity: None,
+        }],
+        impact: "snapper delete runs with administrator authorization, only if the snapshot still has the reviewed date and description.".into(),
+        estimate_note: "Space is released when no other snapshot shares the data.".into(),
+        total_bytes: 0,
+        requires_extra_opt_in: true,
+        opt_in_label: OPT_IN_SNAPSHOT_DELETE.into(),
+    }
+}
+
 /// Review of removing Docker's unused build cache with `docker builder prune`.
 pub fn docker_build_cache_plan(reclaimable_bytes: u64) -> ReviewPlan {
     ReviewPlan {

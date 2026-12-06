@@ -70,4 +70,48 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/tuxmaid/tuxmaid-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">journal-vacuum</annotate>
   </action>
+  <action id="io.devopen.tuxmaid.snapshots-list">
+    <description>Read Btrfs subvolumes and snapshots</description>
+    <description xml:lang="tr">Btrfs alt birimlerini ve anlık görüntüleri oku</description>
+    <message>Authentication is required to read the list of subvolumes and snapshots</message>
+    <message xml:lang="tr">Alt birim ve anlık görüntü listesini okumak için kimlik doğrulama gerekiyor</message>
+    <icon_name>io.devopen.tuxmaid</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/tuxmaid/tuxmaid-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">snapshots-list</annotate>
+  </action>
+
+  <action id="io.devopen.tuxmaid.snapshot-create">
+    <description>Create a snapshot</description>
+    <description xml:lang="tr">Anlık görüntü oluştur</description>
+    <message>Authentication is required to create the reviewed Snapper snapshot</message>
+    <message xml:lang="tr">İncelenen Snapper anlık görüntüsünü oluşturmak için kimlik doğrulama gerekiyor</message>
+    <icon_name>io.devopen.tuxmaid</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/tuxmaid/tuxmaid-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">snapshot-create</annotate>
+  </action>
+
+  <action id="io.devopen.tuxmaid.snapshot-delete">
+    <description>Delete a snapshot</description>
+    <description xml:lang="tr">Anlık görüntüyü sil</description>
+    <message>Authentication is required to delete the reviewed Snapper snapshot</message>
+    <message xml:lang="tr">İncelenen Snapper anlık görüntüsünü silmek için kimlik doğrulama gerekiyor</message>
+    <icon_name>io.devopen.tuxmaid</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/tuxmaid/tuxmaid-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">snapshot-delete</annotate>
+  </action>
 </policyconfig>

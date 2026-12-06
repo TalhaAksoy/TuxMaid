@@ -25,6 +25,7 @@ pub mod scan_utils;
 pub mod scanner;
 pub mod services;
 pub mod smart_downloads;
+pub mod snapshots;
 pub mod startup;
 pub mod system;
 pub mod trash;
