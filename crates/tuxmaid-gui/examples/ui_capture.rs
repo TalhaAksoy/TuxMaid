@@ -60,7 +60,16 @@ impl eframe::App for Capture {
             eprintln!("no screenshot arrived");
             std::process::exit(2);
         }
-        ctx.request_repaint_after(Duration::from_millis(50));
+        // Wake when the screenshot is due, not on a fixed tick, so a long delay measures the
+        // application's own repaint behaviour instead of the harness's.
+        let wait = if self.requested {
+            Duration::from_millis(50)
+        } else {
+            self.delay
+                .saturating_sub(self.started.elapsed())
+                .max(Duration::from_millis(50))
+        };
+        ctx.request_repaint_after(wait);
     }
 }
 
