@@ -388,7 +388,7 @@ fn category_row(
         .count();
     let mut all_checked = selected_count == members.len() && !members.is_empty();
 
-    let expanded_id = egui::Id::new(("smart_clean_expanded", category_index(&category)));
+    let expanded_id = egui::Id::unique(("smart_clean_expanded", category_index(&category)));
     let mut expanded = ui
         .ctx()
         .data(|data| data.get_temp::<bool>(expanded_id).unwrap_or(false));
@@ -622,7 +622,7 @@ fn paint_checkbox(
 fn truncate_middle(ui: &egui::Ui, text: &str, size: f32, width: f32) -> String {
     let font = egui::FontId::proportional(size);
     let measure = |candidate: &str| {
-        ui.fonts(|fonts| {
+        ui.ctx().fonts_mut(|fonts| {
             fonts
                 .layout_no_wrap(candidate.to_owned(), font.clone(), Color32::WHITE)
                 .size()

@@ -230,10 +230,13 @@ impl ThemeMode {
         visuals.widgets.open.corner_radius = self.corner_radius_sm();
         ctx.set_visuals(visuals);
 
-        let mut style = (*ctx.style()).clone();
+        let mut style = (*ctx.global_style()).clone();
         style.spacing.item_spacing = egui::vec2(space::SM, space::SM);
         style.spacing.button_padding = egui::vec2(space::MD, 6.0);
         style.spacing.interact_size.y = 22.0;
+        // egui 0.38 fades the edges of scroll areas. In the flat Pure shell that fade makes the
+        // last sidebar entry look disabled, so it is switched off.
+        style.spacing.scroll.fade.strength = 0.0;
         style
             .text_styles
             .insert(TextStyle::Body, egui::FontId::proportional(text::BODY));
@@ -247,6 +250,6 @@ impl ThemeMode {
             TextStyle::Heading,
             egui::FontId::proportional(text::PAGE_TITLE),
         );
-        ctx.set_style(style);
+        ctx.set_global_style(style);
     }
 }

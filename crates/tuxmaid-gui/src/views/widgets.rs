@@ -308,8 +308,7 @@ pub fn checkbox(ui: &mut egui::Ui, theme: &ThemeMode, checked: &mut bool) -> Res
     if hovered {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    response
-        .widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, *checked, ""));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, *checked, ""));
     response
 }
 
@@ -600,7 +599,7 @@ fn fit_tail(
     width: f32,
 ) -> String {
     let measure = |candidate: &str| {
-        ui.fonts(|fonts| {
+        ui.ctx().fonts_mut(|fonts| {
             fonts
                 .layout_no_wrap(candidate.to_owned(), font_id.clone(), color)
                 .size()

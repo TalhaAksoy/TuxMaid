@@ -135,7 +135,7 @@ pub fn navigation_tabs() -> impl Iterator<Item = NavTab> {
 
 /// Stable id so keyboard focus and arrows can target a sidebar row.
 pub fn nav_row_id(tab: NavTab) -> egui::Id {
-    egui::Id::new(("tuxmaid_sidebar_nav", tab as usize))
+    egui::Id::unique(("tuxmaid_sidebar_nav", tab as usize))
 }
 
 pub fn render_sidebar(
@@ -186,7 +186,7 @@ pub fn render_sidebar_with_status(
     let (content_rect, footer_rect) = crate::views::widgets::split_footer(ui, 64.0);
     // A short window tightens the rows so all 13 modules stay on screen; a normal window keeps
     // the reference row height.
-    let row_height = if ui.ctx().screen_rect().height() < 700.0 {
+    let row_height = if ui.ctx().content_rect().height() < 700.0 {
         28.0
     } else {
         metrics::NAV_ROW_HEIGHT
@@ -383,12 +383,7 @@ fn nav_row(
     let response = ui.interact(rect, nav_row_id(tab), Sense::click());
     let title = tab.title(language);
     response.widget_info(|| {
-        egui::WidgetInfo::selected(
-            egui::WidgetType::SelectableLabel,
-            ui.is_enabled(),
-            selected,
-            title,
-        )
+        egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, title)
     });
 
     if selected {

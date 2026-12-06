@@ -196,10 +196,15 @@ fn render_modal_frame(
         events,
         ..Default::default()
     };
-    let output = ctx.run(input, |ctx| {
-        egui::CentralPanel::default().show(ctx, |_| {});
-        action = render_review_modal(ctx, &theme, state, language);
-    });
+    let output = {
+        let mut frame_output = ctx.run_ui(input, |root| {
+            egui::CentralPanel::default().show(root, |_| {});
+            action = render_review_modal(root.ctx(), &theme, state, language);
+        });
+        // Headless frames upload no textures; their deltas are dropped on purpose.
+        frame_output.textures_delta.clear();
+        frame_output
+    };
     (output, action)
 }
 
@@ -774,40 +779,45 @@ fn redesigned_views_stay_inside_center_column_bounds() {
                     logo.ensure_loaded(&ctx);
                     let mut cur_tab = tab;
                     let mut mode = theme;
-                    let output = ctx.run(
-                        egui::RawInput {
-                            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
-                            ..Default::default()
-                        },
-                        |ctx| {
-                            egui::SidePanel::left("test_sidebar")
-                                .resizable(false)
-                                .exact_width(SIDEBAR_WIDTH)
-                                .frame(
-                                    egui::Frame::NONE
-                                        .fill(mode.sidebar_bg())
-                                        .inner_margin(egui::Margin::symmetric(12, 0)),
-                                )
-                                .show(ctx, |ui| {
-                                    render_sidebar_with_status(
-                                        ui,
-                                        &mut cur_tab,
-                                        language,
-                                        &mut mode,
-                                        logo.texture(),
-                                        Some(&disk_summary),
-                                    );
-                                });
-                            egui::CentralPanel::default()
-                                .frame(egui::Frame::NONE.fill(mode.bg()).inner_margin(
-                                    egui::Margin::symmetric(
-                                        CENTRAL_MARGIN_X as i8,
-                                        CENTRAL_MARGIN_Y as i8,
-                                    ),
-                                ))
-                                .show(ctx, |ui| render(ui));
-                        },
-                    );
+                    let output = {
+                        let mut frame_output = ctx.run_ui(
+                            egui::RawInput {
+                                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                                ..Default::default()
+                            },
+                            |root| {
+                                egui::Panel::left("test_sidebar")
+                                    .resizable(false)
+                                    .exact_size(SIDEBAR_WIDTH)
+                                    .frame(
+                                        egui::Frame::NONE
+                                            .fill(mode.sidebar_bg())
+                                            .inner_margin(egui::Margin::symmetric(12, 0)),
+                                    )
+                                    .show(root, |ui| {
+                                        render_sidebar_with_status(
+                                            ui,
+                                            &mut cur_tab,
+                                            language,
+                                            &mut mode,
+                                            logo.texture(),
+                                            Some(&disk_summary),
+                                        );
+                                    });
+                                egui::CentralPanel::default()
+                                    .frame(egui::Frame::NONE.fill(mode.bg()).inner_margin(
+                                        egui::Margin::symmetric(
+                                            CENTRAL_MARGIN_X as i8,
+                                            CENTRAL_MARGIN_Y as i8,
+                                        ),
+                                    ))
+                                    .show(root, |ui| render(ui));
+                            },
+                        );
+                        // Headless frames upload no textures; their deltas are dropped on purpose.
+                        frame_output.textures_delta.clear();
+                        frame_output
+                    };
 
                     for rect in card_rects(&output, theme) {
                         assert!(

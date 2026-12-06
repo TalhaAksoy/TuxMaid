@@ -26,15 +26,20 @@ impl Harness {
             ..Default::default()
         };
         let mut result = (Rect::NOTHING, false, false);
-        let _ = self.context.run(input, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                ui.add_space(20.0);
-                ui.horizontal(|ui| {
-                    let response = checkbox(ui, &self.theme, checked);
-                    result = (response.rect, *checked, response.changed());
+        let _ = {
+            let mut frame_output = self.context.run_ui(input, |root| {
+                egui::CentralPanel::default().show(root, |ui| {
+                    ui.add_space(20.0);
+                    ui.horizontal(|ui| {
+                        let response = checkbox(ui, &self.theme, checked);
+                        result = (response.rect, *checked, response.changed());
+                    });
                 });
             });
-        });
+            // Headless frames upload no textures; their deltas are dropped on purpose.
+            frame_output.textures_delta.clear();
+            frame_output
+        };
         result
     }
 

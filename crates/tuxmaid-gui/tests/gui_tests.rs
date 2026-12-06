@@ -72,12 +72,17 @@ fn all_views_render_empty_states_without_panicking() {
 
     fn render_once(mut render: impl FnMut(&mut egui::Ui)) {
         let context = egui::Context::default();
-        let _ = context.run(egui::RawInput::default(), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                ui.set_min_height(700.0);
-                render(ui);
+        let _ = {
+            let mut frame_output = context.run_ui(egui::RawInput::default(), |root| {
+                egui::CentralPanel::default().show(root, |ui| {
+                    ui.set_min_height(700.0);
+                    render(ui);
+                });
             });
-        });
+            // Headless frames upload no textures; their deltas are dropped on purpose.
+            frame_output.textures_delta.clear();
+            frame_output
+        };
     }
     render_once(|ui| {
         let _ = render_smart_clean_view(
@@ -335,18 +340,23 @@ fn zero_byte_directories_stay_reachable_through_the_fallback_list() {
         ..TreemapViewState::default()
     };
     let mut rendered_action = None;
-    let _ = context.run(egui::RawInput::default(), |ctx| {
-        egui::CentralPanel::default().show(ctx, |ui| {
-            ui.set_min_height(700.0);
-            rendered_action = Some(render_treemap_view(
-                ui,
-                &theme,
-                &mut state,
-                None,
-                Language::English,
-            ));
+    let _ = {
+        let mut frame_output = context.run_ui(egui::RawInput::default(), |root| {
+            egui::CentralPanel::default().show(root, |ui| {
+                ui.set_min_height(700.0);
+                rendered_action = Some(render_treemap_view(
+                    ui,
+                    &theme,
+                    &mut state,
+                    None,
+                    Language::English,
+                ));
+            });
         });
-    });
+        // Headless frames upload no textures; their deltas are dropped on purpose.
+        frame_output.textures_delta.clear();
+        frame_output
+    };
     assert!(
         matches!(rendered_action, Some(TreemapAction::None)),
         "rendering the fallback must not start a walk or a destructive action by itself"
@@ -574,7 +584,7 @@ fn original_logo_is_embedded_and_transparent_padding_is_removed() {
     assert!(center_alpha > 0, "cropped logo must keep the artwork");
 
     let sidebar_image = sidebar_logo_color_image().expect("sidebar logo image");
-    assert_eq!(sidebar_image.size, [128, 128]);
+    assert_eq!(sidebar_image.resolution(), [128, 128]);
 
     let icon = viewport_icon().expect("viewport icon");
     assert_eq!((icon.width, icon.height), (256, 256));
@@ -615,13 +625,18 @@ fn draw_sidebar(
     logo: &BrandedLogo,
     input: egui::RawInput,
 ) {
-    let _ = context.run(input, |ctx| {
-        egui::SidePanel::left("test_sidebar")
-            .exact_width(SIDEBAR_WIDTH)
-            .show(ctx, |ui| {
-                render_sidebar(ui, selected, Language::English, theme, logo.texture());
-            });
-    });
+    let _ = {
+        let mut frame_output = context.run_ui(input, |root| {
+            egui::Panel::left("test_sidebar")
+                .exact_size(SIDEBAR_WIDTH)
+                .show(root, |ui| {
+                    render_sidebar(ui, selected, Language::English, theme, logo.texture());
+                });
+        });
+        // Headless frames upload no textures; their deltas are dropped on purpose.
+        frame_output.textures_delta.clear();
+        frame_output
+    };
 }
 
 #[test]
@@ -695,13 +710,18 @@ fn sidebar_renders_branding_in_both_languages_and_appearances() {
             let mut selected = NavTab::SmartClean;
             let mut logo = BrandedLogo::default();
             logo.ensure_loaded(&context);
-            let _ = context.run(egui::RawInput::default(), |ctx| {
-                egui::SidePanel::left("branding_sidebar")
-                    .exact_width(SIDEBAR_WIDTH)
-                    .show(ctx, |ui| {
-                        render_sidebar(ui, &mut selected, language, &mut theme, logo.texture());
-                    });
-            });
+            let _ = {
+                let mut frame_output = context.run_ui(egui::RawInput::default(), |root| {
+                    egui::Panel::left("branding_sidebar")
+                        .exact_size(SIDEBAR_WIDTH)
+                        .show(root, |ui| {
+                            render_sidebar(ui, &mut selected, language, &mut theme, logo.texture());
+                        });
+                });
+                // Headless frames upload no textures; their deltas are dropped on purpose.
+                frame_output.textures_delta.clear();
+                frame_output
+            };
             assert_eq!(selected, NavTab::SmartClean);
         }
     }
@@ -720,8 +740,9 @@ fn headers_and_status_banners_stay_inside_a_narrow_center_column() {
             )),
             ..Default::default()
         };
-        let _ = context.run(input, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
+        let _ = {
+            let mut frame_output = context.run_ui(input, |root| {
+            egui::CentralPanel::default().show(root, |ui| {
                 page_header(
                     ui,
                     &theme,
@@ -745,6 +766,10 @@ fn headers_and_status_banners_stay_inside_a_narrow_center_column() {
                 banner_width = ui.min_rect().width();
             });
         });
+            // Headless frames upload no textures; their deltas are dropped on purpose.
+            frame_output.textures_delta.clear();
+            frame_output
+        };
         assert!(
             header_width <= 744.5,
             "page header must not overflow the center column ({header_width})"
@@ -792,16 +817,21 @@ fn settings_explain_local_processing_and_user_initiated_network_use() {
             let mut state = SettingsViewState::default();
             let mut selected_language = language;
             let mut action = None;
-            let _ = context.run(egui::RawInput::default(), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    action = Some(render_settings_view(
-                        ui,
-                        &mut theme,
-                        &mut selected_language,
-                        &mut state,
-                    ));
+            let _ = {
+                let mut frame_output = context.run_ui(egui::RawInput::default(), |root| {
+                    egui::CentralPanel::default().show(root, |ui| {
+                        action = Some(render_settings_view(
+                            ui,
+                            &mut theme,
+                            &mut selected_language,
+                            &mut state,
+                        ));
+                    });
                 });
-            });
+                // Headless frames upload no textures; their deltas are dropped on purpose.
+                frame_output.textures_delta.clear();
+                frame_output
+            };
             assert!(
                 matches!(
                     action,
@@ -875,13 +905,23 @@ impl TreemapHarness {
             ..Default::default()
         };
         let mut action = TreemapAction::None;
-        let output = self.context.run(input, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                ui.set_min_height(self.size.y);
-                action =
-                    render_treemap_view(ui, &ThemeMode::Dark, &mut self.state, None, self.language);
+        let output = {
+            let mut frame_output = self.context.run_ui(input, |root| {
+                egui::CentralPanel::default().show(root, |ui| {
+                    ui.set_min_height(self.size.y);
+                    action = render_treemap_view(
+                        ui,
+                        &ThemeMode::Dark,
+                        &mut self.state,
+                        None,
+                        self.language,
+                    );
+                });
             });
-        });
+            // Headless frames upload no textures; their deltas are dropped on purpose.
+            frame_output.textures_delta.clear();
+            frame_output
+        };
         (output, action)
     }
 
@@ -893,7 +933,9 @@ impl TreemapHarness {
                 egui::Event::MouseWheel {
                     unit: egui::MouseWheelUnit::Point,
                     delta: egui::Vec2::new(0.0, -10_000.0),
+                    phase: egui::TouchPhase::Move,
                     modifiers: egui::Modifiers::default(),
+                    source: egui::MouseWheelSource::Wheel,
                 },
             ]);
         }

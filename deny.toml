@@ -5,14 +5,9 @@ all-features = false
 [advisories]
 version = 2
 yanked = "deny"
-ignore = [
-    # quick-xml 0.30 reaches the binary only through eframe 0.31 -> AccessKit's AT-SPI stack
-    # (zbus_xml). It parses D-Bus introspection XML from the local session's accessibility bus;
-    # the advisories describe CPU/memory exhaustion from hostile XML. No fixed version is
-    # reachable without upgrading eframe, which is tracked in ROADMAP.md. Re-evaluate on upgrade.
-    { id = "RUSTSEC-2026-0194", reason = "transitive via eframe/AccessKit; local AT-SPI bus only; fix needs eframe upgrade" },
-    { id = "RUSTSEC-2026-0195", reason = "transitive via eframe/AccessKit; local AT-SPI bus only; fix needs eframe upgrade" },
-]
+# No advisory is ignored. The quick-xml 0.30 advisories (RUSTSEC-2026-0194/0195), reachable through
+# eframe 0.31's AccessKit stack, were resolved by upgrading to eframe 0.38 (quick-xml 0.41).
+ignore = []
 
 [licenses]
 version = 2

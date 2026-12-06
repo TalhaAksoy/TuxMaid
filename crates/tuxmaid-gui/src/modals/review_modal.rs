@@ -62,9 +62,9 @@ pub fn render_review_modal(
         ctx.request_repaint_after(Duration::from_millis(100));
     }
 
-    let modal_width = (ctx.screen_rect().width() - 48.0).clamp(400.0, metrics::MODAL_MAX_WIDTH);
-    let modal = egui::Modal::new(egui::Id::new("tuxmaid_safety_review")).frame(
-        egui::Frame::popup(&ctx.style())
+    let modal_width = (ctx.content_rect().width() - 48.0).clamp(400.0, metrics::MODAL_MAX_WIDTH);
+    let modal = egui::Modal::new(egui::Id::unique("tuxmaid_safety_review")).frame(
+        egui::Frame::popup(&ctx.global_style())
             .fill(theme.popup_bg())
             .stroke(theme.hairline())
             .corner_radius(theme.corner_radius_lg())
@@ -112,7 +112,7 @@ pub fn render_review_modal(
 
         // The title and the action footer stay fixed; the review body scrolls inside the window
         // so the modal always fits at the minimum window size.
-        let body_max = (ctx.screen_rect().height() - 300.0).clamp(140.0, 620.0);
+        let body_max = (ctx.content_rect().height() - 300.0).clamp(140.0, 620.0);
         egui::ScrollArea::vertical()
             .id_salt("safety_review_body")
             .max_height(body_max)

@@ -222,7 +222,7 @@ pub fn app_icon(
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     match cache.texture(ui.ctx(), id) {
         Some(handle) => {
-            let texture_size = handle.size_vec2();
+            let texture_size = handle.resolution_vec2();
             let scale = (rect.width() / texture_size.x).min(rect.height() / texture_size.y);
             let display = Rect::from_center_size(rect.center(), texture_size * scale);
             ui.painter().image(

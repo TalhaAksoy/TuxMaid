@@ -49,18 +49,19 @@ fn capture(theme: ThemeMode, time: f64, mut render: impl FnMut(&mut egui::Ui)) -
         time: Some(time),
         ..Default::default()
     };
-    context.run(input, |ctx| {
-        egui::CentralPanel::default()
-            .frame(
-                egui::Frame::NONE
-                    .fill(theme.bg())
-                    .inner_margin(egui::Margin::symmetric(
-                        CENTRAL_MARGIN_X as i8,
-                        CENTRAL_MARGIN_Y as i8,
-                    )),
-            )
-            .show(ctx, |ui| render(ui));
-    })
+    {
+        let mut frame_output =
+            context.run_ui(input, |root| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE.fill(theme.bg()).inner_margin(
+                        egui::Margin::symmetric(CENTRAL_MARGIN_X as i8, CENTRAL_MARGIN_Y as i8),
+                    ))
+                    .show(root, |ui| render(ui));
+            });
+        // Headless frames upload no textures; their deltas are dropped on purpose.
+        frame_output.textures_delta.clear();
+        frame_output
+    }
 }
 
 fn flatten<'a>(shape: &'a epaint::Shape, out: &mut Vec<&'a epaint::Shape>) {

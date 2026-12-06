@@ -1771,16 +1771,17 @@ fn operation_headline(report: &OperationReport) -> &'static str {
 }
 
 impl eframe::App for TuxMaidGuiApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.run_frame(ctx);
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.run_frame(ui);
     }
 }
 
 impl TuxMaidGuiApp {
-    /// One frame of the application. `eframe` calls it through `App::update`; headless workflow
-    /// tests call it directly inside `egui::Context::run`, so they exercise exactly the code a
-    /// user's clicks go through.
-    pub fn run_frame(&mut self, ctx: &egui::Context) {
+    /// One frame of the application. `eframe` calls it through `App::ui` with the root `Ui`;
+    /// headless workflow tests call it directly inside `egui::Context::run_ui`, so they exercise
+    /// exactly the code a user's clicks go through.
+    pub fn run_frame(&mut self, root: &mut egui::Ui) {
+        let ctx = &root.ctx().clone();
         self.poll_workers(ctx);
         // Progress is a latest-value slot, not a message queue: the visible tab takes whatever
         // its worker published most recently on this tick. A worker therefore never wakes or
@@ -1797,14 +1798,14 @@ impl TuxMaidGuiApp {
         let logo = self.logo.texture();
 
         // The shared Pure shell: one top bar, a flat monochrome sidebar and the content column.
-        egui::TopBottomPanel::top("tuxmaid_topbar")
-            .exact_height(metrics::HEADER_HEIGHT)
+        egui::Panel::top("tuxmaid_topbar")
+            .exact_size(metrics::HEADER_HEIGHT)
             .frame(
                 egui::Frame::NONE
                     .fill(self.theme_mode.bg())
                     .inner_margin(egui::Margin::symmetric(metrics::CONTENT_PADDING_X as i8, 0)),
             )
-            .show(ctx, |ui| {
+            .show(root, |ui| {
                 ui.horizontal_centered(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         icon(ui, Icon::Shield, self.theme_mode.text_secondary(), 13.0);
@@ -1844,15 +1845,15 @@ impl TuxMaidGuiApp {
                 );
             });
 
-        egui::SidePanel::left("tuxmaid_sidebar")
+        egui::Panel::left("tuxmaid_sidebar")
             .resizable(false)
-            .exact_width(SIDEBAR_WIDTH)
+            .exact_size(SIDEBAR_WIDTH)
             .frame(
                 egui::Frame::NONE
                     .fill(self.theme_mode.sidebar_bg())
                     .inner_margin(egui::Margin::symmetric(14, 0)),
             )
-            .show(ctx, |ui| {
+            .show(root, |ui| {
                 render_sidebar_with_status(
                     ui,
                     &mut self.current_tab,
@@ -1875,7 +1876,7 @@ impl TuxMaidGuiApp {
                     metrics::CONTENT_PADDING_Y as i8,
                 ),
             ))
-            .show(ctx, |ui| {
+            .show(root, |ui| {
                 if let Some((message, is_error)) = self.global_status.clone() {
                     if status_banner(ui, &self.theme_mode, &message, is_error, self.t("Dismiss")) {
                         self.global_status = None;
@@ -2732,17 +2733,24 @@ mod tests {
 
     fn press_command_key(app: &mut TuxMaidGuiApp, ctx: &egui::Context, key: egui::Key) {
         let input = egui::RawInput {
-            events: vec![egui::Event::Key {
-                key,
-                physical_key: Some(key),
-                pressed: true,
-                repeat: false,
-                modifiers: egui::Modifiers::COMMAND,
-            }],
-            modifiers: egui::Modifiers::COMMAND,
+            events: vec![
+                egui::Event::ModifiersChanged(egui::Modifiers::COMMAND),
+                egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::COMMAND,
+                },
+            ],
             ..Default::default()
         };
-        let _ = ctx.run(input, |ctx| app.handle_shortcuts(ctx));
+        let _ = {
+            let mut frame_output = ctx.run_ui(input, |root| app.handle_shortcuts(root.ctx()));
+            // Headless frames upload no textures; their deltas are dropped on purpose.
+            frame_output.textures_delta.clear();
+            frame_output
+        };
     }
 
     #[test]

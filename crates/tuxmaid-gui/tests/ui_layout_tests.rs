@@ -58,35 +58,35 @@ fn render_shell(
         screen_rect: Some(screen_rect(size)),
         ..Default::default()
     };
-    context.run(input, |ctx| {
-        egui::SidePanel::left("layout_test_sidebar")
-            .resizable(false)
-            .exact_width(SIDEBAR_WIDTH)
-            .frame(
-                egui::Frame::NONE
-                    .fill(theme_mode.sidebar_bg())
-                    .inner_margin(egui::Margin::symmetric(12, 0)),
-            )
-            .show(ctx, |ui| {
-                render_sidebar(
-                    ui,
-                    &mut current_tab,
-                    language,
-                    &mut theme_mode,
-                    logo.texture(),
-                );
-            });
-        egui::CentralPanel::default()
-            .frame(
-                egui::Frame::NONE
-                    .fill(theme_mode.bg())
-                    .inner_margin(egui::Margin::symmetric(
-                        CENTRAL_MARGIN_X as i8,
-                        CENTRAL_MARGIN_Y as i8,
-                    )),
-            )
-            .show(ctx, |ui| render(ui));
-    })
+    {
+        let mut frame_output = context.run_ui(input, |root| {
+            egui::Panel::left("layout_test_sidebar")
+                .resizable(false)
+                .exact_size(SIDEBAR_WIDTH)
+                .frame(
+                    egui::Frame::NONE
+                        .fill(theme_mode.sidebar_bg())
+                        .inner_margin(egui::Margin::symmetric(12, 0)),
+                )
+                .show(root, |ui| {
+                    render_sidebar(
+                        ui,
+                        &mut current_tab,
+                        language,
+                        &mut theme_mode,
+                        logo.texture(),
+                    );
+                });
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE.fill(theme_mode.bg()).inner_margin(
+                    egui::Margin::symmetric(CENTRAL_MARGIN_X as i8, CENTRAL_MARGIN_Y as i8),
+                ))
+                .show(root, |ui| render(ui));
+        });
+        // Headless frames upload no textures; their deltas are dropped on purpose.
+        frame_output.textures_delta.clear();
+        frame_output
+    }
 }
 
 fn flatten<'a>(shape: &'a epaint::Shape, out: &mut Vec<&'a epaint::Shape>) {
@@ -197,17 +197,26 @@ fn trailing_labels_paint_inside_their_allocated_row() {
             screen_rect: Some(screen_rect(size)),
             ..Default::default()
         };
-        let output = context.run(input, |ctx| {
-            egui::CentralPanel::default()
-                .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(18, 16)))
-                .show(ctx, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            allocated = Some(trailing_label(ui, egui::RichText::new(&text)).rect);
+        let output = {
+            let mut frame_output = context.run_ui(input, |root| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(18, 16)))
+                    .show(root, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    allocated =
+                                        Some(trailing_label(ui, egui::RichText::new(&text)).rect);
+                                },
+                            );
                         });
                     });
-                });
-        });
+            });
+            // Headless frames upload no textures; their deltas are dropped on purpose.
+            frame_output.textures_delta.clear();
+            frame_output
+        };
         let allocated = allocated.expect("trailing label must be allocated");
         let painted_texts = painted_texts(&output);
         let painted = text_rect_for(&painted_texts, &text).expect("trailing label must be painted");
@@ -505,12 +514,18 @@ impl TreemapHarness {
             ..Default::default()
         };
         let mut action = TreemapAction::None;
-        let output = self.context.run(input, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                ui.set_min_height(self.size.y);
-                action = render_treemap_view(ui, &self.theme, &mut self.state, None, self.language);
+        let output = {
+            let mut frame_output = self.context.run_ui(input, |root| {
+                egui::CentralPanel::default().show(root, |ui| {
+                    ui.set_min_height(self.size.y);
+                    action =
+                        render_treemap_view(ui, &self.theme, &mut self.state, None, self.language);
+                });
             });
-        });
+            // Headless frames upload no textures; their deltas are dropped on purpose.
+            frame_output.textures_delta.clear();
+            frame_output
+        };
         (output, action)
     }
 
@@ -850,7 +865,7 @@ fn a_cramped_partial_tile_never_paints_partial_bytes_without_the_marker() {
             // The fixture is only meaningful while the tile really is too narrow for the whole
             // "bytes · marker" line at that font.
             let full_line = format!("{bytes} · {marker}");
-            let line_width = harness.context.fonts(|fonts| {
+            let line_width = harness.context.fonts_mut(|fonts| {
                 fonts
                     .layout_no_wrap(
                         full_line.clone(),

@@ -66,7 +66,12 @@ impl Driver {
             ..Default::default()
         };
         let app = &mut self.app;
-        let output = self.ctx.run(input, |ctx| app.run_frame(ctx));
+        let output = {
+            let mut frame_output = self.ctx.run_ui(input, |root| app.run_frame(root));
+            // Headless frames upload no textures; their deltas are dropped on purpose.
+            frame_output.textures_delta.clear();
+            frame_output
+        };
         self.last = Some(output);
     }
 

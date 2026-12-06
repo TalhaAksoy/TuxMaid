@@ -13,6 +13,7 @@
 
 use eframe::egui;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tuxmaid_core::i18n::Language;
 use tuxmaid_gui::theme::ThemeMode;
@@ -25,24 +26,29 @@ struct Capture {
     delay: Duration,
     out: PathBuf,
     requested: bool,
+    /// Filled by the screenshot callback when the frame has been read back.
+    shot: Arc<Mutex<Option<Arc<egui::ColorImage>>>>,
 }
 
 impl eframe::App for Capture {
-    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
-        self.inner.update(ctx, frame);
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        eframe::App::ui(&mut self.inner, ui, frame);
         if !self.requested && self.started.elapsed() >= self.delay {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
+            let slot = Arc::clone(&self.shot);
+            let wake = ctx.clone();
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(
+                egui::ScreenshotCallback::new(move |image| {
+                    *slot.lock().expect("screenshot slot") = Some(image);
+                    wake.request_repaint();
+                }),
+            ));
             self.requested = true;
         }
-        let image = ctx.input(|input| {
-            input.raw.events.iter().find_map(|event| match event {
-                egui::Event::Screenshot { image, .. } => Some(image.clone()),
-                _ => None,
-            })
-        });
+        let image = self.shot.lock().expect("screenshot slot").take();
         if let Some(image) = image {
-            let [width, height] = image.size;
-            let rgba: Vec<u8> = image.pixels.iter().flat_map(|p| p.to_array()).collect();
+            let [width, height] = image.resolution();
+            let rgba: Vec<u8> = image.pixels().iter().flat_map(|p| p.to_array()).collect();
             match image::RgbaImage::from_raw(width as u32, height as u32, rgba) {
                 Some(buffer) => {
                     if let Err(error) = buffer.save(&self.out) {
@@ -148,6 +154,7 @@ fn main() -> eframe::Result<()> {
                 delay,
                 out,
                 requested: false,
+                shot: Arc::new(Mutex::new(None)),
             }))
         }),
     )
