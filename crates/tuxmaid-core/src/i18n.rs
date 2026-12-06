@@ -1006,6 +1006,13 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         }
         // END catalogue block: phase4-startup
 
+        // BEGIN catalogue block: REVIEW_GUARD
+        m.insert(
+            "Another review is open or running. Finish or cancel it, then try again.",
+            "Başka bir inceleme açık veya çalışıyor. Önce onu tamamlayın ya da iptal edin, sonra yeniden deneyin.",
+        );
+        // END catalogue block: REVIEW_GUARD
+
         m
     });
 

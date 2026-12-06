@@ -144,9 +144,9 @@ impl UserDir {
 
 /// Parse `user-dirs.dirs`: `XDG_<NAME>_DIR="$HOME/relative"` or an absolute quoted path.
 ///
-/// Only the two forms the format allows are accepted; anything else is ignored. A value equal to
-/// `$HOME` itself means the directory is disabled and is reported as `None`, and a value with a
-/// `..` component is refused.
+/// Only the two forms the format allows are accepted; anything else is ignored. A value that names
+/// the home itself or one of its ancestors means the directory is disabled and is reported as
+/// `None`, and a value with a `..` component is refused.
 pub fn parse_user_dirs(contents: &str, home: &std::path::Path, dir: UserDir) -> Option<PathBuf> {
     for line in contents.lines() {
         let line = line.trim();
@@ -165,16 +165,22 @@ pub fn parse_user_dirs(contents: &str, home: &std::path::Path, dir: UserDir) -> 
             return None;
         }
         let path = if let Some(rest) = value.strip_prefix("$HOME") {
-            let rest = rest.trim_start_matches('/');
-            if rest.is_empty() {
-                return None;
-            }
-            home.join(rest)
+            home.join(rest.trim_start_matches('/'))
         } else if value.starts_with('/') {
             PathBuf::from(value)
         } else {
             return None;
         };
+        // `.` components and trailing slashes do not change the folder. A folder that is the
+        // home itself, or `/` or another ancestor of it, means "disabled": treating it as, say,
+        // the Downloads folder would offer the whole home for cleanup.
+        let path: PathBuf = path
+            .components()
+            .filter(|c| !matches!(c, std::path::Component::CurDir))
+            .collect();
+        if home.starts_with(&path) {
+            return None;
+        }
         return Some(path);
     }
     None
@@ -192,6 +198,33 @@ pub fn user_dir(dir: UserDir) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_user_dir_that_is_the_home_or_one_of_its_ancestors_is_disabled() {
+        let home = std::path::Path::new("/home/u");
+        for value in [
+            "\"/home/u\"",
+            "\"/home/u/\"",
+            "\"$HOME/.\"",
+            "\"$HOME/./\"",
+            "\"/home/u/.\"",
+            "\"/\"",
+            "\"/home\"",
+            "\"/home/./u\"",
+        ] {
+            let text = format!("XDG_DOWNLOAD_DIR={value}\n");
+            assert_eq!(
+                parse_user_dirs(&text, home, UserDir::Download),
+                None,
+                "{value} must not become the Downloads folder"
+            );
+        }
+        let text = "XDG_DOWNLOAD_DIR=\"$HOME/./Downloads/\"\n";
+        assert_eq!(
+            parse_user_dirs(text, home, UserDir::Download),
+            Some(PathBuf::from("/home/u/Downloads"))
+        );
+    }
 
     #[test]
     fn user_dirs_parse_home_relative_and_absolute_values() {

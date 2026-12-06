@@ -336,6 +336,13 @@ impl TuxMaidGuiApp {
 
     fn open_review(&mut self, staged: Result<StagedOperation, String>, allow_extra_default: bool) {
         match staged {
+            // A review that arrives while another is open or running (a slow background staging
+            // finishing late) never replaces it: the user would confirm something they did not
+            // look at, and the running operation's result would close the wrong review. The late
+            // operation is dropped, so its single-use token can never be presented.
+            Ok(_) if self.review_modal.staged.is_some() || self.review_modal.is_executing => {
+                self.set_error(self.t(ANOTHER_REVIEW_OPEN));
+            }
             Ok(operation) => {
                 self.review_modal.staged = Some(operation);
                 self.review_modal.allow_extra_opt_in = allow_extra_default;
@@ -1737,6 +1744,9 @@ impl TuxMaidGuiApp {
     }
 }
 
+const ANOTHER_REVIEW_OPEN: &str =
+    "Another review is open or running. Finish or cancel it, then try again.";
+
 /// How many skip or failure reasons the status banner lists before pointing to History.
 const MAX_STATUS_DETAILS: usize = 4;
 
@@ -2099,6 +2109,44 @@ impl TuxMaidGuiApp {
 mod tests {
     use super::*;
     use tuxmaid_core::analyzer::{DirectoryEntry, MeasurementState};
+
+    fn staged_startup_add(name: &str) -> StagedOperation {
+        // Staging an autostart addition only reads the autostart folder; nothing is written.
+        OperationService::default()
+            .stage_startup(tuxmaid_core::startup::StartupChange::Add {
+                name: name.into(),
+                exec: "/usr/bin/true".into(),
+            })
+            .expect("stage")
+    }
+
+    #[test]
+    fn a_late_review_never_replaces_an_open_or_running_one() {
+        let mut app = TuxMaidGuiApp::new();
+        app.open_review(Ok(staged_startup_add("Reviewed First")), false);
+        let first = app
+            .review_modal
+            .staged
+            .as_ref()
+            .unwrap()
+            .plan()
+            .title
+            .clone();
+
+        app.open_review(Ok(staged_startup_add("Arrived Late")), false);
+        assert_eq!(
+            app.review_modal.staged.as_ref().unwrap().plan().title,
+            first
+        );
+
+        app.review_modal.staged = None;
+        app.review_modal.is_executing = true;
+        app.open_review(Ok(staged_startup_add("Arrived While Running")), false);
+        assert!(
+            app.review_modal.staged.is_none(),
+            "nothing opens over a running operation"
+        );
+    }
 
     /// An app whose canvas shows `path`, without a window and without a first walk.
     ///
