@@ -82,4 +82,44 @@ else
     result "snapshot-create-not-kept FAILED (pkexec status $rc, $(cat /tmp/create.json | tr '\n' ' '))"
 fi
 
+# 3. Denied by an administrator's polkit rule: no dialog, nothing runs.
+echo '{"verb":"journal-vacuum","max_bytes":67108864}' > /tmp/journal.json
+pkexec /usr/lib/tuxmaid/tuxmaid-helper journal-vacuum < /tmp/journal.json > /tmp/denied.json 2>/tmp/pkexec.err
+rc=$?
+if [ "$rc" != 0 ] && [ ! -s /tmp/denied.json ]; then
+    result "denied-by-rule ok (pkexec status $rc, no dialog, helper never ran: $(head -c 120 /tmp/pkexec.err | tr '\n' ' '))"
+else
+    result "denied-by-rule FAILED (pkexec status $rc, $(cat /tmp/denied.json | tr '\n' ' '))"
+fi
+
+# 4. No authentication agent: the same request from outside the login session.
+before=$(hosts_sum)
+systemd-run --user --wait --pipe --quiet sh -c \
+    'pkexec /usr/lib/tuxmaid/tuxmaid-helper hosts-write < /tmp/request.json' > /tmp/noagent.json 2>/tmp/noagent.err
+rc=$?
+if [ "$rc" != 0 ] && [ ! -s /tmp/noagent.json ] && [ "$(hosts_sum)" = "$before" ]; then
+    result "no-agent ok (status $rc, hosts unchanged: $(head -c 120 /tmp/noagent.err | tr '\n' ' '))"
+else
+    result "no-agent FAILED (status $rc, $(cat /tmp/noagent.json /tmp/noagent.err | tr '\n' ' '))"
+fi
+
+# 5. A system service change through TuxMaid's own code (OperationService, audit) with the real
+#    agent: cancelled first (refused, nothing changes), then authorized (stop/start/disable/
+#    enable of a service that exists only in this VM).
+services() { # phase
+    env HOME=/home/tester TMPDIR=/tmp TUXMAID_POLKIT_PHASE="$1" \
+        /usr/local/lib/tuxmaid-vm/system_service_tests --ignored --exact \
+        a_system_service_change_follows_the_polkit_decision --test-threads=1 > /tmp/services-$1.log 2>&1
+}
+if [ -x /usr/local/lib/tuxmaid-vm/system_service_tests ]; then
+    say "AGENT services-cancel cancel"
+    if services deny; then result "services-cancel ok (refused, unchanged, audited)"; \
+    else result "services-cancel FAILED $(grep -E 'panicked|assert' /tmp/services-deny.log | head -n 3 | tr '\n' ' ')"; fi
+    say "AGENT services-allow password-repeat"
+    if services allow; then result "services-allow ok (stop, start, disable, enable applied and audited)"; \
+    else result "services-allow FAILED $(grep -E 'panicked|assert' /tmp/services-allow.log | head -n 3 | tr '\n' ' ')"; fi
+else
+    result "services SKIPPED (test binary not in the seed)"
+fi
+
 say "DONE"

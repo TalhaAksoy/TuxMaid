@@ -1,0 +1,64 @@
+#!/bin/sh
+# Runs as root in the disposable desktop VM before the display manager starts, from the run's own
+# seed disk (scripts/test-vm-desktop.sh). Installs this run's TuxMaid package, the in-session
+# check, a disposable fixture service and the polkit rule of the denial scenario, then chooses
+# Wayland or X11 for the autologin session from the SMBIOS OEM string.
+set -u
+seed=/run/tuxmaid-seed
+say() { echo "TUXMAID-VM $*" > /dev/ttyS0; }
+
+# This run's package (its dependencies come from the distribution's repositories).
+if command -v apt-get >/dev/null; then
+    apt-get install -y "$seed"/tuxmaid_*.deb > /var/log/tuxmaid-package.log 2>&1
+else
+    dnf install -y "$seed"/tuxmaid-*.rpm > /var/log/tuxmaid-package.log 2>&1
+fi
+if [ -x /usr/lib/tuxmaid/tuxmaid-helper ] && [ -x /usr/bin/tuxmaid ]; then
+    say "PACKAGE installed $(stat -c '%U:%G %a' /usr/lib/tuxmaid/tuxmaid-helper) policy=$(stat -c '%U:%G %a' /usr/share/polkit-1/actions/io.devopen.tuxmaid.policy)"
+else
+    say "RESULT package FAILED: $(tail -n 3 /var/log/tuxmaid-package.log | tr '\n' ' ')"
+fi
+
+install -m 755 "$seed/vm-check.sh" /usr/local/bin/tuxmaid-vm-check
+install -d -m 755 /usr/local/lib/tuxmaid-vm
+install -m 755 "$seed"/system_service_tests /usr/local/lib/tuxmaid-vm/ 2>/dev/null || true
+# Marks this machine as a disposable test VM for the service test's guard.
+echo "disposable TuxMaid desktop test VM" > /etc/tuxmaid-disposable-test-vm
+
+# A service that exists only in this VM; the service scenario changes nothing else.
+cat > /etc/systemd/system/tuxmaid-fixture.service <<EOF
+[Unit]
+Description=TuxMaid disposable fixture service
+[Service]
+ExecStart=/usr/bin/sleep infinity
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable --now tuxmaid-fixture.service
+
+# Denial scenario: the administrator's rule refuses journal vacuuming to this user outright.
+mkdir -p /etc/polkit-1/rules.d
+cat > /etc/polkit-1/rules.d/50-tuxmaid-vm-deny.rules <<'EOF'
+polkit.addRule(function(action, subject) {
+    if (subject.user == "tester" && action.id == "io.devopen.tuxmaid.journal-vacuum") {
+        return polkit.Result.NO;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
+EOF
+
+session=wayland
+dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.session=x11" && session=x11
+wayland=true
+[ "$session" = x11 ] && wayland=false
+for conf in /etc/gdm3/custom.conf /etc/gdm/custom.conf; do
+    [ -d "$(dirname "$conf")" ] || continue
+    cat > "$conf" <<CONF
+[daemon]
+AutomaticLoginEnable=true
+AutomaticLogin=tester
+WaylandEnable=$wayland
+CONF
+done
+say "PREPARED session=$session"

@@ -94,6 +94,13 @@ while time.time() < deadline and qemu.poll() is None:
                 monitor("sendkey esc")
             elif action == "password":
                 type_text(password + "\n")
+            elif action == "password-repeat":
+                # Several actions in a row may each ask once (each keeps its own authorization).
+                type_text(password + "\n")
+                for n in range(2):
+                    time.sleep(10)
+                    screenshot(f"agent-{label}-{n + 2}")
+                    type_text(password + "\n")
         elif words[0] == "RESULT":
             results.append(message[len("RESULT "):])
         elif words[0] == "DONE":
