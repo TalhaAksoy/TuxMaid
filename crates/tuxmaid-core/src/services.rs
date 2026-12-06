@@ -68,7 +68,7 @@ pub fn protection(scope: Scope, unit: &str) -> ServiceProtection {
             "systemd-tmpfiles-setup" | "systemd-remount-fs" | "systemd-fsck" => {
                 Some("early boot service")
             }
-            "emergency" | "rescue" => Some("recovery service"),
+            "emergency" | "rescue" => Some(RECOVERY_SERVICE),
             _ if name.starts_with("systemd-") && name.ends_with("-setup") => {
                 Some("early boot service")
             }
@@ -88,6 +88,20 @@ pub fn protection(scope: Scope, unit: &str) -> ServiceProtection {
                 Some("desktop portal")
             }
             "gpg-agent" | "ssh-agent" | "gnome-keyring-daemon" => Some("credential agent"),
+            // GNOME 40 and later, uwsm-managed compositors, and Plasma 6 session services.
+            "org.gnome.Shell"
+            | "wayland-wm"
+            | "wayland-session-bindpid"
+            | "plasma-kded6"
+            | "plasma-kded" => Some("desktop session"),
+            "at-spi-dbus-bus" => Some("accessibility bus"),
+            _ if name.contains("polkit") => Some("authorization agent"),
+            _ if name.contains("kwalletd") || name.contains("ksecretd") => Some("credential agent"),
+            _ if name.starts_with("xdg-desktop-portal")
+                || name.starts_with("plasma-xdg-desktop-portal") =>
+            {
+                Some("desktop portal")
+            }
             _ => None,
         },
     };
@@ -250,6 +264,93 @@ pub fn list(scope: Scope) -> Result<Vec<ServiceRow>, String> {
     let units = tuxmaid_linux::systemd::list_units(scope)?;
     let files = tuxmaid_linux::systemd::list_unit_files(scope)?;
     Ok(merge_rows(scope, &units, &files))
+}
+
+const RECOVERY_SERVICE: &str = "recovery service";
+
+fn rank(protection: ServiceProtection) -> u8 {
+    match protection {
+        ServiceProtection::Essential(_) => 2,
+        ServiceProtection::Disruptive(_) => 1,
+        ServiceProtection::Normal => 0,
+    }
+}
+
+/// The protection of the unit as systemd resolves it: the strongest over the requested name, the
+/// unit's id and each of its aliases. Stopping `pipewire-session-manager.service` stops
+/// `wireplumber.service`, so the alias is as protected as the unit.
+pub fn resolved_protection(
+    scope: Scope,
+    requested: &str,
+    details: &UnitDetails,
+) -> ServiceProtection {
+    std::iter::once(requested)
+        .chain(std::iter::once(details.id.as_str()))
+        .chain(details.names.iter().map(String::as_str))
+        .filter(|name| !name.is_empty())
+        .map(|name| protection(scope, name))
+        .max_by_key(|protection| rank(*protection))
+        .unwrap_or(ServiceProtection::Normal)
+}
+
+/// A unit that ends the user manager, reboots, powers off or halts when it stops, fails, hits its
+/// start limit or times out (`systemd-exit`, `systemd-reboot`, `systemd-poweroff`, …). Starting
+/// such a unit is the shutdown itself, and stopping it can trigger the same action. A value
+/// systemd did not report is not assumed to be harmless.
+pub fn terminating_action(details: &UnitDetails) -> Option<String> {
+    [
+        ("SuccessAction", &details.success_action),
+        ("FailureAction", &details.failure_action),
+        ("StartLimitAction", &details.start_limit_action),
+        ("JobTimeoutAction", &details.job_timeout_action),
+    ]
+    .into_iter()
+    .find(|(_, value)| value.as_str() != "none")
+    .map(|(key, value)| {
+        if value.is_empty() {
+            format!("{key}= could not be read")
+        } else {
+            format!("{key}={value}")
+        }
+    })
+}
+
+/// Every rule that decides whether `action` may be reviewed for `requested`, judged on the unit
+/// systemd resolves it to. Used when the review is staged and again right before execution.
+pub fn review_action(
+    scope: Scope,
+    requested: &str,
+    action: UnitAction,
+    details: &UnitDetails,
+) -> Result<ServiceProtection, String> {
+    if !tuxmaid_linux::systemd::valid_mutable_unit_name(requested) {
+        return Err(format!("{requested} is not a single service or timer unit"));
+    }
+    let id = details.id.as_str();
+    if !tuxmaid_linux::systemd::valid_mutable_unit_name(id) {
+        return Err(format!(
+            "{requested} resolves to {id:?}, which is not a single service or timer unit"
+        ));
+    }
+    if let Some(effect) = terminating_action(details) {
+        return Err(format!(
+            "{id} has {effect}: starting, stopping or enabling it can end the session, reboot or power off the computer, and TuxMaid never does that"
+        ));
+    }
+    let protection = resolved_protection(scope, requested, details);
+    if let ServiceProtection::Essential(reason) = protection {
+        // Starting an essential unit that is down cannot disrupt anything, except a recovery
+        // unit, which takes over the console. Every other verb is refused.
+        let start = action == UnitAction::Start || action == UnitAction::Enable;
+        if !start || reason == RECOVERY_SERVICE {
+            return Err(format!(
+                "{id} is protected ({reason}) and is never {}ed by TuxMaid",
+                action.name()
+            ));
+        }
+    }
+    action_applies(details, action)?;
+    Ok(protection)
 }
 
 #[cfg(test)]

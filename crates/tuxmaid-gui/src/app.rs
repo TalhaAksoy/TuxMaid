@@ -118,7 +118,10 @@ enum WorkerMessage {
         tuxmaid_linux::systemd::Scope,
         Result<Vec<tuxmaid_core::services::ServiceRow>, String>,
     ),
-    ServiceDetailsLoaded(String, Result<tuxmaid_linux::systemd::UnitDetails, String>),
+    ServiceDetailsLoaded(
+        String,
+        Result<Box<tuxmaid_linux::systemd::UnitDetails>, String>,
+    ),
     ServiceJournalLoaded(String, Result<String, String>),
     ReviewStaged(Box<Result<StagedOperation, String>>),
     StartupLoaded(Vec<tuxmaid_linux::autostart::AutostartEntry>),
@@ -499,7 +502,8 @@ impl TuxMaidGuiApp {
         self.spawn(ctx, move |tx| {
             let result =
                 std::panic::catch_unwind(|| tuxmaid_linux::systemd::unit_details(scope, &unit))
-                    .unwrap_or_else(|_| Err("unit details panicked".into()));
+                    .unwrap_or_else(|_| Err("unit details panicked".into()))
+                    .map(Box::new);
             let _ = tx.send(WorkerMessage::ServiceDetailsLoaded(unit, result));
         });
     }
@@ -1215,7 +1219,7 @@ impl TuxMaidGuiApp {
                     }
                     self.services_state.details_loading = false;
                     match result {
-                        Ok(details) => self.services_state.details = Some(details),
+                        Ok(details) => self.services_state.details = Some(*details),
                         Err(error) => {
                             self.services_state.details = None;
                             self.set_error(error);

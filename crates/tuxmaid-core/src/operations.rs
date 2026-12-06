@@ -359,15 +359,17 @@ impl OperationService {
         unit: &str,
         action: tuxmaid_linux::systemd::UnitAction,
     ) -> Result<StagedOperation, String> {
-        let protection = crate::services::action_allowed(scope, unit, action)?;
+        // Refuse an obviously protected name before asking systemd anything.
+        crate::services::action_allowed(scope, unit, action)?;
         let details = tuxmaid_linux::systemd::unit_details(scope, unit)?;
-        crate::services::action_applies(&details, action)?;
+        // The review and the action are about the unit systemd resolves the name to.
+        let protection = crate::services::review_action(scope, unit, action, &details)?;
         let plan = crate::review::service_plan(scope, unit, action, protection, &details);
         self.stage(
             plan,
             OperationKind::Service {
                 scope,
-                unit: unit.to_string(),
+                unit: details.id.clone(),
                 action,
                 reviewed: details,
             },
@@ -698,8 +700,13 @@ impl OperationService {
                     action,
                     reviewed,
                 } => {
-                    crate::services::action_allowed(scope, &unit, action)?;
                     let current = tuxmaid_linux::systemd::unit_details(scope, &unit)?;
+                    if current.id != reviewed.id {
+                        return Err(format!(
+                            "{unit} now resolves to {}; nothing was done",
+                            current.id
+                        ));
+                    }
                     // The unit must still be in the state the user reviewed; a unit that started,
                     // stopped or changed its enablement since then gets a fresh review instead.
                     if current.active_state != reviewed.active_state
@@ -714,7 +721,7 @@ impl OperationService {
                             current.unit_file_state
                         ));
                     }
-                    crate::services::action_applies(&current, action)?;
+                    crate::services::review_action(scope, &unit, action, &current)?;
                     let reply = tuxmaid_linux::systemd::apply(scope, &unit, action)?;
                     report
                         .details

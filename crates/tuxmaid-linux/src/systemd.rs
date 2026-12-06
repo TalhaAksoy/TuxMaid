@@ -77,6 +77,16 @@ pub struct UnitDetails {
     pub can_stop: bool,
     pub refuse_manual_start: bool,
     pub refuse_manual_stop: bool,
+    /// Every name of the unit: its id and its aliases.
+    pub names: Vec<String>,
+    /// What systemd does when the unit stops successfully (`none`, `exit-force`, `reboot`, …).
+    pub success_action: String,
+    /// What systemd does when the unit fails.
+    pub failure_action: String,
+    /// What systemd does when the unit hits its start rate limit.
+    pub start_limit_action: String,
+    /// What systemd does when a job for the unit times out.
+    pub job_timeout_action: String,
 }
 
 fn unit_name_char(c: char) -> bool {
@@ -199,6 +209,11 @@ pub fn parse_unit_details(json: &str) -> Option<UnitDetails> {
         can_stop: flag("CanStop"),
         refuse_manual_start: flag("RefuseManualStart"),
         refuse_manual_stop: flag("RefuseManualStop"),
+        names: list("Names"),
+        success_action: text("SuccessAction"),
+        failure_action: text("FailureAction"),
+        start_limit_action: text("StartLimitAction"),
+        job_timeout_action: text("JobTimeoutAction"),
     })
 }
 
@@ -429,6 +444,22 @@ mod tests {
         assert_eq!(details.id, "sshd.service");
         assert!(!details.load_state.is_empty());
         assert!(details.can_start);
+    }
+
+    #[test]
+    fn captured_aliases_and_terminating_actions_parse() {
+        let alias = parse_unit_details(&fixture("unit_user_wireplumber_alias.json")).unwrap();
+        assert_eq!(alias.id, "wireplumber.service");
+        assert!(alias
+            .names
+            .iter()
+            .any(|n| n == "pipewire-session-manager.service"));
+        assert_eq!(alias.success_action, "none");
+        let exit = parse_unit_details(&fixture("unit_user_systemd_exit.json")).unwrap();
+        assert_eq!(exit.success_action, "exit-force");
+        let reboot = parse_unit_details(&fixture("unit_systemd_reboot.json")).unwrap();
+        assert_eq!(reboot.success_action, "reboot-force");
+        assert_eq!(reboot.failure_action, "none");
     }
 
     #[test]

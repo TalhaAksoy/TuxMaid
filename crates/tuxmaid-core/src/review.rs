@@ -362,10 +362,21 @@ pub fn service_plan(
         ServiceProtection::Disruptive(disruption) => disruption.opt_in_key().to_string(),
         _ => String::new(),
     };
+    // An alias is reviewed as the unit it names, and the plan says so.
+    let id = if details.id.is_empty() {
+        unit
+    } else {
+        details.id.as_str()
+    };
+    let shown = if id == unit {
+        unit.to_string()
+    } else {
+        format!("{unit} → {id}")
+    };
     let item = ReviewItem {
-        key: format!("{scope_label}:{unit}:{}", action.name()),
-        label: unit.to_string(),
-        target: format!("{scope_label} · {unit}"),
+        key: format!("{scope_label}:{id}:{}", action.name()),
+        label: shown.clone(),
+        target: format!("{scope_label} · {id}"),
         action: action_label.into(),
         reversibility: Reversibility::Permanent,
         risk: if disruptive { "AGGRESSIVE" } else { "MODERATE" }.into(),
@@ -380,7 +391,7 @@ pub fn service_plan(
     };
     ReviewPlan {
         scope: "services".into(),
-        title: format!("{action_label}: {unit}"),
+        title: format!("{action_label}: {shown}"),
         items: vec![item],
         impact: impact.into(),
         estimate_note: "Nothing is deleted. The opposite action restores the previous state."
