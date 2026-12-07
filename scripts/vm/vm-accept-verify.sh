@@ -10,6 +10,8 @@ state="$HOME/tuxmaid-acceptance/initial-state.txt"
 trash="${XDG_DATA_HOME:-$HOME/.local/share}/Trash/files"
 changed_protected=0
 echo "TuxMaid acceptance state, compared with $(head -n 1 "$state" | sed 's/.*(\(.*\))/\1/')"
+# The build under test: the commit its packages were built from and the installed package file.
+echo "build: $(cat /etc/tuxmaid-build 2>/dev/null || echo 'not recorded')"
 grep -v '^#' "$state" | grep -E '^[0-9a-f]{64}  ' | while read -r sum path; do
     full="$HOME/${path#./}"
     name=$(basename "$full")

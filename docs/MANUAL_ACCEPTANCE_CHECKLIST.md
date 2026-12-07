@@ -93,8 +93,11 @@ after its delay; the review lists exactly what changes.
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| D1 | Resize to the minimum (960×640) and maximise | nothing important clipped; tables scroll | |
-| D2 | Fractional scaling 125 % and 150 % (display settings of the VM) | crisp text, no overlapping controls | |
+| D1 | Resize to the minimum (600×360) and maximise | nothing important clipped; the page scrolls (a thin bar at the right edge); the sidebar shows icons only below 960 px | |
+| D2 | Fractional scaling 125 %, 150 % and 175 % in the VM's display settings (its screen is 1366×768), then start TuxMaid | the window opens inside the screen with its title bar reachable; crisp text, no overlapping controls | |
+| D2a | At 150 %: Smart Clean → **Review selected** | the review dialog fits the screen; its list scrolls; the Enter warning, **Cancel** and **Authorize & Execute** stay visible | |
+| D2b | At 150 %: the top bar's sidebar button (left of "TuxMaid") | the module names hide and show; each icon names its module when hovered; Ctrl+1 … Ctrl+9 still switch modules | |
+| D2c | A large cache: in a VM terminal `mkdir ~/.cache/tuxmaid-accept-cache/many && cd ~/.cache/tuxmaid-accept-cache/many && seq 1 500000 \| xargs touch`, then Smart Clean → **Scan again** → **Review selected** | a "Preparing the review…" dialog appears with **Cancel**; the window stays responsive; Cancel closes it and opens no review; a second **Review selected** opens the review | |
 | D3 | Light and dark themes, English and Turkish (Settings) | all screens readable; long Turkish labels fit or wrap; warnings carry an icon or a word, not colour only | |
 | D4 | Keyboard only: Tab through Smart Clean, open a review, close it with Esc | focus visible; every action reachable; Esc cancels | |
 | D5 | Long lists: Processes and Packages, scroll to the end | scrolling stays smooth; nothing overlaps | |

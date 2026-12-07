@@ -7,6 +7,9 @@
 #   scripts/acceptance-vm.sh selfcheck ubuntu-24.04 [wayland|x11]   # headless check of the setup
 #   scripts/acceptance-vm.sh dispose   ubuntu-24.04 [wayland|x11]   # delete this VM's disk
 #
+# The VM's screen is 1366x768, a common laptop panel, so the small-screen and scaling steps of the
+# checklist need no other setup; RESOLUTION=1920x1080 (or any WxH) starts it at another size.
+#
 # The VM is a copy-on-write overlay of the golden image that scripts/test-vm-desktop.sh
 # provisions (run that once for the distribution first). On every boot the VM installs this
 # checkout's package from build/packages; on the first login it creates synthetic test data in the
@@ -49,9 +52,14 @@ make_seed() { # image
     mkfs.vfat -n TUXSEED "$1" >/dev/null
     mcopy -i "$1" "$package" scripts/vm/vm-prepare.sh scripts/vm/vm-check.sh scripts/vm/vm-lifecycle.sh \
         scripts/vm/vm-accept.sh scripts/vm/vm-accept-verify.sh scripts/vm/accept-fixtures.sh ::
+    # Which commit the package was built from; the VM records it with the package's checksum.
+    [ -f build/packages/BUILD-INFO ] && mcopy -i "$1" build/packages/BUILD-INFO ::
+    return 0
 }
 
-qemu_common="-enable-kvm -cpu host -m 6144 -smp 4 -vga std -nic user,model=virtio-net-pci"
+resolution=${RESOLUTION:-1366x768}
+case "$resolution" in [0-9]*x[0-9]*) ;; *) echo "RESOLUTION must look like 1366x768" >&2; exit 2 ;; esac
+qemu_common="-enable-kvm -cpu host -m 6144 -smp 4 -nic user,model=virtio-net-pci -vga none -device VGA,edid=on,xres=${resolution%x*},yres=${resolution#*x},vgamem_mb=64"
 case "$action" in
 start)
     [ -f "$overlay" ] || qemu-img create -q -f qcow2 -b "$golden" -F qcow2 "$overlay"
@@ -65,7 +73,7 @@ start)
         display="-display none -vnc 127.0.0.1:5"
         how="no QEMU window support here: connect a VNC viewer to 127.0.0.1:5905 (for example KRDC or TigerVNC), or install the QEMU GTK display (Arch: qemu-ui-gtk) and start again"
     fi
-    echo "TuxMaid acceptance VM: $distro $session ($(basename "$package"))"
+    echo "TuxMaid acceptance VM: $distro $session, screen $resolution ($(basename "$package"), $(cat build/packages/BUILD-INFO 2>/dev/null || echo 'build commit not recorded'))"
     echo "  display: $how"
     echo "  user: tester   password (throwaway, VM only): $password   keyboard: US, then Turkish"
     echo "  Shut the VM down from its own menu to stop. State is kept until:"

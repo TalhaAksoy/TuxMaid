@@ -68,11 +68,14 @@ fedora-45)
 esac
 [ -f "$base" ] || { echo "missing $base (download and verify it first)" >&2; exit 2; }
 [ -f "$package" ] || { echo "no package for $distro in build/packages" >&2; exit 2; }
-qemu_base="-enable-kvm -cpu host -m 6144 -smp 4 -display none -nic user,model=virtio-net-pci"
+mode=${TUXMAID_VM_MODE:-}
+# A layout run starts no service tests and needs less memory, so several can run side by side.
+memory=6144
+[ "$mode" = layout ] && memory=4096
+qemu_base="-enable-kvm -cpu host -m $memory -smp 4 -display none -nic user,model=virtio-net-pci"
 qemu_common="$qemu_base -vga std"
 # TUXMAID_VM_MODE=layout runs the small-screen and scaling check (scripts/vm/vm-layout.sh) once per
 # resolution in RESOLUTIONS instead of the scenarios below.
-mode=${TUXMAID_VM_MODE:-}
 case "$mode" in ""|layout) ;; *) echo "unknown TUXMAID_VM_MODE $mode" >&2; exit 2 ;; esac
 golden="$vm/golden-desktop-$distro.qcow2"
 
@@ -95,7 +98,8 @@ trap 'exit 130' INT TERM HUP
 
 # The service test binary, built against glibc 2.35 (Ubuntu 22.04) so it runs in both guests.
 service_tests="$vm/bin/system_service_tests-$(git rev-parse --short HEAD)"
-if [ ! -x "$service_tests" ]; then
+# A layout run starts no service scenario and needs no test binary.
+if [ "$mode" != layout ] && [ ! -x "$service_tests" ]; then
     mkdir -p "$vm/bin"
     snapshot=$(mktemp -d)
     git archive HEAD | tar -x -C "$snapshot"
@@ -233,10 +237,13 @@ boot() {
     qemu-img create -q -f qcow2 -b "$golden" -F qcow2 "$run/overlay.qcow2"
     truncate -s 160M "$run/seed.img"
     mkfs.vfat -n TUXSEED "$run/seed.img" >/dev/null
-    cp "$service_tests" "$run/system_service_tests"
     mcopy -i "$run/seed.img" "$package" scripts/vm/vm-check.sh scripts/vm/vm-prepare.sh \
         scripts/vm/vm-lifecycle.sh scripts/vm/vm-layout.sh scripts/vm/vm-display.py \
-        scripts/vm/accept-fixtures.sh "$run/system_service_tests" ::
+        scripts/vm/accept-fixtures.sh ::
+    if [ -x "$service_tests" ]; then
+        cp "$service_tests" "$run/system_service_tests"
+        mcopy -i "$run/seed.img" "$run/system_service_tests" ::
+    fi
     # Which commit the packages were built from (scripts/build-packages.sh).
     [ -f build/packages/BUILD-INFO ] && mcopy -i "$run/seed.img" build/packages/BUILD-INFO ::
     # The AppImage of this checkout, if built, is started through FUSE at the end of the check.

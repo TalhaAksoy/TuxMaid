@@ -82,12 +82,15 @@ impl WindowFit {
                 viewport.fullscreen.unwrap_or(false),
             )
         });
-        self.log_geometry(ctx, monitor, inner, outer, native_ppp);
+        // The window's size in points. Wayland gives a window no position, so egui reports no
+        // inner rectangle there; the size of the area egui lays out is the inner size.
+        let size = ctx.content_rect().size();
+        self.log_geometry(ctx, size, monitor, inner, outer, native_ppp);
         if self.done {
             return;
         }
         let started = *self.first_frame.get_or_insert_with(Instant::now);
-        let (Some(monitor), Some(inner)) = (monitor, inner) else {
+        let Some(monitor) = monitor else {
             if started.elapsed() > FIT_WINDOW {
                 self.done = true;
             } else {
@@ -100,7 +103,7 @@ impl WindowFit {
             return;
         }
         let wanted = fitted_window(monitor);
-        if (inner.size() - wanted).abs().max_elem() > 2.0 {
+        if (size - wanted).abs().max_elem() > 2.0 {
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(wanted));
         }
     }
@@ -110,6 +113,7 @@ impl WindowFit {
     fn log_geometry(
         &mut self,
         ctx: &egui::Context,
+        size: egui::Vec2,
         monitor: Option<egui::Vec2>,
         inner: Option<egui::Rect>,
         outer: Option<egui::Rect>,
@@ -129,7 +133,9 @@ impl WindowFit {
             None => "unknown".to_string(),
         };
         let line = format!(
-            "tuxmaid-geometry inner={} outer={} monitor={} native_scale={} points_per_pixel={:.3}",
+            "tuxmaid-geometry size={:.0}x{:.0} inner={} outer={} monitor={} native_scale={} points_per_pixel={:.3}",
+            size.x,
+            size.y,
             describe_rect(inner),
             describe_rect(outer),
             monitor.map_or("unknown".to_string(), |m| format!("{:.0}x{:.0}", m.x, m.y)),

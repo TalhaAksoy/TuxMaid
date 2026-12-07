@@ -8,8 +8,8 @@ dosyasındadır.
 
 ## 1. Test ortamını başlatma
 
-Bu adayın VM imajları ve `ae36fce` paketleri `build/` altında hazır. Depo klasöründe tek komut
-yeterli:
+Bu adayın VM imajları ve `FINALCOMMIT` paketleri `build/` altında hazır. Depo klasöründe tek
+komut yeterli:
 
 ```sh
 scripts/acceptance-vm.sh start ubuntu-24.04        # GNOME (Wayland)
@@ -26,6 +26,12 @@ gerekirse önce `scripts/build-packages.sh`, sonra `scripts/test-vm-desktop.sh <
     ile açılır; KRDC ya da TigerVNC gibi bir görüntüleyiciyle bağlanın.
   - Pencere isterseniz QEMU'nun GTK ekranını kurun (Arch: `qemu-ui-gtk`). Ne kuracağınız sizin
     kararınız; betik bilgisayarınıza hiçbir şey kurmaz.
+- **Ekran boyutu:** VM ekranı 1366×768'dir (yaygın bir dizüstü ekranı), böylece küçük ekran
+  adımları ek ayar gerektirmez. Başka bir boyut için komutun önüne örneğin
+  `RESOLUTION=1920x1080` yazın.
+- **Hangi derleme:** Başlatırken ekrana yazılan `commit=` satırı ve VM'de
+  `tuxmaid-accept-verify` çıktısının ilk `build:` satırı, kurulan paketin hangi commit'ten
+  derlendiğini ve sağlama toplamını gösterir. İkisi de `FINALCOMMIT` ile başlamalıdır.
 - **Kullanıcı ve parola:** Sanal makine kendi kendine `tester` kullanıcısıyla oturum açar.
   Yönetici parolası **`tuxmaidvm`**'dir. Bu parola yalnızca bu sanal makineye aittir; kendi
   parolanızı asla girmeyin.
@@ -73,6 +79,21 @@ Her silme işleminde sıra hep aynıdır:
 3. Önce **İptal**'e basın ve hiçbir şeyin değişmediğini görün.
 4. İncelemeyi yeniden açın ve onaylayın. Onay düğmesi kısa bir gecikmeden sonra etkinleşir; Enter
    tuşu onaylamaz.
+
+## 3a. Küçük ekran ve ölçekleme (D1–D2c)
+
+1. VM'in **Ayarlar → Ekranlar** (KDE: **Sistem Ayarları → Ekran**) bölümünden ölçeği önce
+   %125, sonra %150, sonra %175 yapın. GNOME her ölçekte değişikliği onaylamanızı ister.
+2. Her ölçekte TuxMaid'i kapatıp yeniden açın. Pencere ekranın içinde açılmalı, başlık çubuğu
+   görünmeli.
+3. %150'de Akıllı Temizlik → **Seçilenleri incele**: inceleme penceresi ekrana sığmalı, liste kendi
+   içinde kaymalı; Enter uyarısı, **İptal** ve **Yetkilendir ve Çalıştır** görünür kalmalı.
+4. Üst çubuktaki "TuxMaid" yazısının solundaki düğme modül adlarını gizler ve gösterir. Dar
+   pencerede yalnızca simgeler görünür; fareyle üzerine gelince modülün adı çıkar.
+5. Büyük önbellek adımı (D2c) için VM terminalindeki komut kontrol listesinde yazılıdır.
+   "İnceleme hazırlanıyor…" penceresi görünmeli ve **İptal** ile kapanmalıdır.
+
+Bitince ölçeği %100'e geri alın.
 
 ## 4. Beklenen sonuçlar
 
