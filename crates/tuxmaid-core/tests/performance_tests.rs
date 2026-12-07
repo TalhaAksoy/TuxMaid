@@ -6,6 +6,9 @@
 //! The synthetic tree lives in a temporary directory. The home-directory scans only read: they
 //! are the same scans the application runs, and nothing is selected, moved or deleted.
 
+#[path = "support/isolated_home.rs"]
+mod isolated_home;
+
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tuxmaid_core::analyzer::IncrementalAnalyzer;
@@ -155,4 +158,83 @@ fn read_only_scans_of_the_real_home_directory() {
         latency.as_secs_f64() * 1000.0
     );
     assert!(latency < Duration::from_millis(500));
+}
+
+fn rss_kib() -> u64 {
+    std::fs::read_to_string("/proc/self/status")
+        .unwrap()
+        .lines()
+        .find_map(|l| l.strip_prefix("VmRSS:"))
+        .and_then(|v| v.split_whitespace().next()?.parse().ok())
+        .unwrap_or(0)
+}
+
+#[test]
+#[ignore = "timing measurement; run explicitly"]
+fn duplicate_detection_throughput_and_memory_after_repeated_scans() {
+    const TEST_NAME: &str = "duplicate_detection_throughput_and_memory_after_repeated_scans";
+    let report = std::env::temp_dir().join(format!("tuxmaid-perf-{}.txt", std::process::id()));
+    if !isolated_home::is_isolated_child() {
+        // The isolated child inherits this and writes what it measured there.
+        std::env::set_var("TUXMAID_PERF_REPORT", &report);
+    }
+    if !isolated_home::run_in_child(TEST_NAME) {
+        // The parent prints what the isolated child measured.
+        print!("{}", std::fs::read_to_string(&report).unwrap_or_default());
+        let _ = std::fs::remove_file(&report);
+        return;
+    }
+    let report = PathBuf::from(std::env::var_os("TUXMAID_PERF_REPORT").unwrap());
+    let say = |line: String| {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&report)
+            .unwrap();
+        writeln!(f, "{line}").unwrap();
+    };
+    // Below the disposable home: the finder scans user locations only.
+    let root = isolated_home::home().join("Documents/duplicates-fixture");
+    std::fs::create_dir_all(&root).unwrap();
+    let root = &root;
+    // 1 000 distinct 256 KiB files, each copied once: 2 000 files, 500 MiB, 1 000 groups.
+    for i in 0..1000u32 {
+        let dir = root.join(format!("d{:02}", i % 50));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut bytes = vec![0u8; 256 * 1024];
+        bytes[..4].copy_from_slice(&i.to_le_bytes());
+        std::fs::write(dir.join(format!("a{i}.bin")), &bytes).unwrap();
+        std::fs::write(dir.join(format!("b{i}.bin")), &bytes).unwrap();
+    }
+    let paths = [root.to_path_buf()];
+    let start = Instant::now();
+    let groups =
+        tuxmaid_core::duplicates::DuplicateFinder::find_duplicates(&paths, 1, None, |_, _, _| {});
+    let elapsed = start.elapsed();
+    say(format!(
+        "duplicates: 2000 files, 500 MiB, {} groups in {:.2} s ({:.0} MiB/s hashed)",
+        groups.len(),
+        elapsed.as_secs_f64(),
+        500.0 / elapsed.as_secs_f64()
+    ));
+    assert_eq!(groups.len(), 1000);
+
+    let before = rss_kib();
+    for _ in 0..20 {
+        let _ = IncrementalAnalyzer::analyze(root, 50, 0, None, |_, _, _| {}).unwrap();
+        let _ = tuxmaid_core::duplicates::DuplicateFinder::find_duplicates(
+            &paths,
+            1,
+            None,
+            |_, _, _| {},
+        );
+    }
+    let after = rss_kib();
+    say(format!(
+        "memory after 20 repeated analyzer + duplicate scans: {} KiB -> {} KiB ({:+} KiB)",
+        before,
+        after,
+        after as i64 - before as i64
+    ));
 }

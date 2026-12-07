@@ -5,7 +5,48 @@ All notable changes to TuxMaid are documented here. The format follows
 
 ## [Unreleased]
 
-### Security
+### Added (Phases 3 and 4)
+- Privileged helper `tuxmaid-helper`, started only by `pkexec`, one polkit action per change:
+  hosts file, package cache cleaning, package removal, journal vacuum, snapshot listing, creation
+  and deletion, repository enable/disable.
+- Hosts editor with diff review, backups (ten kept), restore and protected localhost entries.
+- Packages: reviewed removal (never cascades), reviewed cache cleaning (pacman, APT), details
+  with dependencies and reverse dependencies, offline update listing with metadata age, Flatpak
+  and Snap listing, repositories for pacman, APT, DNF and Zypper with enable/disable for DNF 5
+  and Zypper.
+- Snapshots: Btrfs subvolumes and Snapper snapshots, reviewed creation and deletion.
+- Developer Storage: reviewed journal vacuum and Docker build-cache removal.
+- Packaging: AppImage (glibc 2.35 baseline, pinned and checksummed tools) and a tar.gz archive
+  with `install.sh`/`uninstall.sh`, besides the Arch, deb and rpm packages.
+- New logo (README, window, desktop and package icons).
+- Test infrastructure: disposable Arch VM for filesystem, snapshot and system tests; GNOME
+  desktop VMs with the real polkit agent; package install/upgrade/uninstall tests; race
+  regression; accessibility tests through the AccessKit tree; performance tests.
+
+### Security (Phases 3 and 4, all found by independent review and reproduced first)
+- Permanent deletion of a reviewed file moves it to a private name and checks its identity there
+  before unlinking (an exchange could have deleted another file).
+- Children of a reviewed folder are removed through the folder's descriptor (an exchanged root
+  could have redirected the removal); restore and Trash moves act only on the reviewed object
+  and put anything else back.
+- System changes are offered only with a root-owned, package-installed helper; requests with
+  unknown fields are refused; repository IDs cannot carry globs, options or positions; an
+  unsigned repository is never enabled (effective DNF/libzypp value); cache cleaning refuses a
+  second configured cache directory; the hosts file refuses non-loopback localhost lines and new
+  unparseable lines; backups keep the source's permissions.
+- Temporary folders count as old only when everything inside is old; deletion depth is capped.
+- Host protection: no test may use privileged containers, the host's devices, mounts, cgroups or
+  namespaces; enforced by `host_isolation_tests`.
+
+### Fixed
+- Packages declare `libxkbcommon-x11` and `libwayland-egl` (the GUI panicked on X11 without
+  them).
+- Every checkbox and control has an accessible name; keyboard focus is visible; page subtitles
+  wrap instead of being cut off; review titles are translated.
+- A Trash move whose History record could not be written is reported as done with a warning.
+- The settings notice no longer promised update checks over the network.
+
+### Security (earlier)
 - A review now binds each target's identity (device, inode, generation, birth time); execution
   refuses anything that is no longer the reviewed object (a reused Trash name, a recreated cache).
 - Restore only returns items TuxMaid moved, to their recorded origin.
