@@ -1,8 +1,44 @@
 # TuxMaid — Dürüst durum raporu
 
-## Güncel durum — 7 Aralık 2026 (Faz 4, beta adayı)
+## Güncel durum — 7 Aralık 2026 (Faz 5, ilk beta adayı 0.1.0-beta.1)
 
-Sürüm 0.1.0 · Repo: `github.com/TalhaAksoy/TuxMaid` (**public**, dal `main`) · Son kod adayı:
+Repo: `github.com/TalhaAksoy/TuxMaid` (**public**, dal `main`). Son kod adayı: `d1ef7ae` (CI
+47783918086 yeşil). Hiçbir sürüm, etiket ya da paket yayımlanmadı. Ayrıntılı rapor:
+[PHASE5_FINAL_REPORT](PHASE5_FINAL_REPORT.md).
+
+- **Karar: BETA ADAYI, henüz BETA READY değil.** Dört ortamda bütün otomatik kriterler sağlandı:
+  - Ubuntu 24.04 GNOME (Wayland ve X11);
+  - Fedora 45 GNOME (Wayland, SELinux);
+  - Arch Linux + KDE Plasma 6.8.4 (Wayland).
+- **Kalan tek engel insan kabulü.** Hazırlanmış kabul VM'inde
+  [elle kabul listesi](MANUAL_ACCEPTANCE_CHECKLIST.md) uygulanmalı; rehber
+  [KABUL_REHBERI](KABUL_REHBERI.md).
+- **Diğer ortamlar:** CachyOS (yalnızca Arch + Plasma VM'i ile temsil edildi), Ubuntu 22.04,
+  Debian 12 ve openSUSE **ALPHA READY**.
+- **S6 düzeltildi:** Kalıcı klasör silme artık yalnızca incelemede kaydedilen girdileri siliyor.
+  Sonradan eklenen ya da değişen dosyalar korunuyor ve sonuç "kısmen tamamlandı" olarak
+  bildiriliyor. Düzeltmeden önce sorun yeniden üretildi: 5 senaryonun 5'inde veri kaybı vardı.
+- **Faz 5'te bulunup düzeltilen diğer hatalar:**
+  - openSUSE'de `pkexec` gelmiyordu; RPM artık `/usr/bin/pkexec` istiyor.
+  - Zypper'da paket imzası kapalı olan bir depo etkinleştirilebiliyordu; artık reddediliyor.
+  - Aynı saniyede iki yedek dosyası aynı adı alabiliyordu.
+  - Çöp Kutusu meta verisi silinemeyince işlem "başarısız" sayılıyordu; artık "kısmen
+    tamamlandı" olarak bildiriliyor.
+  - İşlem Geçmişi kısmi sonucu "atlandı" gösteriyordu.
+  - Kabul listesi ve test verilerinde hatalar vardı.
+- **Doğrulanamayanlar:**
+  - SMART öz testi çalıştırılmadı (onay gerekiyor);
+  - harici GPU'nun uykuda kaldığı gözlenmedi;
+  - Orca ve Wayland'da kesirli ölçekleme denenmedi;
+  - %150 ölçekte küçük ekranlarda pencere ekrana sığmıyor (belgelendi, beta sonrası).
+- **Senin yapman gereken:**
+  1. Kabul listesini uygulamak.
+  2. GitHub'da "private vulnerability reporting" ayarını açmak. Şu an kapalı ve güvenlik
+     bildirimleri oraya yönlendiriliyor.
+
+## Önceki durum — 7 Aralık 2026 (Faz 4, beta adayı; tarihsel)
+
+Sürüm 0.1.0 (tarihsel) · Repo: `github.com/TalhaAksoy/TuxMaid` (**public**, dal `main`) · Son kod adayı:
 `358300b`. Hiçbir sürüm, etiket ya da paket yayımlanmadı.
 
 - **Karar: BETA ADAYI — henüz BETA READY değil.** Ubuntu 24.04 GNOME (Wayland ve X11) ve Fedora 45

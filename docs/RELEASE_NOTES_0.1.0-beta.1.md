@@ -118,6 +118,8 @@ The complete list is in [KNOWN_LIMITATIONS](KNOWN_LIMITATIONS.md). The most impo
   hardware.
 - The SMART self-test was not run on the final candidate.
 - Messages from system tools are shown as they come, usually in English.
+- The window needs 960×640 logical pixels; on a small screen with 125–150 % scaling it can be
+  larger than the screen.
 
 ## Security model
 

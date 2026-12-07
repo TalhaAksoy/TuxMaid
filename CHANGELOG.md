@@ -20,6 +20,14 @@ All notable changes to TuxMaid are documented here. The format follows
   message kept as a technical detail (U6, partly).
 - Version 0.1.0-beta.1 (Debian and RPM `0.1.0~beta.1`, Arch `0.1.0beta1`, AppStream
   `0.1.0~beta.1`), so the stable 0.1.0 upgrades it.
+- A Trash item deleted whose `.trashinfo` could not be removed is reported as partially
+  completed (F7b); History shows "Partially completed"; Developer Storage reports partial results.
+- Zypper: a repository whose package signature checks are off (effective or in its file) is never
+  enabled. The RPM requires `/usr/bin/pkexec` (a separate package on openSUSE). Two helpers in the
+  same second no longer collide on a backup name.
+- Verification: KDE Plasma desktop VM (Arch Linux), openSUSE Tumbleweed Zypper VM, AppImage through
+  FUSE, a disposable acceptance VM with test data for the owner's manual checklist
+  (`scripts/acceptance-vm.sh`, docs/KABUL_REHBERI.md), GitHub issue templates, draft release notes.
 
 ### Added (Phases 3 and 4)
 

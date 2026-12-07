@@ -187,3 +187,20 @@ S5, S7 and U6 above (S6 was fixed in Phase 5). In addition:
 - concurrent `hosts-write` calls are serialized only by the backup-name collision (one succeeds,
   verified 30/30), not by a lock;
 - backups in `/var/lib/tuxmaid/backups` are not removed when the package is uninstalled.
+
+## Phase 5 addendum (2026-12-07, candidate d1ef7ae)
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| S6 | medium (contract) | Permanent folder removal removed entries added or replaced after the review | **Fixed** (per-entry reviewed tree, private-rename check); reproduced first on dae5a77 |
+| P5-1 | medium (availability) | RPM required `polkit` only; on openSUSE `pkexec` is a separate package and no privileged change could run | **Fixed** (`Requires: /usr/bin/pkexec`), found in the openSUSE VM |
+| P5-2 | medium (supply-chain safety) | Zypper repositories were judged by `gpgcheck` only; a repository with package signature checks off could be enabled | **Fixed**: refused when the effective or the file's own `gpgcheck`/`pkg_gpgcheck` is off |
+| P5-3 | low | Two helpers in the same second chose the same backup name; the second refused its change (fail-closed) | **Fixed** (name claimed by the exclusive write) |
+| P5-4 | low | Identical repository requests sent at once can both pass their check; both succeed with the end state both reviewed | Documented (no data or safety impact) |
+| F7b | low | Metadata cleanup failure counted as failed deletion | **Fixed** (partial result) |
+| U6 | medium (wording) | English messages for Turkish users | Partly fixed (TuxMaid's own result messages explained, original kept) |
+
+Investigated and **not** a TuxMaid finding: on openSUSE Tumbleweed, pkexec started from cloud-init's
+SELinux domain could not run the helper (AVC: `cloud_init_t` → `unconfined_t` transition denied);
+from a real login session (`unconfined_t`) it runs. Recorded so it is not mistaken for one.
+

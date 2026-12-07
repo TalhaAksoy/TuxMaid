@@ -41,7 +41,7 @@ reuse plan, Stacer feature surface.
 - [x] Root helper `tuxmaid-helper` via pkexec, one polkit action per verb
 - [x] Packages: Arch, deb, rpm, AppImage, tar.gz
 
-## Phase 4 — Feature freeze and beta verification (beta candidate; manual acceptance outstanding)
+## Phase 4 — Feature freeze and beta verification ✅ (superseded by Phase 5)
 
 - [x] Host-protection rules for every test and agent; storage and privileged tests moved into
       disposable VMs; a test that fails on host-reaching constructs
@@ -49,8 +49,16 @@ reuse plan, Stacer feature surface.
       infrastructure, with fixes and regression tests ([FINAL_SECURITY_AUDIT](docs/FINAL_SECURITY_AUDIT.md))
 - [x] GNOME polkit agent verified in VMs (Ubuntu Wayland and X11, Fedora Wayland)
 - [x] Package install/upgrade/uninstall tests; performance certification; accessibility audit
-- [ ] A person runs the [manual acceptance checklist](docs/MANUAL_ACCEPTANCE_CHECKLIST.md) on a
-      real desktop — required before any beta is declared
+
+## Phase 5 — Final acceptance and first beta candidate (0.1.0-beta.1; manual acceptance outstanding)
+
+- [x] S6: permanent folder removal limited to the reviewed entries; F7b and partial results
+- [x] KDE Plasma (Arch Linux) and openSUSE Zypper verified in disposable VMs; AppImage through FUSE
+- [x] Version 0.1.0-beta.1 with correct prerelease ordering; packages rebuilt and verified
+- [x] Disposable acceptance VM, test data, read-only state check and Turkish guide for the owner
+- [x] Draft release notes and issue templates (nothing published)
+- [ ] A person completes the [manual acceptance checklist](docs/MANUAL_ACCEPTANCE_CHECKLIST.md) —
+      the only remaining condition for BETA READY ([PHASE5_FINAL_REPORT](docs/PHASE5_FINAL_REPORT.md))
 
 ## Deferred until after the beta
 
@@ -58,7 +66,7 @@ Full Timeshift integration; Flatpak and Snap removal; further package-manager mu
 cache cleaning, APT/pacman repository changes); extended SMART self-tests and smartctl JSON;
 Project Purge markers for Flutter/Dart, CMake and Go; reflink/shared-extent disclosure per item;
 ARM64; desktops beyond GNOME and KDE; automatic optimisation; new monitoring modules; new cleanup
-categories. Known limits of this candidate: [KNOWN_LIMITATIONS](docs/KNOWN_LIMITATIONS.md).
+categories; a smaller minimum window for small scaled screens. Known limits of this candidate: [KNOWN_LIMITATIONS](docs/KNOWN_LIMITATIONS.md).
 
 ## Out of scope
 

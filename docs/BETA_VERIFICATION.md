@@ -1,66 +1,54 @@
-# Beta verification — Phase 4
+# Beta verification — Phase 5
 
-The record of how the beta candidate was verified, what each check proves, and where its detailed
-evidence is. Verdict: **BETA CANDIDATE, not BETA READY** ([RELEASE_READINESS](RELEASE_READINESS.md)).
+The record of how the 0.1.0-beta.1 candidate was verified, what each check proves, and where its
+detailed evidence is. Verdict: **BETA CANDIDATE, not BETA READY** ([RELEASE_READINESS](RELEASE_READINESS.md)).
+Summary of the phase: [PHASE5_FINAL_REPORT](PHASE5_FINAL_REPORT.md).
 
 ## Commits
 
 | | Commit | Content |
 |---|---|---|
-| Phase 4 baseline | a155f8c | end of Phase 3 |
-| **Final code candidate** | **358300b** | every run below used this commit's code and packages |
-| Documentation commit after it | the commit that adds this file | documentation, plus two guest-side VM scripts (`scripts/vm/vm-prepare.sh`, `scripts/vm/vm-check.sh`) that add the repository, package-removal and cache-cleaning scenarios; no application, helper, packaging or test code changes. All three desktop VMs were run with the final scripts; CI runs on each documentation commit |
-
-Between a155f8c and 358300b, Phase 4 fixed the findings in
-[FINAL_SECURITY_AUDIT](FINAL_SECURITY_AUDIT.md), moved every storage and privileged test into
-disposable VMs, and added the race, accessibility and performance tests.
+| Phase 5 baseline | dae5a77 | end of Phase 4 (code of 358300b) |
+| **Final code candidate** | **d1ef7ae** | every run below used this commit's code and packages |
+| Documentation after it | the commit adding PHASE5_FINAL_REPORT | documents and one guest-side VM script (`scripts/vm/vm-zypper-check.sh`, the concurrency expectation); no application, helper, packaging or test code |
 
 ## Host protection (P0)
 
-- The `losetup -D` incident of Phase 3 was investigated with read-only checks only: every loop
-  device that existed had been created by tests on test images, none remained attached, host
-  mounts and fstab were intact. No host repair was attempted. Evidence:
-  FINAL_SECURITY_AUDIT §1.
-- AGENTS.md "Host protection (P0)" binds every contributor, script, agent and reviewer.
-- `host_isolation_tests` tokenizes every script, CI file, Makefile and packaging file and fails on
-  `losetup`, `pkill`/`killall`, privileged or capability-adding containers, host namespaces, host
-  `/dev`, `/sys` or udev mounts, Docker prune, `docker rm $(…)`, `drop_caches`, and on
-  `mount`/`umount` outside guest-only scripts; its own test lists every bypass spelling the review
-  found.
-- Storage, Snapper and privileged tests run only in disposable QEMU VMs (overlay per run, no
-  network in the Arch test VM, cleanup by PID and path on EXIT, INT, TERM and HUP). Containers
-  that remain (builds, package tests, distribution matrix) are unprivileged, named per run and
-  removed by name.
+Unchanged from Phase 4 and binding: AGENTS.md "Host protection (P0)"; `host_isolation_tests` scans
+every script (including the new VM, Zypper and acceptance scripts). Storage, privileged and
+desktop tests ran only in disposable QEMU VMs (overlay per run, cleanup by PID and path); builds,
+package tests and the distribution matrix in unprivileged, per-run named containers. No host
+package, service, mount or loop device was touched; processes were stopped only by their own PID.
 
-## What was run on 358300b
+## What was run on d1ef7ae
 
 | Area | Check | Result | Details |
 |---|---|---|---|
-| Gates | fmt, clippy `-D warnings`, test, release build | pass; 499 / 0 / 35 | [TEST_REPORT](TEST_REPORT.md) |
-| Isolation | `scripts/test-isolated.sh` | 499 / 0 / 35 | TEST_REPORT |
-| CI | GitHub Actions run 47736225043 | green (two Ubuntu gates, `cargo deny`) | — |
-| Ignored tests | 34 of 35 run, all pass; SMART self-test not run (real hardware) | pass | TEST_REPORT table |
-| Filesystems | Arch VM: ext4, Btrfs fixtures; XFS, vfat, tmpfs, ramfs probes | 8/8 on ext4 (Btrfs-only tests skipped), 10/10 on Btrfs | TEST_REPORT |
-| Races | 4 × 9 000 and 4 × 30 000 swapped runs | decoy never lost | FINAL_SECURITY_AUDIT §4 |
-| Snapshots | Arch VM, Snapper on Btrfs | 0 failures | TEST_REPORT |
-| Privileged helper and services | Arch VM, every polkit phase and verb | pass | TEST_REPORT |
-| Desktops | Ubuntu 24.04 GNOME Wayland and X11, Fedora 45 GNOME Wayland (SELinux enforcing), GNOME's polkit agent | every scenario passes | [SUPPORTED_PLATFORMS](SUPPORTED_PLATFORMS.md) |
-| Packages | 5 formats built, linted, checksummed; 8 install → upgrade → uninstall lifecycles | 8/8 | [PACKAGING_VERIFICATION](PACKAGING_VERIFICATION.md) |
-| Distributions | 7 containers: Ubuntu 24.04/22.04, Debian 12, Fedora, Tumbleweed, Leap 15.6, Arch | 499 / 0 / 35 each | [COMPATIBILITY](COMPATIBILITY.md) |
-| Performance | idle machine: start-up, CPU per view, 30 + 60 min monitoring, scans, GUI frame times | flat memory, 0.31 % CPU monitoring | [PERFORMANCE](PERFORMANCE.md) |
-| Accessibility | every screen in both languages through the AccessKit tree; focus ring; screen-reader Click authorizes, Enter/Space never do | pass | FINAL_SECURITY_AUDIT §6 |
+| Gates | fmt, clippy `-D warnings`, test, release build | pass; 521 / 0 / 36 | [TEST_REPORT](TEST_REPORT.md) |
+| Isolation | `scripts/test-isolated.sh` | 521 / 0 / 36 | TEST_REPORT |
+| CI | GitHub Actions run 47783918086 | green (two Ubuntu gates, `cargo deny`) | — |
+| Ignored tests | 35 of 36 run, all pass; SMART self-test not run | pass | TEST_REPORT |
+| Filesystems | Arch VM: ext4, Btrfs; XFS, vfat, tmpfs, ramfs probes | ext4 9/9, Btrfs 11/11, reviewed trees on every probe (ramfs refused) | TEST_REPORT |
+| S6 | reviewed-tree regression tests, kill -9 mid-walk, concurrent writers | pass | PHASE5_FINAL_REPORT |
+| Races | 9 000 and 30 000 swapped runs | decoy never lost | TEST_REPORT |
+| Snapshots, helper, services | Arch VM | 0 failures; every polkit phase | TEST_REPORT |
+| Desktops | Ubuntu 24.04 GNOME Wayland and X11, Fedora 45 GNOME Wayland, Arch + KDE Plasma 6.8.4 Wayland, with the desktop's own polkit agent | every scenario passes | [SUPPORTED_PLATFORMS](SUPPORTED_PLATFORMS.md) |
+| Zypper | openSUSE Tumbleweed VM, real Zypper | every scenario passes | SUPPORTED_PLATFORMS |
+| Packages | 5 formats built, linted, checksummed; 8 lifecycles; upgrade order to 0.1.0 | 8/8; upgrades | [PACKAGING_VERIFICATION](PACKAGING_VERIFICATION.md) |
+| Distributions | 7 containers | see [COMPATIBILITY](COMPATIBILITY.md) | COMPATIBILITY |
+| Acceptance environment | `scripts/acceptance-vm.sh selfcheck` on Ubuntu GNOME and Arch + Plasma; discovery test of the test data | pass | [KABUL_REHBERI](KABUL_REHBERI.md) |
 
 ## Automated versus human verification
 
 Every result above is automated: tests, scripts and VMs driven by scripts, including the polkit
-dialogs, whose password was typed by the VM driver into the desktop's own agent. **No person
-tested TuxMaid in Phase 4.** The destructive GUI workflows (discovery, selection, review,
-cancellation, no change after cancellation, authorization, execution, postconditions, history,
-recovery) are covered by headless tests of the real application frame on disposable data, not by a
-person on a desktop. That is what [MANUAL_ACCEPTANCE_CHECKLIST](MANUAL_ACCEPTANCE_CHECKLIST.md) is
-for, and it is the remaining condition for BETA READY.
+dialogs, whose throwaway password was typed by the VM driver into the desktop's own agent, and the
+screenshots of the real window, which were inspected by the agent, not by a person. **No person
+tested TuxMaid in Phase 5.** The human-only steps are the [manual acceptance
+checklist](MANUAL_ACCEPTANCE_CHECKLIST.md), prepared in a disposable acceptance VM with test data
+and a read-only state check; its result columns are empty.
 
 ## Feature freeze
 
-No feature was added in Phase 4. The deferred list is in [ROADMAP](../ROADMAP.md) and
-[KNOWN_LIMITATIONS](KNOWN_LIMITATIONS.md).
+No feature was added in Phase 5. Changes were fixes (S6, F7b reporting, Zypper signature rule,
+RPM dependency, helper backup names), translations of existing messages (U6), test and VM
+infrastructure, packaging version, and documentation.

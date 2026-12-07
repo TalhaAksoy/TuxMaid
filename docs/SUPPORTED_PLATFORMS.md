@@ -1,79 +1,91 @@
-# Supported platforms — Phase 4 beta candidate
+# Supported platforms — Phase 5 beta candidate (0.1.0-beta.1)
 
-Every result below is from commit **358300b** (2026-12-07) unless a row says otherwise. Results
+Every result below is from commit **d1ef7ae** (2026-12-07) unless a row says otherwise. Results
 from older commits are not counted for this candidate. "Verified" means the check was run; what
-was not run is listed as not verified.
+was not run is listed as not verified. **No person has tested this candidate.**
 
 ## Readiness labels
 
 | Label | Meaning |
 |---|---|
-| **BETA READY** | Every criterion of [RELEASE_READINESS](RELEASE_READINESS.md) met, **including** the [manual acceptance checklist](MANUAL_ACCEPTANCE_CHECKLIST.md) run by a person on a real desktop. **No environment has this label yet.** |
-| **BETA CANDIDATE** | Every automated criterion met on the final commit (build, tests, package install/upgrade/uninstall, privileged changes through the desktop's real polkit agent in a VM); the manual acceptance checklist and real-desktop checks (resizing, fractional scaling, keyboard navigation) are outstanding |
+| **BETA READY** | Every criterion of [RELEASE_READINESS](RELEASE_READINESS.md) met, **including** the [manual acceptance checklist](MANUAL_ACCEPTANCE_CHECKLIST.md) completed by a person. **No environment has this label.** |
+| **BETA CANDIDATE** | Every automated criterion met on the final commit (build, tests, package install/upgrade/uninstall, privileged changes through the desktop's real polkit agent in a VM); the manual acceptance checklist is outstanding |
 | **ALPHA READY** | Build and tests pass and the safety model was exercised there, but at least one candidate criterion is unverified on that environment |
 | **NOT TESTED** | Never run |
 
 ## Per environment
 
-| Environment | Build + 499 tests | Package install → uninstall | Desktop session | Polkit with the desktop's agent | Label |
+| Environment (exact versions in the VM) | Build + 521 tests | Package install → upgrade → uninstall | Desktop session | Polkit with the desktop's agent | Label |
 |---|---|---|---|---|---|
-| **Ubuntu 24.04, GNOME, Wayland** | ✅ container | ✅ deb | ✅ VM (cloud image + `ubuntu-desktop-minimal`, bochs KMS) | ✅ all scenarios (VM) | **BETA CANDIDATE** |
-| **Ubuntu 24.04, GNOME, X11** | ✅ container | ✅ deb | ✅ VM | ✅ all scenarios (VM) | **BETA CANDIDATE** |
-| **Fedora 45, GNOME, Wayland, SELinux enforcing** | ✅ container (+ rpm `%check`) | ✅ rpm | ✅ VM (cloud image + GNOME) | ✅ all scenarios (VM) | **BETA CANDIDATE** |
-| CachyOS, KDE Plasma, Wayland (reference machine) | ✅ host + bubblewrap | not installed on the host (P0: no host packages) | ✅ real desktop (earlier commits; read-only use) | ⚠️ only the SMART self-test through KDE's agent, on an earlier commit; no polkit scenario on 358300b | ALPHA READY |
-| Arch Linux | ✅ container (+ makepkg `check()`) | ✅ Arch package (container) | ❌ no desktop VM | ✅ every helper verb, no-agent/deny/allow rules (VM, no desktop agent) | ALPHA READY |
+| **Ubuntu 24.04.5, GNOME Shell 46.0, Wayland** | ✅ container | ✅ deb | ✅ VM | ✅ every scenario | **BETA CANDIDATE** |
+| **Ubuntu 24.04.5, GNOME Shell 46.0, X11** | ✅ container | ✅ deb | ✅ VM | ✅ every scenario | **BETA CANDIDATE** |
+| **Fedora 45, GNOME Shell 51.1, Wayland, SELinux enforcing** | ✅ container (+ rpm `%check`) | ✅ rpm | ✅ VM | ✅ every scenario | **BETA CANDIDATE** |
+| **Arch Linux + KDE Plasma 6.8.4, Wayland** (kernel 7.3.7) | ✅ container (+ makepkg `check()`) | ✅ Arch package (container and VM) | ✅ VM | ✅ every scenario, including no agent | **BETA CANDIDATE** |
+| CachyOS, KDE Plasma, Wayland (reference machine) | ✅ host + bubblewrap | not installed on the host (P0: no host packages) | real desktop, read-only use (earlier commits) | none on this commit | ALPHA READY — the Arch + Plasma VM is the closest stand-in; CachyOS-specific behaviour (its kernels and repositories) is not verified |
 | Ubuntu 22.04 | ✅ container + CI | ✅ deb (container) | ❌ | ❌ | ALPHA READY |
 | Debian 12 | ✅ container | ✅ deb, archive (container) | ❌ | ❌ | ALPHA READY |
-| openSUSE Tumbleweed | ✅ container | no package built | ❌ | ❌ | ALPHA READY |
-| openSUSE Leap 15.6 | ✅ container | no package built | ❌ | ❌ | ALPHA READY |
+| openSUSE Tumbleweed | ✅ container | no openSUSE package (Fedora RPM used only for the Zypper test) | ❌ | Zypper verbs verified with polkit rules, no agent | ALPHA READY |
+| openSUSE Leap 15.6 | ❌ not run on this commit (its repositories did not answer; passed on 358300b) | no package | ❌ | ❌ | ALPHA READY (previous commit only) |
 | Cinnamon, XFCE, MATE, other compositors; ARM64 | — | — | — | — | NOT TESTED |
 
-The VM desktops are cloud images with the desktop added, not the distributions' Desktop or
-Workstation installers. The real-filesystem suite (ext4, Btrfs, XFS, vfat, tmpfs, ramfs) and the
-Snapper and helper-verb suites run in an Arch guest; their kernel-level results carry over to
-other distributions only as far as the kernel behaves the same.
+The VM desktops are cloud images with the desktop added, not the distributions' installer images.
+The real-filesystem suite (ext4, Btrfs, XFS, vfat, tmpfs, ramfs), Snapper and helper-verb suites
+run in an Arch guest.
 
-## Desktop VM scenarios (scripts/test-vm-desktop.sh, packages and test binary of 358300b)
+## Desktop VM scenarios (scripts/test-vm-desktop.sh, packages of d1ef7ae)
 
 The VM user's password is throwaway and typed only into the desktop's own agent.
 
-| Scenario | Ubuntu GNOME Wayland | Ubuntu X11 | Fedora GNOME Wayland |
-|---|---|---|---|
-| Installed package: helper root:root 0755, policy root:root 0644 | ✅ | ✅ | ✅ |
-| TuxMaid starts in the session and stays up (screen captured) | ✅ | ✅ | ✅ |
-| Hosts change, **Cancel** in the agent → pkexec 126, helper never ran, file unchanged, no backup | ✅ | ✅ | ✅ |
-| Hosts change, **wrong password** → 126, nothing changed | ✅ | ✅ | ✅ |
-| Hosts change, **correct password** → changed, backup written | ✅ | ✅ | ✅ |
-| `snapshots-list` keeps its authorization; `snapshot-create` asks again (cancelled, helper never ran) | ✅ | ✅ | ✅ |
-| **Denied by an administrator rule** → 127, no dialog, helper never ran | ✅ | ✅ | ✅ |
-| **No agent** (request from outside the session) | not applicable: GNOME's agent also answered it (cancelled; nothing ran) | same | same |
-| System service change through TuxMaid's own code: cancelled → refused, unchanged, audited | ✅ | ✅ | ✅ |
-| Same, authorized: stop, start, disable, enable of a VM-only service applied and audited | ✅ | ✅ | ✅ |
-| Repository (DNF 5) with a disposable signed local repository: **enable** with the correct password → enabled, nothing else changed | not applicable (APT repositories are read-only) | not applicable | ✅ |
-| Same repository **disabled** again → disabled, backup of DNF's override file written | — | — | ✅ |
-| Enabling a repository with signature checks **off** → refused by the helper after authorization, still disabled | — | — | ✅ |
-| Package removal: a package another installed package needs → refused by the manager's own check after authorization, nothing removed | ✅ dpkg (throwaway package pair built in the VM) | ✅ | ✅ rpm (`libXau`, needed by gdm) |
-| Package removal of a leaf package → that package alone removed, the count drops by exactly one | ✅ dpkg | ✅ | ✅ rpm (`tree`) |
-| APT cache cleaning with a review that no longer matches the cache → refused, nothing removed | ✅ | ✅ | not applicable (DNF caches are shown only) |
-| APT cache cleaning with the current review → `apt-get clean` ran, every cached `.deb` gone | ✅ | ✅ | — |
-| Session recorded | `wayland`, GNOME | `x11`, GNOME | `wayland`, GNOME, SELinux `Enforcing` |
+| Scenario | Ubuntu GNOME Wayland | Ubuntu X11 | Fedora GNOME Wayland | Arch + Plasma Wayland |
+|---|---|---|---|---|
+| Installed package: helper root:root 0755, policy root:root 0644 | ✅ | ✅ | ✅ | ✅ |
+| TuxMaid starts and stays up; native window backend | ✅ Wayland | ✅ X11 | ✅ Wayland | ✅ Wayland |
+| Hosts change: **Cancel** → nothing ran, unchanged, no backup | ✅ | ✅ | ✅ | ✅ |
+| **Wrong password** → nothing changed | ✅ | ✅ | ✅ | ✅ |
+| **Correct password** → changed, backup written | ✅ | ✅ | ✅ | ✅ |
+| `snapshots-list` keeps its authorization; `snapshot-create` asks again | ✅ | ✅ | ✅ | ✅ |
+| **Denied by an administrator rule** → no dialog, nothing ran | ✅ | ✅ | ✅ | ✅ |
+| **No agent** (request from outside the session) | n/a: GNOME's agent answered it | n/a | n/a | ✅ refused, nothing ran |
+| Service change via TuxMaid's code: cancelled → refused; authorized → stop/start/disable/enable | ✅ | ✅ | ✅ | ✅ |
+| Protected units (D-Bus, logind, reboot, poweroff, emergency) refused before review | ✅ | ✅ | ✅ | ✅ |
+| Repository enable/disable (DNF 5) and unsigned refused | n/a (APT read-only) | n/a | ✅ | n/a (pacman read-only) |
+| Essential package refused after authorization | ✅ dpkg | ✅ | ✅ rpm | ✅ pacman |
+| Needed package refused; leaf removed alone | ✅ dpkg | ✅ | ✅ rpm | ✅ pacman |
+| Cache cleaning: stale review refused; current review cleaned | ✅ APT | ✅ | n/a (DNF shown only) | ✅ pacman |
+| Package upgrade (repack) and uninstall as root through the agent | container (test-packages) | container | container | ✅ VM |
+| AppImage through FUSE, no helper inside | ✅ | ✅ | ✅ | ✅ (system helper also absent) |
+| Turkish + light theme at 125 %/150 % with Tab focus (screenshots) | not set (GNOME Wayland) | ✅ (window larger than the 1280×800 screen at 150 %: see KNOWN_LIMITATIONS) | not set | not set (no kscreen-doctor) |
+| Session recorded | Wayland | X11 | Wayland, SELinux Enforcing | Wayland |
 
-The "no agent" case is covered by the Arch VM suite (`scripts/test-system-services.sh`, phase
-`no-agent`), where no agent runs. Screens are kept in `build/vm/shots/` (not committed).
+On Arch, `pam_faillock` locked the throwaway account after the wrong-password scenario; the test
+VMs (and the acceptance VM) disable the lockout. Screens are kept in `build/vm/shots/` (not
+committed).
 
-The repository and package rows were added after the first matrix pass (guest scripts
-`vm-prepare.sh` and `vm-check.sh` only; TuxMaid package and test binary still 358300b). All three
-desktops were then run again with the final scripts and passed every row above.
+## openSUSE Tumbleweed: Zypper repository changes (scripts/test-vm-zypper.sh)
 
-## Not verified in Phase 4
+zypper 1.14.102 / libzypp 17.38.17, SELinux enforcing; requests from a real login session of an
+ordinary user, polkit rules allow one user and refuse another.
 
-- On a real desktop: window resizing, fractional scaling, scrolling, keyboard navigation and both
-  themes were checked **headlessly** (layout tests at several sizes, the AccessKit tree, both
-  themes and languages), not by a person on a desktop. That is part of the manual checklist.
-- A screen reader (Orca) was not run; accessibility was verified through the AccessKit tree.
-- KDE's polkit agent on the final commit.
-- Repository enable/disable with **Zypper** (openSUSE): parsed and unit-tested, not run against a
-  real Zypper.
-- An authorized journal vacuum on Ubuntu or Fedora: run only in the Arch VM (the desktops check
-  that an administrator rule denies it).
-- The discrete GPU staying asleep (it was already awake in every Phase 4 run; see PERFORMANCE).
+| Scenario | Result |
+|---|---|
+| Install (pulls `pkexec` through `/usr/bin/pkexec`) | ✅ |
+| Enable one repository: only it changed | ✅ |
+| Backup of the repository file, byte-identical to the file before | ✅ |
+| Disable again: original state | ✅ |
+| Signature checks off: `gpgcheck=0`; `pkg_gpgcheck=0` in the file (Zypper reports 1); repository and package checks off in the file | ✅ all three refused |
+| State changed since the review | ✅ refused, nothing changed |
+| Another repository whose name is the requested ID | ✅ refused |
+| Missing repository | ✅ refused |
+| Authorization refused by polkit | ✅ helper never ran |
+| Two identical requests at once | ✅ both reported success; final state as reviewed, nothing else changed, both backups present |
+
+## Not verified in Phase 5
+
+- By a person: the whole [manual acceptance checklist](MANUAL_ACCEPTANCE_CHECKLIST.md).
+- Fractional scaling on GNOME Wayland and KDE (no scale control in the automated VM runs);
+  window resizing to 960×640 and maximised on a real desktop (headless layout tests only).
+- A screen reader (Orca): not run; accessibility verified through the AccessKit tree.
+- CachyOS itself (only Arch + Plasma).
+- An authorized journal vacuum outside the Arch VM.
+- The discrete GPU staying asleep (not observed on suspended hardware).
+- The SMART self-test on this candidate.

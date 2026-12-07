@@ -167,18 +167,27 @@ else
     result "not-authorized FAILED (status $rc, $(cat /tmp/repo-out.json | tr '\n' ' '))"
 fi
 
-# 8. Two requests at once for the same repository: exactly one applies, the state is consistent.
-cp /tmp/repo.json /tmp/repo-unused.json
+# 8. Two requests at once for the same repository. Each helper checks the state, backs up the file
+#    and lets Zypper apply the change; two identical requests can both pass their check before
+#    either applies, and then both report success. What must hold: the final state is exactly what
+#    both reviews asked for, nothing else changed, and every backup they report exists (none
+#    overwritten).
 echo '{"verb":"repo-set-enabled","manager":"zypper","id":"tuxmaid-vm-signed","enabled":true}' > /tmp/repo.json
 chmod 644 /tmp/repo.json
 as_user tester 'pkexec /usr/lib/tuxmaid/tuxmaid-helper repo-set-enabled < /tmp/repo.json' > /tmp/c1.json 2>&1 &
 as_user tester 'pkexec /usr/lib/tuxmaid/tuxmaid-helper repo-set-enabled < /tmp/repo.json' > /tmp/c2.json 2>&1 &
 wait
 oks=$(cat /tmp/c1.json /tmp/c2.json | grep -c '"ok":true')
-if [ "$oks" -le 1 ] && enabled tuxmaid-vm-signed && [ "$(state)" = "$(echo "$before_state" | sed 's/tuxmaid-vm-signed=0/tuxmaid-vm-signed=1/')" ]; then
-    result "concurrent ok ($oks of 2 applied; the other: $(cat /tmp/c1.json /tmp/c2.json | grep -o '"message":"[^"]*' | grep -v removed | head -n 2 | cut -c12-110 | tr '\n' '|'))"
+backups_ok=yes
+for f in /tmp/c1.json /tmp/c2.json; do
+    b=$(grep -o '"backup":"[^"]*' "$f" | cut -c11-)
+    if [ -n "$b" ] && [ ! -f "$b" ]; then backups_ok=no; fi
+done
+if [ "$oks" -ge 1 ] && enabled tuxmaid-vm-signed && [ "$backups_ok" = yes ] \
+    && [ "$(state)" = "$(echo "$before_state" | sed 's/tuxmaid-vm-signed=0/tuxmaid-vm-signed=1/')" ]; then
+    result "concurrent ok ($oks of 2 reported success; final state exactly as reviewed, nothing else changed, every reported backup present)"
 else
-    result "concurrent FAILED ($oks applied, state [$(state)], $(cat /tmp/c1.json /tmp/c2.json | tr '\n' ' '))"
+    result "concurrent FAILED ($oks applied, backups $backups_ok, state [$(state)], $(cat /tmp/c1.json /tmp/c2.json | tr '\n' ' '))"
 fi
 zypper --non-interactive mr -d tuxmaid-vm-signed >/dev/null 2>&1
 

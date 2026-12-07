@@ -8,7 +8,8 @@ Destructive execution (delete, move to Trash, restore, signal) is verified by is
 tests on disposable fixtures, on real ext4/Btrfs images in a disposable VM, and by headless GUI workflow
 tests that drive the real application frame with clicks (Phase 2). Privileged changes are verified
 through the real root helper and real polkit in disposable VMs, including the desktop's own polkit
-agent on GNOME (Ubuntu 24.04 Wayland and X11, Fedora 45 Wayland; see SUPPORTED_PLATFORMS). The
+agent on GNOME (Ubuntu 24.04 Wayland and X11, Fedora 45 Wayland) and KDE Plasma (Arch Linux,
+Wayland); see SUPPORTED_PLATFORMS. The
 destructive workflows have **not** yet been run by a person on a real desktop with real data: that
 is the [manual acceptance checklist](MANUAL_ACCEPTANCE_CHECKLIST.md).
 
@@ -31,7 +32,7 @@ is the [manual acceptance checklist](MANUAL_ACCEPTANCE_CHECKLIST.md).
 | Uninstaller (packages incl. Snap) | Packages | Partial | Inventory from pacman, dpkg and rpm (install reason, orphans on pacman, essential marks, sizes), details with dependencies and reverse dependencies, updates from local metadata; reviewed **removal** through the root helper that never cascades and refuses essential packages. Flatpak and Snap are **listed only**; automatic orphan removal is not offered |
 | Resources (CPU per core, load, memory, disk, network history) | System Monitor | Done | Bounded 120-point histories, 1/2/5 s refresh, pause; GPU via capability providers |
 | Helpers: hosts file manager | Hosts editor | Done | Validated lines, diff review, the previous ten versions kept, localhost entries protected, atomic write through the root helper; verified with the desktop's polkit agent (cancel, wrong password, authorized) |
-| APT Source Manager | Packages → Repositories | Partial | Repositories listed for APT, pacman, DNF 5 and Zypper; enable/disable for DNF 5 and Zypper only, never an unsigned repository, a backup of the file kept. APT sources are read-only; adding sources and keys is not offered |
+| APT Source Manager | Packages → Repositories | Partial | Repositories listed for APT, pacman, DNF 5 and Zypper; enable/disable for DNF 5 (verified on Fedora 45) and Zypper (verified against real Zypper on openSUSE Tumbleweed) only, never a repository whose package signature checks are off, a backup of the file kept. APT sources are read-only; adding sources and keys is not offered |
 | GNOME/Unity settings tweaks | — | Won't (for now) | Desktop-specific preference editing is outside a system manager's safety scope |
 | Settings: language, theme | Settings | Done | English/Turkish, light/dark |
 | Settings: disk selection, usage alerts | Dashboard → Health | Partial | Fixed thresholds (90 %/97 % fill, driver temperature limits, battery wear, memory pressure); not user-configurable yet |

@@ -5,6 +5,59 @@ Every result below comes from an actual run, on the reference system in
 Tests that need a real resource (a user session, real mounts, a systemd container, the host's
 package database) are `#[ignore]`d with a reason, and they **assert** the resource when run.
 
+## Phase 5 — final candidate d1ef7ae (2026-12-07, 0.1.0-beta.1)
+
+### Gates
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --release --workspace` | pass |
+| `cargo test --workspace` | **521 passed, 0 failed, 36 ignored** |
+| `scripts/test-isolated.sh` (bubblewrap: host read-only, `/home` empty, private `/run`, IPC, network, UTS) | **521 passed, 0 failed, 36 ignored** |
+| `cargo deny check` | pass (CI run 47783918086; not installed locally) |
+| GitHub Actions on d1ef7ae | ubuntu-24.04 gate, ubuntu-22.04 gate, dependency and licence audit: all green |
+
+New in Phase 5: `reviewed_tree_tests` (13: S6 after-review and during-execution additions,
+replacement races, hard and symbolic links, nested folders, kill -9 mid-walk, Trash folders,
+F7b, Developer Storage partial), `reviewed_trees_per_filesystem` (ignored; VM), the Turkish
+minimum-window partial workflow test, `acceptance_fixture_tests`, `localize` tests, the Zypper
+signature parse test with Zypper's own output, the helper backup-name test.
+
+S6 reproduction first: on dae5a77 five of the new tests failed (the added or replaced file was
+deleted in 5 of 5 scenarios); all pass on d1ef7ae.
+
+### All 36 ignored tests
+
+| Tests | Run on d1ef7ae | Result |
+|---|---|---|
+| 11 × `filesystem_tests` | `scripts/test-filesystems.sh`, disposable Arch VM, ext4 and Btrfs | **ext4 9/9** (two Btrfs-subvolume tests skipped by design), **Btrfs 11/11**; whole suite with fixtures on each also passed |
+| 2 × `system_service_tests` | Arch VM (no-agent, deny, allow, no-reload) and every desktop VM with its agent | pass |
+| 7 × `privileged_helper_tests` | Arch VM, every phase | pass |
+| 2 × `services_tests`, 1 × `systemd_user_unit_tests` | Arch VM user manager | pass |
+| 1 × `race_regression_tests` | host, isolated home only, 9 000 and 30 000 iterations | pass, decoy never lost |
+| 4 × `package_inventory_tests`, 1 × repositories, 1 × managed storage | host, read-only | pass |
+| 1 × memory `cpu_history_fills_for_a_busy_process` | host | pass |
+| 3 × `performance_tests`, 1 × `performance_gui_tests` | host, idle | see PERFORMANCE |
+| 1 × `smart_selftest_tests` | **not run**: real drive, owner approval each time | not run |
+
+35 of 36 ignored tests ran on the final candidate; the SMART self-test did not.
+
+### VM, container and package suites on d1ef7ae
+
+| Suite | Result |
+|---|---|
+| `scripts/test-snapshots.sh` | 0 failures |
+| `scripts/test-system-services.sh` | every phase passed |
+| `scripts/test-packages.sh` | 8/8 |
+| `scripts/test-vm-desktop.sh` | Ubuntu 24.04 GNOME Wayland and X11, Fedora 45 GNOME Wayland, Arch + KDE Plasma 6.8.4 Wayland: every scenario passes |
+| `scripts/test-vm-zypper.sh` | every scenario passes (with the corrected concurrency expectation, guest script only) |
+| `scripts/acceptance-vm.sh selfcheck` | Ubuntu GNOME and Arch + Plasma: test data created, TuxMaid starts, read-only check matches |
+| `scripts/test-distros.sh` | see COMPATIBILITY |
+
+### Human testing
+
+**No manual test by a person was performed in Phase 5.**
+
 ## Phase 4 — final candidate 358300b (2026-12-07)
 
 ### Gates

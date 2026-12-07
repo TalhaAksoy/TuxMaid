@@ -66,6 +66,10 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
   message kept below as a technical detail. Messages that come from the system (error text from a
   tool, a D-Bus or polkit error) and the less common TuxMaid messages are shown as they come,
   usually in English. (U6, partly fixed in Phase 5)
+- The window needs at least 960×640 logical pixels. With display scaling that is more physical
+  space: at 150 % on a 1280×800 screen (seen in the Ubuntu X11 VM) and at 125 % on a 1366×768
+  screen the window is larger than the screen and its edges fall outside it. A smaller minimum is
+  planned after the beta.
 - Some very long lists (thousands of processes or files) are drawn in full rather than
   virtualised; they stay responsive at the sizes measured in [PERFORMANCE](PERFORMANCE.md). (U8)
 
@@ -89,9 +93,15 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
   is configured with exactly one cache directory. DNF and Zypper caches are shown, not cleaned.
 - Updates are **listed** from metadata already on the computer and never refreshed or installed;
   Arch-based systems must be upgraded as a whole with the distribution's tools.
-- Repository changes: enable/disable for DNF 5 (verified on Fedora 45) and Zypper (not yet run
-  against a real Zypper) only; APT and pacman repositories are
-  read-only. Repositories with signature checking off are never enabled; keys are never imported.
+- Repository changes: enable/disable for DNF 5 (verified on Fedora 45 with GNOME's agent) and
+  Zypper (verified against real Zypper 1.14.102 on openSUSE Tumbleweed, from a login session with
+  a polkit rule instead of a desktop agent) only; APT and pacman repositories are read-only.
+  Repositories with signature checking off are never enabled, judged by the manager's effective
+  value and, for Zypper, also by the repository file's own value; keys are never imported.
+- Two identical repository requests sent at the same moment can both pass their check before
+  either is applied; both then report success. The end state is the one both reviews asked for
+  and every backup is kept. Opposite requests cannot both pass (disabling needs the repository to
+  be enabled).
 - **Flatpak and Snap are listed only** (no removal). Snap needs a running snapd.
 
 ## Snapshots
@@ -105,6 +115,11 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
 ## Platforms and hardware
 
 - x86_64 only; **ARM64 is not built or tested**.
+- **openSUSE:** no openSUSE package is built. The Fedora RPM was installed on Tumbleweed only to
+  test the Zypper verbs; it is not a supported openSUSE install. On openSUSE `pkexec` is a separate
+  package, which the RPM now requires by path.
+- The AppImage started without any desktop integration (no `.desktop` file installed) shows a
+  generic window icon in KDE Plasma's title bar on Wayland; the taskbar shows TuxMaid's icon.
 - The **AppImage and the tar.gz archive** carry only TuxMaid itself: the desktop's own libraries
   (Wayland or X11 client libraries, libxkbcommon, libxcursor, a Vulkan or GL driver) must be
   present, as they are on any graphical desktop install. A minimal or server install may lack them.
