@@ -723,16 +723,29 @@ fn save_backup(dir: &Path, name: &str, bytes: &[u8], mode: u32) -> Result<String
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_secs();
-    let mut path = dir.join(format!("{name}-{seconds}.bak"));
-    let mut attempt = 1;
-    while path.exists() {
-        path = dir.join(format!("{name}-{seconds}-{attempt}.bak"));
-        attempt += 1;
+    // Two helpers started in the same second (found with two requests at once in the openSUSE VM)
+    // must not make the second one fail: the name is claimed atomically (never over an existing
+    // backup), and a taken name moves on to the next free one.
+    for attempt in 0..1000 {
+        let path = if attempt == 0 {
+            dir.join(format!("{name}-{seconds}.bak"))
+        } else {
+            dir.join(format!("{name}-{seconds}-{attempt}.bak"))
+        };
+        match write_atomic(&path, bytes, mode, &Expected::Absent) {
+            Ok(()) => {
+                prune_backups(dir, name);
+                return Ok(path.display().to_string());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => {
+                return Err(format!(
+                    "the backup could not be written, so nothing was changed: {e}"
+                ))
+            }
+        }
     }
-    write_atomic(&path, bytes, mode, &Expected::Absent)
-        .map_err(|e| format!("the backup could not be written, so nothing was changed: {e}"))?;
-    prune_backups(dir, name);
-    Ok(path.display().to_string())
+    Err("the backup could not be written, so nothing was changed: no free backup name".into())
 }
 
 fn prune_backups(dir: &Path, name: &str) {
@@ -774,6 +787,30 @@ mod tests {
         let hosts = root.join("hosts");
         std::fs::write(&hosts, HOSTS).unwrap();
         (dir, hosts, root.join("backups"))
+    }
+
+    #[test]
+    fn backups_made_in_the_same_second_never_collide() {
+        let (_dir, _hosts, backups) = fixture();
+        std::fs::create_dir_all(&backups).unwrap();
+        // Every name this second (and the next) would start with is already taken, as when
+        // another helper wrote its backup a moment ago.
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        for second in [now, now + 1] {
+            std::fs::write(backups.join(format!("repositories-{second}.bak")), b"other").unwrap();
+        }
+        let first = save_backup(&backups, "repositories", b"one", 0o644).unwrap();
+        let second = save_backup(&backups, "repositories", b"two", 0o644).unwrap();
+        assert_ne!(first, second);
+        assert_eq!(std::fs::read(&first).unwrap(), b"one");
+        assert_eq!(std::fs::read(&second).unwrap(), b"two");
+        for second in [now, now + 1] {
+            let taken = backups.join(format!("repositories-{second}.bak"));
+            assert_eq!(std::fs::read(taken).unwrap(), b"other", "never overwritten");
+        }
     }
 
     #[test]
