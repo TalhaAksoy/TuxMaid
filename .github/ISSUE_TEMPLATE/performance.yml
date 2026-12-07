@@ -1,0 +1,34 @@
+name: Performance issue
+description: TuxMaid is slow, uses too much CPU or memory, or keeps a GPU awake.
+labels: ["performance", "beta"]
+body:
+  - type: markdown
+    attributes:
+      value: The measured baseline is in docs/PERFORMANCE.md. Remove personal paths from anything you attach.
+  - type: input
+    id: environment
+    attributes:
+      label: TuxMaid version, distribution, desktop and session
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: CPU, RAM, GPU(s) and storage type
+      description: For example "8-core, 16 GB, Intel iGPU + NVIDIA dGPU, NVMe".
+    validations:
+      required: true
+  - type: input
+    id: view
+    attributes:
+      label: Screen or operation
+      description: For example "System Monitor open for 30 minutes" or "Storage Treemap of a 2 TB home".
+    validations:
+      required: true
+  - type: textarea
+    id: measurement
+    attributes:
+      label: What you measured
+      description: CPU %, memory (RSS), time, and how (top, htop, /proc/<pid>/status). For a GPU, how you saw it was awake.
+    validations:
+      required: true

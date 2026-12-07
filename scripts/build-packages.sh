@@ -110,7 +110,7 @@ for kind in $kinds; do
                 mkdir -p \$HOME/rpmbuild/SOURCES \$HOME/rpmbuild/SPECS
                 cp /work/tuxmaid-*.tar.gz \$HOME/rpmbuild/SOURCES/
                 cp /packaging/rpm/tuxmaid.spec \$HOME/rpmbuild/SPECS/
-                rpmbuild -ba \$HOME/rpmbuild/SPECS/tuxmaid.spec 2>&1 | grep -E \"^(Wrote|error|RPM build)|test result\" | tail -n 25
+                rpmbuild -ba \$HOME/rpmbuild/SPECS/tuxmaid.spec 2>&1 | grep -E \"^(Wrote|error|RPM build)|test result|panicked|^thread|FAILED\" | tail -n 40
             "
             echo "-- rpmlint"; rpmlint /home/builder/rpmbuild/RPMS/x86_64/tuxmaid-*.rpm /packaging/rpm/tuxmaid.spec || true
             cp /home/builder/rpmbuild/RPMS/x86_64/tuxmaid-*.rpm /work/

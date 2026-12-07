@@ -1,0 +1,52 @@
+name: Distribution or desktop compatibility
+description: TuxMaid does not install, start or integrate correctly on a distribution or desktop.
+labels: ["compatibility", "beta"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The tested environments are listed in docs/SUPPORTED_PLATFORMS.md. Reports from other
+        distributions and desktops are welcome. Remove personal information before attaching output.
+  - type: input
+    id: distro
+    attributes:
+      label: Distribution and version
+      description: The output of `. /etc/os-release; echo "$PRETTY_NAME"`.
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: Desktop, version and session
+      description: For example "KDE Plasma 6.5 Wayland", "GNOME 49 X11", "Hyprland".
+    validations:
+      required: true
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package format
+      options: ["Arch package", ".deb", ".rpm", "AppImage", "tar.gz archive", "built from source"]
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: What fails
+      multiple: true
+      options:
+        - Installation or upgrade
+        - The window does not open or renders wrongly
+        - Taskbar or menu icon
+        - The authentication (polkit) dialog
+        - A privileged action (hosts, services, packages, repositories, snapshots)
+        - Reading packages, services, sensors or disks
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened
+      description: The exact message, and `glxinfo -B` or `vulkaninfo --summary` output for rendering problems (redacted).
+    validations:
+      required: true

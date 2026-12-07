@@ -429,8 +429,33 @@ fn a_removal_killed_midway_loses_nothing_unreviewed_and_leaves_recoverable_files
         return;
     }
     let root = isolated_home::home().join(".cache/thumbnails");
-    fs::create_dir_all(&root).expect("root");
-    populate_wide(&root, 60, 250);
+    // On a heavily loaded machine the removal can finish before this process sees it start;
+    // that attempt proves nothing about interruption, so the fixture is rebuilt and the kill is
+    // tried again. Every attempt checks that nothing unreviewed was lost.
+    let mut interrupted = false;
+    for _attempt in 0..5 {
+        if kill_midway(&root) {
+            interrupted = true;
+            break;
+        }
+    }
+    assert!(
+        interrupted,
+        "no attempt interrupted the removal before it finished"
+    );
+}
+
+/// One attempt: stage, add unreviewed files, start the removal in a worker process and SIGKILL it
+/// once the first reviewed folder is gone. Returns whether the kill landed before the end.
+fn kill_midway(root: &Path) -> bool {
+    for marker in ["staged", "go", "running", "finished"] {
+        let _ = fs::remove_file(root.with_extension(marker));
+    }
+    if root.exists() {
+        fs::remove_dir_all(root).expect("previous attempt's fixture");
+    }
+    fs::create_dir_all(root).expect("root");
+    populate_wide(root, 60, 250);
 
     let mut worker = std::process::Command::new(std::env::current_exe().expect("test binary"))
         .args([
@@ -439,20 +464,21 @@ fn a_removal_killed_midway_loses_nothing_unreviewed_and_leaves_recoverable_files
             "--nocapture",
             "--test-threads=1",
         ])
-        .env(KILL_FIXTURE, &root)
+        .env(KILL_FIXTURE, root)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
         .expect("worker");
     let wait_for = |marker: &str| {
         let path = root.with_extension(marker);
-        for _ in 0..5000 {
-            if path.exists() {
-                return;
-            }
+        let started = std::time::Instant::now();
+        while !path.exists() {
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(300),
+                "worker never reached {marker}"
+            );
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
-        panic!("worker never reached {marker}");
     };
     wait_for("staged");
     let mut unreviewed = Vec::new();
@@ -466,8 +492,11 @@ fn a_removal_killed_midway_loses_nothing_unreviewed_and_leaves_recoverable_files
     // Interrupt as soon as the first reviewed folder is gone, while the others still wait.
     let started = std::time::Instant::now();
     while (0..60).all(|folder| root.join(format!("d{folder:03}")).exists()) {
+        if root.with_extension("finished").exists() {
+            break;
+        }
         assert!(
-            started.elapsed() < std::time::Duration::from_secs(60),
+            started.elapsed() < std::time::Duration::from_secs(300),
             "the removal never started"
         );
         std::thread::yield_now();
@@ -475,32 +504,23 @@ fn a_removal_killed_midway_loses_nothing_unreviewed_and_leaves_recoverable_files
     // SIGKILL: no destructor, no cleanup, exactly like a crash or power loss mid-walk.
     worker.kill().expect("kill");
     worker.wait().expect("reap");
-    assert!(
-        !root.with_extension("finished").exists(),
-        "the removal finished before it could be interrupted; the fixture is too small"
-    );
 
     for path in &unreviewed {
         assert_eq!(fs::read(path).expect("unreviewed kept"), b"unreviewed");
     }
     let mut reviewed_left = 0;
-    for entry in walk(&root) {
+    for entry in walk(root) {
         let name = entry.file_name().unwrap().to_string_lossy().to_string();
-        if name.starts_with(tuxmaid_core::fs_ops::REMOVING_PREFIX) {
+        if name.starts_with(tuxmaid_core::fs_ops::REMOVING_PREFIX) && entry.is_file() {
             // A reviewed object caught between its private rename and its removal: whole.
-            if entry.is_file() {
-                assert_eq!(fs::read(&entry).expect("private name"), b"reviewed");
-            }
+            assert_eq!(fs::read(&entry).expect("private name"), b"reviewed");
         }
         if entry.is_file() && fs::read(&entry).expect("read") == b"reviewed" {
             reviewed_left += 1;
         }
     }
     assert!(reviewed_left < 60 * 250, "the removal had started");
-    assert!(
-        reviewed_left > 0,
-        "the removal was interrupted before it finished"
-    );
+    !root.with_extension("finished").exists() && reviewed_left > 0
 }
 
 #[test]
@@ -541,4 +561,51 @@ fn a_trash_folder_that_kept_new_entries_keeps_its_trash_information() {
         "the folder is still in the Trash, so its information file stays"
     );
     assert_eq!(report.partial, 1);
+}
+
+/// F7b: a Trash item that was deleted but whose `.trashinfo` could not be removed is reported as
+/// partially completed (the deletion happened), not as a failed deletion.
+#[test]
+fn a_deleted_trash_item_whose_information_file_stays_is_partial_not_failed() {
+    const TEST_NAME: &str =
+        "a_deleted_trash_item_whose_information_file_stays_is_partial_not_failed";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let base = fixture(CleanupAction::remove_path());
+    let trash = tuxmaid_core::trash::home_trash_root().expect("isolated Trash");
+    let file = trash.join("files/old-notes.txt");
+    let info_dir = trash.join("info");
+    let info = info_dir.join("old-notes.txt.trashinfo");
+    write(&file, 128);
+    fs::create_dir_all(&info_dir).expect("info dir");
+    fs::write(
+        &info,
+        "[Trash Info]\nPath=/tmp/old-notes.txt\nDeletionDate=2026-01-01T00:00:00\n",
+    )
+    .expect("trashinfo");
+    let item = CleanupItem::new(
+        CleanupCategory::Trash,
+        "old-notes.txt",
+        Some(file.clone()),
+        128,
+        RiskLevel::Aggressive,
+        "Item in Trash",
+        CleanupAction::remove_path(),
+    );
+    let staged = base.service.stage_clean(vec![item]).expect("stage");
+    // The information folder refuses removals, so only the metadata cleanup fails.
+    fs::set_permissions(&info_dir, fs::Permissions::from_mode(0o555)).expect("read-only info");
+    let report = base.service.execute(staged, true).expect("execute");
+    fs::set_permissions(&info_dir, fs::Permissions::from_mode(0o755)).expect("restore mode");
+
+    assert!(!file.exists(), "the item itself was deleted");
+    assert!(info.exists());
+    assert_eq!(report.failed, 0, "{:?}", report.details);
+    assert_eq!(report.partial, 1);
+    assert!(report
+        .details
+        .iter()
+        .any(|detail| detail.contains("Trash information file could not be removed")));
 }

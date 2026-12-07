@@ -1,0 +1,63 @@
+name: Bug report
+description: Something TuxMaid did wrong or did not do.
+labels: ["bug", "beta"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing the beta. **Security problems go to a private advisory, not here**
+        (see SECURITY.md). Before attaching logs or screenshots, remove your user name, host name,
+        file names you would not share, and anything else personal. Never paste a password.
+  - type: input
+    id: version
+    attributes:
+      label: TuxMaid version and package
+      description: For example "0.1.0-beta.1, .deb" or "0.1.0beta1-1, Arch package", or the commit if built from source.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Distribution, desktop and session
+      description: For example "Ubuntu 24.04, GNOME, Wayland" or "CachyOS, KDE Plasma 6.5, Wayland".
+    validations:
+      required: true
+  - type: input
+    id: module
+    attributes:
+      label: Module and step
+      description: For example "Smart Clean, after authorizing the review" or a checklist step such as C3.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. …\n2. …\n3. …"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: Include the exact message TuxMaid showed (its technical details too).
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (optional, redacted)
+      description: The entry of the operation in History & Recovery, or output of `tuxmaid` started from a terminal. Remove personal data first.
+      render: text
+  - type: checkboxes
+    id: data
+    attributes:
+      label: Data
+      options:
+        - label: Something was deleted, moved or changed that I did not review (if so, also file a private security advisory)
+        - label: I removed personal information from everything attached
+          required: true

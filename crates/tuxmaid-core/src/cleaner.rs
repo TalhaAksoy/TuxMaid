@@ -19,6 +19,8 @@ pub struct ItemOutcome {
     pub trash_destination: Option<PathBuf>,
     /// What a permanent folder removal kept because the review did not cover it.
     pub removal: RemovalOutcome,
+    /// The change was made, but cleaning up its metadata afterwards failed.
+    pub metadata_warning: Option<String>,
 }
 
 /// The report line for an item whose folder kept entries the review did not cover.
@@ -171,6 +173,7 @@ impl Cleaner {
                 Ok(ItemOutcome {
                     trash_destination,
                     removal,
+                    metadata_warning,
                 }) => {
                     let after = measured_path.map(|p| size_of(p, None)).unwrap_or(0);
                     let mut reclaimed = 0;
@@ -236,8 +239,12 @@ impl Cleaner {
                         "estimated_from_target_size"
                     };
 
-                    let partial = removal.kept_unreviewed > 0;
-                    let partial_note = partial.then(|| kept_message(&removal));
+                    let partial = removal.kept_unreviewed > 0 || metadata_warning.is_some();
+                    let partial_note = if removal.kept_unreviewed > 0 {
+                        Some(kept_message(&removal))
+                    } else {
+                        metadata_warning
+                    };
                     if let Some(note) = &partial_note {
                         result.partial += 1;
                         result.kept_unreviewed += removal.kept_unreviewed;
@@ -331,19 +338,22 @@ impl Cleaner {
                     .map_err(|e| e.to_string())?;
                 // A Trash folder that kept entries added after the review is still in the Trash, so
                 // its `.trashinfo` stays with it.
+                let mut metadata_warning = None;
                 if item.category == CleanupCategory::Trash && removal.kept_unreviewed == 0 {
                     // A permanently deleted Trash item takes its `.trashinfo` with it, so the
-                    // Trash never lists an entry whose file is gone.
-                    // If that fails the item is gone anyway: say so instead of a bare error.
-                    crate::trash::remove_info_for(path).map_err(|e| {
-                        format!(
+                    // Trash never lists an entry whose file is gone. If that fails the item is
+                    // gone anyway: the deletion completed and only the metadata cleanup did not,
+                    // which is reported as such rather than as a failed deletion (F7b).
+                    if let Err(e) = crate::trash::remove_info_for(path) {
+                        metadata_warning = Some(format!(
                             "the item was permanently deleted, but its Trash information file could not be removed ({e}); the file manager may list a stale entry"
-                        )
-                    })?;
+                        ));
+                    }
                 }
                 Ok(ItemOutcome {
                     trash_destination: None,
                     removal,
+                    metadata_warning,
                 })
             }
             ActionType::RemoveChildren => {
@@ -355,6 +365,7 @@ impl Cleaner {
                 Ok(ItemOutcome {
                     trash_destination: None,
                     removal,
+                    metadata_warning: None,
                 })
             }
             ActionType::MoveToTrash => {
@@ -365,6 +376,7 @@ impl Cleaner {
                 Ok(ItemOutcome {
                     trash_destination: Some(dest),
                     removal: RemovalOutcome::default(),
+                    metadata_warning: None,
                 })
             }
             ActionType::Command => {
@@ -393,6 +405,7 @@ impl Cleaner {
                 Ok(ItemOutcome {
                     trash_destination: None,
                     removal,
+                    metadata_warning: None,
                 })
             }
         }

@@ -5,7 +5,7 @@ the reference system — every tab was captured on 2026-12-06), **Partial** (wor
 **Planned** (not implemented), **Won't** / **Replaced** (deliberately not offered, with reason).
 
 Destructive execution (delete, move to Trash, restore, signal) is verified by isolated integration
-tests on disposable fixtures, on real ext4/Btrfs images in a container, and by headless GUI workflow
+tests on disposable fixtures, on real ext4/Btrfs images in a disposable VM, and by headless GUI workflow
 tests that drive the real application frame with clicks (Phase 2). Privileged changes are verified
 through the real root helper and real polkit in disposable VMs, including the desktop's own polkit
 agent on GNOME (Ubuntu 24.04 Wayland and X11, Fedora 45 Wayland; see SUPPORTED_PLATFORMS). The

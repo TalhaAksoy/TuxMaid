@@ -140,7 +140,7 @@ holding.
 | S3 | low/medium | A Trash move whose History write failed was reported as a failure | **Fixed:** done, with a warning; `history_warning_tests` |
 | S4 | low | Restore (`rename_exclusive`) measured the Trash source without binding it to the recorded identity, and on a post-move mismatch left the other object at the destination | **Fixed:** the source must be the recorded object; a mismatched object is moved back with `RENAME_NOREPLACE`; `safety_tests::a_restore_moves_only_the_recorded_object` |
 | S5 | low | `kill -9` between the `.trashinfo` reservation and the move leaves an orphan info file; nothing removes orphans | Open (cosmetic; the file manager ignores them) |
-| S6 | design | Entries inside a reviewed tree carry no identity of their own: a file moved into the tree during the walk is removed, as with any recursive delete | Documented; needs a same-user process |
+| S6 | medium (contract) | Entries inside a reviewed tree carried no identity of their own: a file added to the tree after the review, or a reviewed file replaced by another, was removed with it | **Fixed in Phase 5**: every entry is recorded at staging and only recorded objects are removed (see PHASE5_FINAL_REPORT); reproduced first, 5 of 5 scenarios lost data on dae5a77 |
 | S7 | design | A crash in the microseconds between the private rename and the unlink (S1) leaves the reviewed file as `.tuxmaid-removing-*` next to its original name | Documented; nothing is lost |
 
 **Device number after reconnecting a disk** (investigated in the VM, not changed):
@@ -179,7 +179,7 @@ holding.
 
 ## 7. Residual risks accepted for the beta
 
-S5, S6, S7 and U6 above. In addition:
+S5, S7 and U6 above (S6 was fixed in Phase 5). In addition:
 - polkit's dialog shows a fixed message, so the reviewed content is visible only in TuxMaid's own
   review;
 - if a native package manager exceeds the helper's 900 s limit, it is killed, which could leave

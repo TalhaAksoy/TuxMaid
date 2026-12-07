@@ -20,6 +20,12 @@ pid=$!
 sleep 25
 if kill -0 "$pid" 2>/dev/null; then
     result "launch ok"
+    # Which windowing library the running process loaded: libwayland-client for a native Wayland
+    # window, libX11/libxcb only for X11 or XWayland.
+    maps=$(cat /proc/$pid/maps 2>/dev/null)
+    backend=unknown
+    if echo "$maps" | grep -q libwayland-client; then backend=wayland; elif echo "$maps" | grep -q libX11; then backend=x11; fi
+    result "window-backend $backend (session $XDG_SESSION_TYPE)"
 else
     result "launch FAILED: $(tail -n 3 /tmp/tuxmaid.log | tr '\n' ' ')"
 fi
@@ -124,6 +130,15 @@ if [ -x /usr/local/lib/tuxmaid-vm/system_service_tests ]; then
     say "AGENT services-allow password-repeat"
     if services allow; then result "services-allow ok (stop, start, disable, enable applied and audited)"; \
     else result "services-allow FAILED $(grep -E 'panicked|assert' /tmp/services-allow.log | head -n 3 | tr '\n' ' ')"; fi
+    # Protected and terminating units (D-Bus, logind, reboot, poweroff, emergency) are refused
+    # before any review exists, so no dialog appears.
+    if env HOME=/home/tester TMPDIR=/tmp TUXMAID_POLKIT_PHASE=protected \
+        /usr/local/lib/tuxmaid-vm/system_service_tests --ignored --exact \
+        protected_and_terminating_units_are_refused_before_polkit_is_asked --test-threads=1 > /tmp/services-protected.log 2>&1; then
+        result "services-protected-refused ok (dbus, logind, reboot, poweroff, emergency refused before review)"
+    else
+        result "services-protected-refused FAILED $(grep -E 'panicked|assert' /tmp/services-protected.log | head -n 3 | tr '\n' ' ')"
+    fi
 else
     result "services SKIPPED (test binary not in the seed)"
 fi
@@ -182,6 +197,19 @@ if command -v dpkg-query >/dev/null && dpkg-query -W tuxmaid-vm-dependent >/dev/
     version() { dpkg-query -W -f '${Version}' "$1"; }
     needed=tuxmaid-vm-leaf
     leaf=tuxmaid-vm-dependent
+elif command -v pacman >/dev/null && pacman -Q tree >/dev/null 2>&1; then
+    manager=pacman
+    installed() { pacman -Q "$1" >/dev/null 2>&1; }
+    version() { pacman -Q "$1" | cut -d' ' -f2; }
+    needed=""
+    # A library another installed package depends on.
+    for candidate in libxau libxdmcp libxcb; do
+        if installed "$candidate" && pacman -Qi "$candidate" | grep "^Required By" | grep -qv "None"; then
+            needed=$candidate
+            break
+        fi
+    done
+    leaf=tree
 elif command -v rpm >/dev/null && rpm -q tree >/dev/null 2>&1; then
     manager=rpm
     installed() { rpm -q "$1" >/dev/null 2>&1; }
@@ -200,8 +228,28 @@ else
     manager=""
 fi
 installed_count() {
-    if [ "$manager" = dpkg ]; then dpkg-query -W -f '${Status}\n' | grep -c "install ok installed"; else rpm -qa | wc -l; fi
+    case "$manager" in
+    dpkg) dpkg-query -W -f '${Status}\n' | grep -c "install ok installed" ;;
+    pacman) pacman -Q | wc -l ;;
+    *) rpm -qa | wc -l ;;
+    esac
 }
+# A package of the base system: refused by the helper as root, after authorization.
+case "$manager" in
+dpkg) essential=dpkg ;;
+pacman) essential=pacman ;;
+rpm) essential=rpm ;;
+*) essential="" ;;
+esac
+if [ -n "$essential" ] && installed "$essential"; then
+    remove_request remove-essential-refused "$manager" "$essential" "$(version "$essential")"
+    rc=$?
+    if [ "$rc" != 0 ] && grep -q '"ok":false' /tmp/remove-out.json && installed "$essential"; then
+        result "remove-essential-refused ok ($essential kept: $(grep -o '"message":"[^"]*' /tmp/remove-out.json | cut -c12-120))"
+    else
+        result "remove-essential-refused FAILED (pkexec status $rc, $(cat /tmp/remove-out.json /tmp/pkexec.err | tr '\n' ' '))"
+    fi
+fi
 if [ -n "$manager" ] && [ -n "$needed" ]; then
     count_before=$(installed_count)
     remove_request remove-needed-refused "$manager" "$needed" "$(version "$needed")"
@@ -247,8 +295,71 @@ if [ "$manager" = dpkg ] && ls "$cache"/tuxmaid-vm-*.deb >/dev/null 2>&1; then
     else
         result "cache-clean FAILED (pkexec status $rc, $(cat /tmp/cache-out.json /tmp/pkexec.err | tr '\n' ' '))"
     fi
+elif [ "$manager" = pacman ]; then
+    cache=/var/cache/pacman/pkg
+    # The review's fingerprint for pacman: the cache's regular files as "name<TAB>size", then the
+    # sync databases (pacman -Sc also removes unused ones) as "sync<TAB>name", each sorted.
+    fingerprint() {
+        { (cd "$cache" && find . -maxdepth 1 -type f -printf '%f\t%s\n' | LC_ALL=C sort)
+          ls /var/lib/pacman/sync | LC_ALL=C sort | sed 's/^/sync\t/'; } | sha256sum | cut -d' ' -f1
+    }
+    files_before=$(ls "$cache" | wc -l)
+    echo '{"verb":"package-cache-clean","manager":"pacman","expected_sha256":"0000000000000000000000000000000000000000000000000000000000000000"}' > /tmp/cache.json
+    say "AGENT cache-stale-refused password"
+    pkexec /usr/lib/tuxmaid/tuxmaid-helper package-cache-clean < /tmp/cache.json > /tmp/cache-out.json 2>/tmp/pkexec.err
+    rc=$?
+    if [ "$rc" != 0 ] && grep -q '"ok":false' /tmp/cache-out.json && [ "$(ls "$cache" | wc -l)" = "$files_before" ]; then
+        result "cache-stale-refused ok (a review that no longer matches the cache removes nothing)"
+    else
+        result "cache-stale-refused FAILED (pkexec status $rc, $(cat /tmp/cache-out.json /tmp/pkexec.err | tr '\n' ' '))"
+    fi
+    # pacman -Sc keeps the files of installed packages and removes the rest, here the leaf
+    # package removed above.
+    echo "{\"verb\":\"package-cache-clean\",\"manager\":\"pacman\",\"expected_sha256\":\"$(fingerprint)\"}" > /tmp/cache.json
+    say "AGENT cache-clean password"
+    pkexec /usr/lib/tuxmaid/tuxmaid-helper package-cache-clean < /tmp/cache.json > /tmp/cache-out.json 2>/tmp/pkexec.err
+    rc=$?
+    if [ "$rc" = 0 ] && grep -q '"ok":true' /tmp/cache-out.json && ! ls "$cache"/tree-[0-9]*.pkg.tar.* >/dev/null 2>&1 \
+        && ls "$cache"/plasma-desktop-[0-9]*.pkg.tar.* >/dev/null 2>&1; then
+        result "cache-clean ok (uninstalled package files removed, installed ones kept: $(grep -o '"message":"[^"]*' /tmp/cache-out.json | cut -c12-120))"
+    else
+        result "cache-clean FAILED (pkexec status $rc, $(cat /tmp/cache-out.json /tmp/pkexec.err | tr '\n' ' '))"
+    fi
 else
     result "cache-clean NOT-APPLICABLE (TuxMaid cleans only pacman and APT caches)"
+fi
+
+# 8. Package upgrade and uninstall, as root through pkexec (the VM's own administrator rule asks
+#    the agent for the throwaway password). Last, because it removes TuxMaid.
+if [ -x /usr/local/sbin/tuxmaid-vm-lifecycle ] && command -v pacman >/dev/null; then
+    say "AGENT lifecycle password"
+    pkexec /usr/local/sbin/tuxmaid-vm-lifecycle
+fi
+
+# 9. The AppImage, started the way a user starts it: through FUSE (no extraction), as this user.
+#    It ships no helper; whether a trusted system helper is present is recorded (after step 8 on
+#    Arch it is not, because the package was uninstalled).
+appimage=$(ls /run/tuxmaid-seed/TuxMaid-*.AppImage 2>/dev/null | head -n 1)
+if [ -n "$appimage" ]; then
+    cp "$appimage" /tmp/TuxMaid.AppImage && chmod 755 /tmp/TuxMaid.AppImage
+    /tmp/TuxMaid.AppImage > /tmp/appimage.log 2>&1 &
+    apid=$!
+    sleep 25
+    mnt=$(awk '$2 ~ /\/\.mount_TuxMai/ {print $2; exit}' /proc/mounts)
+    fstype=$(awk -v m="$mnt" '$2 == m {print $3; exit}' /proc/mounts)
+    inside=no
+    [ -n "$mnt" ] && find "$mnt" -name 'tuxmaid-helper*' 2>/dev/null | grep -q . && inside=yes
+    system_helper=absent
+    [ -e /usr/lib/tuxmaid/tuxmaid-helper ] && system_helper="present ($(stat -c '%U:%G %a' /usr/lib/tuxmaid/tuxmaid-helper))"
+    if kill -0 "$apid" 2>/dev/null && [ -n "$mnt" ] && [ "${fstype#fuse}" != "$fstype" ] && [ "$inside" = no ]; then
+        result "appimage ok (running from a $fstype mount, no helper inside the AppImage, system helper $system_helper)"
+    else
+        result "appimage FAILED (alive=$(kill -0 "$apid" 2>/dev/null && echo yes || echo no) mount=$mnt type=$fstype helper-inside=$inside: $(tail -n 3 /tmp/appimage.log | tr '\n' ' '))"
+    fi
+    say "SCREENSHOT appimage-$XDG_SESSION_TYPE"
+    sleep 5
+    kill "$apid" 2>/dev/null
+    wait "$apid" 2>/dev/null
 fi
 
 say "DONE"

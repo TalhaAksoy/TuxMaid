@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest something TuxMaid should do.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The beta is feature-frozen; requests are collected for after the beta. Planned and
+        deferred work is in ROADMAP.md and docs/KNOWN_LIMITATIONS.md.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What do you want to do, and what stops you today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How TuxMaid could help, including how the change would be reviewed before it happens if it modifies anything.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Distribution and desktop (if relevant)

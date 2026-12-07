@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability (private)
+    url: https://github.com/TalhaAksoy/TuxMaid/security/advisories/new
+    about: >-
+      Never report a security problem in a public issue: anything that deletes, moves or changes
+      something that was not reviewed, runs with more privilege than it should, or exposes data.
+      Use a private security advisory instead (see SECURITY.md).

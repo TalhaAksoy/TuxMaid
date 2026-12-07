@@ -5,6 +5,7 @@
 #   scripts/test-vm-desktop.sh ubuntu-24.04 wayland
 #   scripts/test-vm-desktop.sh ubuntu-24.04 x11
 #   scripts/test-vm-desktop.sh fedora-45 wayland       # Fedora's GNOME has no X11 session
+#   scripts/test-vm-desktop.sh archlinux-kde wayland   # Arch Linux with KDE Plasma (not CachyOS)
 #
 # Scenarios (scripts/vm/vm-check.sh, in the autologged-in session of a throwaway user):
 #   the GUI starts and stays up (screen captured)            hosts change: cancel, wrong
@@ -36,6 +37,17 @@ ubuntu-24.04)
     desktop="apt-get install -y ubuntu-desktop-minimal dmidecode python3 linux-generic"
     admin_group=sudo
     quiet="systemctl disable apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service || true"
+    shell_check="command -v gnome-shell"
+    ;;
+archlinux-kde)
+    # Arch Linux with KDE Plasma from Arch's own repositories. It is the closest disposable stand-in
+    # for CachyOS, which publishes no cloud image; results here are Arch + Plasma results.
+    base="$cache/Arch-Linux-x86_64-cloudimg-20261201.633489.qcow2"
+    package=$(ls build/packages/tuxmaid-[0-9]*-x86_64.pkg.tar.zst | tail -n 1)
+    desktop="pacman -Syu --noconfirm --needed plasma-desktop sddm polkit-kde-agent konsole mesa dmidecode python tree libarchive zstd && systemctl enable sddm"
+    admin_group=wheel
+    quiet="true"
+    shell_check="command -v plasmashell"
     ;;
 fedora-45)
     base="$cache/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"
@@ -43,6 +55,7 @@ fedora-45)
     desktop="dnf install -y @gnome-desktop gdm dmidecode python3 && { dnf install -y kernel-modules-\$(uname -r) || true; }"
     admin_group=wheel
     quiet="systemctl disable dnf-makecache.timer || true"
+    shell_check="command -v gnome-shell"
     ;;
 *)
     echo "unknown distribution $distro" >&2
@@ -94,7 +107,7 @@ if [ ! -x "$service_tests" ]; then
 fi
 
 if [ ! -f "$golden" ]; then
-    echo "== provisioning $golden (GNOME)"
+    echo "== provisioning $golden (desktop)"
     seeddir=$(mktemp -d)
     cat > "$seeddir/meta-data" <<EOF
 instance-id: tuxmaid-desktop-$distro
@@ -124,6 +137,11 @@ write_files:
       lock-enabled=false
       [org/gnome/desktop/notifications]
       show-banners=false
+  - path: /etc/xdg/kscreenlockerrc
+    content: |
+      [Daemon]
+      Autolock=false
+      LockOnResume=false
   - path: /etc/xdg/autostart/tuxmaid-vm-check.desktop
     content: |
       [Desktop Entry]
@@ -154,7 +172,7 @@ write_files:
       WantedBy=multi-user.target
 runcmd:
   - sh -c "$desktop" > /var/log/tuxmaid-desktop-install.log 2>&1 || tail -n 25 /var/log/tuxmaid-desktop-install.log > /dev/ttyS0
-  - dconf update
+  - sh -c "command -v dconf >/dev/null && dconf update || true"
   - systemctl enable tuxmaid-vm-bootstrap.service
   - systemctl set-default graphical.target
   - sh -c "$quiet"
@@ -162,7 +180,7 @@ runcmd:
   - sh -c 'echo yes > /home/tester/.config/gnome-initial-setup-done'
   - chown -R tester:tester /home/tester/.config
   - touch /etc/cloud/cloud-init.disabled
-  - sh -c 'command -v gnome-shell >/dev/null && echo TUXMAID-PROVISIONED > /dev/ttyS0 || echo TUXMAID-PROVISION-FAILED > /dev/ttyS0'
+  - sh -c '$shell_check >/dev/null && echo TUXMAID-PROVISIONED > /dev/ttyS0 || echo TUXMAID-PROVISION-FAILED > /dev/ttyS0'
   - poweroff
 EOF
     truncate -s 16M "$seeddir/seed.img"
@@ -201,7 +219,10 @@ truncate -s 160M "$run/seed.img"
 mkfs.vfat -n TUXSEED "$run/seed.img" >/dev/null
 cp "$service_tests" "$run/system_service_tests"
 mcopy -i "$run/seed.img" "$package" scripts/vm/vm-check.sh scripts/vm/vm-prepare.sh \
-    "$run/system_service_tests" ::
+    scripts/vm/vm-lifecycle.sh "$run/system_service_tests" ::
+# The AppImage of this checkout, if built, is started through FUSE at the end of the check.
+appimage=$(ls build/packages/TuxMaid-*-x86_64.AppImage 2>/dev/null | tail -n 1)
+[ -n "$appimage" ] && mcopy -i "$run/seed.img" "$appimage" ::
 status=0
 shots="$vm/shots/$distro-$session"
 rm -rf "$shots"

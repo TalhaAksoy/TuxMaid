@@ -10,6 +10,8 @@ say() { echo "TUXMAID-VM $*" > /dev/ttyS0; }
 # This run's package (its dependencies come from the distribution's repositories).
 if command -v apt-get >/dev/null; then
     apt-get install -y "$seed"/tuxmaid_*.deb > /var/log/tuxmaid-package.log 2>&1
+elif command -v pacman >/dev/null; then
+    pacman -U --noconfirm "$seed"/tuxmaid-*.pkg.tar.zst > /var/log/tuxmaid-package.log 2>&1
 else
     dnf install -y "$seed"/tuxmaid-*.rpm > /var/log/tuxmaid-package.log 2>&1
 fi
@@ -19,7 +21,40 @@ else
     say "RESULT package FAILED: $(tail -n 3 /var/log/tuxmaid-package.log | tr '\n' ' ')"
 fi
 
-install -m 755 "$seed/vm-check.sh" /usr/local/bin/tuxmaid-vm-check
+# Acceptance mode (scripts/acceptance-vm.sh): the session prepares test data for a person instead
+# of running the automated check, and there is no denial rule to surprise them.
+mode=check
+dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=acceptance" && mode=acceptance
+if [ "$mode" = acceptance ]; then
+    install -m 755 "$seed/vm-accept.sh" /usr/local/bin/tuxmaid-vm-check
+    install -m 755 "$seed/vm-accept-verify.sh" /usr/local/bin/tuxmaid-accept-verify
+    rm -f /etc/tuxmaid-acceptance-selfcheck
+    dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=acceptance-selfcheck" \
+        && echo "headless self-check" > /etc/tuxmaid-acceptance-selfcheck
+    # A Turkish keyboard first (US second), and fractional scaling offered in GNOME's display
+    # settings (125 % and 150 % are checklist steps).
+    if [ -d /etc/dconf/db/local.d ]; then
+        printf "[org/gnome/desktop/input-sources]\nsources=[('xkb', 'tr'), ('xkb', 'us')]\n[org/gnome/mutter]\nexperimental-features=['scale-monitor-framebuffer']\n" \
+            > /etc/dconf/db/local.d/01-tuxmaid-acceptance
+        dconf update 2>/dev/null || true
+    fi
+    printf '[Layout]\nLayoutList=tr,us\nUse=true\n' > /etc/xdg/kxkbrc
+else
+    install -m 755 "$seed/vm-check.sh" /usr/local/bin/tuxmaid-vm-check
+fi
+# Arch's pam_faillock locked the throwaway account for ten minutes after the wrong-password
+# scenario; this disposable VM keeps no lockout so the authorized scenario that follows can run.
+if [ -f /etc/security/faillock.conf ]; then
+    sed -i '/^deny *=/d' /etc/security/faillock.conf
+    echo "deny = 0" >> /etc/security/faillock.conf
+fi
+# The in-session scripts report on the serial console: the throwaway user joins the group that owns
+# it (dialout on Debian and Fedora, uucp on Arch).
+serial_group=$(stat -c %G /dev/ttyS0 2>/dev/null)
+[ -n "$serial_group" ] && [ "$serial_group" != root ] && usermod -aG "$serial_group" tester
+# Upgrade and uninstall of the installed package, run as root through pkexec at the end of the
+# check (root-owned here, so the session user cannot change what pkexec runs).
+install -m 755 "$seed/vm-lifecycle.sh" /usr/local/sbin/tuxmaid-vm-lifecycle
 install -d -m 755 /usr/local/lib/tuxmaid-vm
 install -m 755 "$seed"/system_service_tests /usr/local/lib/tuxmaid-vm/ 2>/dev/null || true
 # Marks this machine as a disposable test VM for the service test's guard.
@@ -39,6 +74,7 @@ systemctl enable --now tuxmaid-fixture.service
 
 # Denial scenario: the administrator's rule refuses journal vacuuming to this user outright.
 mkdir -p /etc/polkit-1/rules.d
+if [ "$mode" = check ]; then
 cat > /etc/polkit-1/rules.d/50-tuxmaid-vm-deny.rules <<'EOF'
 polkit.addRule(function(action, subject) {
     if (subject.user == "tester" && action.id == "io.devopen.tuxmaid.journal-vacuum") {
@@ -47,6 +83,9 @@ polkit.addRule(function(action, subject) {
     return polkit.Result.NOT_HANDLED;
 });
 EOF
+else
+    rm -f /etc/polkit-1/rules.d/50-tuxmaid-vm-deny.rules
+fi
 
 # Repository scenario (DNF only): two disabled local repositories that exist only in this VM and
 # point at an empty directory, one with package signature checks on and one with them off.
@@ -88,9 +127,11 @@ CONTROL
         sed -i '/^$/d' "$build/$pkg/DEBIAN/control"
         dpkg-deb --root-owner-group --build "$build/$pkg" "$build/tuxmaid-vm-${pkg}_1.0_all.deb" >/dev/null
     done
-    dpkg -i "$build/tuxmaid-vm-leaf_1.0_all.deb" "$build/tuxmaid-vm-dependent_1.0_all.deb" \
-        > /var/log/tuxmaid-vm-debs.log 2>&1
-    cp "$build"/*.deb /var/cache/apt/archives/
+    if ! dpkg-query -W tuxmaid-vm-leaf >/dev/null 2>&1; then
+        dpkg -i "$build/tuxmaid-vm-leaf_1.0_all.deb" "$build/tuxmaid-vm-dependent_1.0_all.deb" \
+            > /var/log/tuxmaid-vm-debs.log 2>&1
+        cp "$build"/*.deb /var/cache/apt/archives/
+    fi
 elif command -v dnf >/dev/null; then
     dnf install -y tree > /var/log/tuxmaid-vm-tree.log 2>&1
 fi
@@ -99,6 +140,13 @@ session=wayland
 dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.session=x11" && session=x11
 wayland=true
 [ "$session" = x11 ] && wayland=false
+# SDDM (KDE Plasma): autologin into the Plasma Wayland or X11 session.
+if command -v sddm >/dev/null; then
+    plasma=plasma
+    [ "$session" = x11 ] && plasma=plasmax11
+    mkdir -p /etc/sddm.conf.d
+    printf '[Autologin]\nUser=tester\nSession=%s\nRelogin=false\n' "$plasma" > /etc/sddm.conf.d/50-tuxmaid-vm.conf
+fi
 # GDM's udev rule writes a runtime override that turns Wayland off on some virtual GPUs; for a
 # Wayland run it is removed before GDM starts (the session type is recorded by the check).
 if [ "$session" = wayland ]; then

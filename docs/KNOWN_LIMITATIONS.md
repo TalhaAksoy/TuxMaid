@@ -36,27 +36,36 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
 - A `.trashinfo` file in `Trash/info` without its item, when TuxMaid stopped between reserving the
   Trash name and moving the item. File managers ignore it or show it as a broken entry; deleting it
   is safe. (FINAL_SECURITY_AUDIT S5)
-- A `.tuxmaid-removing-…` entry next to the original location, when TuxMaid stopped during a
-  permanent deletion after moving the item to its private name. It is the reviewed item, intact;
-  rename it back or delete it. (S7)
-- Inside a reviewed folder, entries are checked for ownership, type and symlinks at deletion time
-  but carry no identity of their own: a file that another program of yours moves *into* a reviewed
-  cache folder while it is being deleted is deleted with it, as with any recursive delete. The
-  folder itself is identity-checked. (S6)
+- A `.tuxmaid-removing-…` entry next to the original location (also inside a folder that was being
+  emptied), when TuxMaid stopped during a permanent deletion after moving one entry to its private
+  name and before checking and removing it. It is that entry, intact; TuxMaid never removes such an
+  entry on its own. Rename it back to the name without the prefix if you need it, or delete it.
+  (S7)
+- An interrupted folder removal leaves the part not yet removed in place, including everything
+  added after the review. Scanning again and reviewing again removes the rest.
 
 ## Partial results
 
-- A permanently deleted Trash item whose `.trashinfo` could not be removed afterwards is counted
-  as failed, although the item is gone; the message says so. (SECURITY_AUDIT F7b)
+- A permanent folder removal deletes only what the review recorded. Files added or replaced after
+  the review, and the folders holding them, are kept; the item is reported as "partially
+  completed" with the number of entries kept. (S6, fixed in Phase 5)
+
+- A permanently deleted Trash item whose `.trashinfo` could not be removed afterwards is reported
+  as partially completed: the item is gone, the information file stays and the message says so.
+  The file manager may show a stale entry; deleting that `.trashinfo` by hand is safe.
+  (SECURITY_AUDIT F7b, reporting fixed in Phase 5)
 - Ending a process: desktop-critical processes (compositors, shells, session managers of the
   common desktops) are protected by name and executable path; a desktop not in that list is not
   protected. A process that replaces itself with another program (`exec`) in the microseconds
-  between the check and the signal is not detected. Only SIGTERM is sent, after a review. (A7)
+  between the check and the signal is not detected. SIGTERM is sent after a review; SIGKILL only
+  as a separate action with its own review and opt-in, never as an escalation. (A7)
 
 ## Interface
 
-- Messages that come from the system (error text from a tool, a D-Bus or polkit error) are shown
-  as they come, usually in English, inside the translated sentence. (U6)
+- Messages TuxMaid writes about a result or a refusal are explained in Turkish, with the original
+  message kept below as a technical detail. Messages that come from the system (error text from a
+  tool, a D-Bus or polkit error) and the less common TuxMaid messages are shown as they come,
+  usually in English. (U6, partly fixed in Phase 5)
 - Some very long lists (thousands of processes or files) are drawn in full rather than
   virtualised; they stay responsive at the sizes measured in [PERFORMANCE](PERFORMANCE.md). (U8)
 

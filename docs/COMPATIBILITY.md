@@ -78,5 +78,6 @@ Architecture: x86_64 first. ARM64 has not been built or tested.
 ## Hybrid graphics
 
 When the panel runs on a non-NVIDIA GPU and an NVIDIA GPU is an offload device (`boot_vga=0`),
-TuxMaid hides the NVIDIA Vulkan driver and EGL vendor from its own process so its window cannot
-keep the discrete GPU awake. Set `TUXMAID_RENDER_ON_DGPU=1` to opt out.
+TuxMaid hides the NVIDIA Vulkan driver and EGL vendor from its own process so its window does not
+render on the discrete GPU. Set `TUXMAID_RENDER_ON_DGPU=1` to opt out. Whether a suspended discrete
+GPU then stays suspended has not been observed (see PERFORMANCE).

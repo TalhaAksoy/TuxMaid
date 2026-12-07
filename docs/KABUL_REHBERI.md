@@ -1,0 +1,140 @@
+# TuxMaid elle kabul rehberi (0.1.0-beta.1 adayı)
+
+Bu rehber, beta adayını **bir insanın gerçek pencerede** denemesi içindir. Otomatik testler bunu
+yerine getiremez. Adımlar yalnızca atılabilir (silinip yeniden kurulabilen) bir sanal makinede
+yapılır; kendi bilgisayarınızdaki dosyalara, servislere ya da paketlere hiçbir adım dokunmaz.
+Tam adım listesi ve sonuç tablosu [MANUAL_ACCEPTANCE_CHECKLIST](MANUAL_ACCEPTANCE_CHECKLIST.md)
+dosyasındadır.
+
+## 1. Test ortamını başlatma
+
+Depo klasöründe (ilk kez yapılıyorsa önce paketleri ve VM imajını hazırlayın):
+
+```sh
+scripts/build-packages.sh                          # paketler build/packages altına
+scripts/test-vm-desktop.sh ubuntu-24.04 wayland    # GNOME imajını bir kez hazırlar
+scripts/acceptance-vm.sh start ubuntu-24.04        # GNOME (Wayland) penceresi açılır
+```
+
+KDE için `archlinux-kde`, X11 oturumu için sona `x11` yazın:
+
+```sh
+scripts/test-vm-desktop.sh archlinux-kde wayland
+scripts/acceptance-vm.sh start archlinux-kde
+```
+
+- Sanal makine kendi kendine `tester` kullanıcısıyla oturum açar. Yönetici parolası
+  **`tuxmaidvm`**'dir. Bu parola yalnızca bu sanal makineye aittir; kendi parolanızı asla girmeyin.
+- Klavye düzeni Türkçe Q'dur, ikinci düzen ABD'dir.
+- İlk oturumda test verileri kendiliğinden oluşturulur ve başlangıç durumu
+  `~/tuxmaid-acceptance/initial-state.txt` dosyasına yazılır.
+- Pencereyi kapatmak sanal makineyi durdurur. Bir sonraki `start` kaldığınız yerden devam eder.
+
+## 2. Hangi paket?
+
+Sanal makine her açılışta deponun `build/packages` klasöründeki paketi kurar:
+
+| Ortam | Paket |
+|---|---|
+| Ubuntu | `tuxmaid_0.1.0-beta.1_amd64.deb` |
+| Arch/KDE | `tuxmaid-0.1.0beta1-1-x86_64.pkg.tar.zst` |
+
+Başka bir şey kurmanız gerekmez. TuxMaid'i uygulama menüsünden açın.
+
+## 3. Nereye tıklanır?
+
+Sol menüdeki modüller (Ayarlar'dan dil Türkçe yapılabilir):
+
+| Modül (EN / TR) | Ne yapılır |
+|---|---|
+| Smart Clean / Akıllı Temizlik | taratın, `tuxmaid-accept-cache` satırını seçin, incelemeyi açın |
+| Project Purge / Proje Temizliği | `~/Projects` taranır, `demo-rust/target` seçilir |
+| Duplicate Finder / Kopya Dosyalar | `~/Documents` taranır, `duplicate-copy.bin` seçilir |
+| Large & Old Files / Büyük ve Eski Dosyalar | `large-old.bin` seçilir |
+| Smart Downloads / Akıllı İndirmeler | `accept-setup.AppImage` seçilir |
+| Developer Storage / Geliştirici Alanı | pip önbelleği seçilir |
+| Browser Privacy / Tarayıcı Gizliliği | Chromium `Default` önbelleği seçilir |
+| History & Recovery / İşlem Geçmişi | yapılan işlemler ve **Çöp Kutusundan Geri Yükle** |
+| Hosts / Hosts dosyası | satır ekleme, **Değişiklikleri incele** |
+| Services / Servisler | `tuxmaid-fixture.service`: **Durdur** / **Başlat** |
+| Startup Apps / Başlangıç Uygulamaları | giriş ekle, kapat, aç, kaldır |
+| Packages / Paketler | yaprak paketi kaldırma; **Önbellek temizliğini incele** |
+
+Her silme işleminde sıra hep aynıdır:
+
+1. Tarayın ve öğeyi seçin.
+2. İnceleme penceresini açın.
+3. Önce **İptal**'e basın ve hiçbir şeyin değişmediğini görün.
+4. İncelemeyi yeniden açın ve onaylayın. Onay düğmesi kısa bir gecikmeden sonra etkinleşir; Enter
+   tuşu onaylamaz.
+
+## 4. Beklenen sonuçlar
+
+Her satırın beklenen sonucu kontrol listesindedir. En önemlileri:
+
+- **Kalıcı silme:** Akıllı Temizlik önbellekleri, küçük resimler, pip ve tarayıcı önbelleği geri
+  alınamaz biçimde silinir. İnceleme penceresi bunu açıkça söyler.
+- **Çöp Kutusuna taşıma:** Proje çıktıları, kopya dosya, büyük dosya ve eski indirme Çöp Kutusuna
+  gider. İşlem Geçmişi'nden aynı baytlarla geri yüklenebilir.
+- **İnceleme sonrası eklenen dosya (B1b):** İnceleme açıkken terminalde bir dosya ekleyin, sonra
+  onaylayın. Sonuç "İşlem kısmen tamamlandı" olur; eklenen dosya korunur.
+- **Asla değişmemesi gerekenler:**
+  - `~/Documents/accept/keep-me.txt`;
+  - `~/Pictures/keep-photo.bin`;
+  - Chromium'un `History` dosyası.
+- **Parola penceresi:**
+
+  | Ne yapıldı | Sonuç |
+  |---|---|
+  | İptal ya da yanlış parola | Hiçbir şey değişmez |
+  | Doğru parola (`tuxmaidvm`) | Değişiklik yapılır; yedeği listelenir |
+
+Her adımdan sonra sanal makinedeki bir terminalde şunu çalıştırın:
+
+```sh
+tuxmaid-accept-verify
+```
+
+Bu komut yalnızca okur. Her test dosyası için "unchanged", "in Trash (identical)" ya da "removed"
+yazar. `MUST NOT CHANGE` yazan bir satır, hata demektir.
+
+## 5. Geçti/kaldı nasıl kaydedilir?
+
+- Kontrol listesindeki her satırın **Result** sütununa `PASS` ya da `FAIL` ve kısa bir not
+  yazın.
+- Yapamadığınız adımı boş bırakın; "geçti" olarak işaretlemeyin.
+- En alttaki **Sign-off** tablosunu doldurun:
+  - aday commit (`git rev-parse --short HEAD`);
+  - masaüstü ve oturum (GNOME Wayland, KDE Wayland ...);
+  - paket;
+  - tarih;
+  - karar.
+- Doldurulan dosyayı commit'leyebilir ya da bana iletebilirsiniz. Sonuçları ben doldurmam ve
+  sizin yerinize onaylamam.
+
+## 6. Hata nasıl bildirilir?
+
+GitHub'da **Bug report** şablonuyla bir issue açın. Şunları ekleyin:
+
+- adım numarası (örneğin C3);
+- beklenen ve gerçekleşen sonuç;
+- masaüstü, oturum ve paket;
+- `tuxmaid-accept-verify` çıktısı.
+
+Ekran görüntüsü ve günlüklerde yalnızca sanal makinenin `tester` kullanıcısı görünür; kendi
+kullanıcı adınızı, dosyalarınızı ya da parolanızı içeren bir görüntü eklemeyin.
+
+Güvenlikle ilgili bir sorun (örneğin incelenmemiş bir dosyanın silinmesi) herkese açık issue ile
+değil, GitHub'ın özel güvenlik bildirimi (**Security → Report a vulnerability**) ile bildirilir.
+Ayrıntılar [SECURITY](../SECURITY.md) dosyasında.
+
+## 7. Test ortamını güvenle silme
+
+Sanal makineyi kapatın, sonra şunu çalıştırın:
+
+```sh
+scripts/acceptance-vm.sh dispose ubuntu-24.04      # ya da: dispose archlinux-kde
+```
+
+Bu komut yalnızca `build/vm/acceptance/` altındaki o sanal makinenin disk dosyasını siler.
+Bilgisayarınıza hiçbir şey kurulmadığı için başka temizlik gerekmez.

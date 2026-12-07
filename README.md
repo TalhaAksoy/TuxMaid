@@ -41,7 +41,8 @@ wgpu, Wayland and X11) ships in English and Turkish, in light and dark appearanc
 - **Storage Treemap**, **Duplicate Finder** (byte-exact; one copy of every group always stays),
   **Large & Old Files**, **Smart Downloads**, **Browser Privacy**.
 - **Processes** — per-process memory and CPU with a ten-minute growth window; termination through
-  pidfd with PID + start-time identity; SIGTERM never escalates to SIGKILL.
+  pidfd with PID + start-time identity; SIGTERM never escalates to SIGKILL, which is a separate
+  action with its own review and opt-in.
 - **History & Recovery** — operation log; restore of items TuxMaid moved to the Trash, to their
   original location, only while the Trash still holds that very object.
 - **Services** — systemd system and user services and timers over D-Bus: state, dependencies,
@@ -66,8 +67,9 @@ wgpu, Wayland and X11) ships in English and Turkish, in light and dark appearanc
 
 System changes (hosts, packages, journal, snapshots, repositories) go through a small root helper
 started by `pkexec`, one polkit action per kind of change, with the exact change reviewed in
-TuxMaid first. They are available only when TuxMaid is installed from a package (or the archive's
-`install.sh`); the AppImage shows them disabled with the reason. Limits are listed in
+TuxMaid first. They are available only when TuxMaid is installed system-wide from a package (or
+with the archive's `install.sh`, run as root); the AppImage and a per-user install show them
+disabled with the reason. Limits are listed in
 [`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md).
 
 **Moving to the Trash does not free disk space** until the Trash is emptied; TuxMaid says
@@ -94,7 +96,7 @@ TuxMaid first. They are available only when TuxMaid is installed from a package 
 ```sh
 make check                 # fmt, clippy (-D warnings) and tests
 make build                 # release build
-./install.sh               # per-user install into ~/.local (no root)
+./install.sh               # per-user install into ~/.local (no root; no helper, so system changes stay disabled)
 ./uninstall.sh             # remove; --purge-data also removes settings and history
 ./scripts/build-linux.sh   # staged FHS tree + .tar.gz + .sha256 in build/linux/
 ```

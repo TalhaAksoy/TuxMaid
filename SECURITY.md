@@ -22,8 +22,12 @@ and the smallest reproduction you can provide.
 6. Symlinked ancestors and non-user-owned targets are rejected; an ancestor that cannot be
    inspected fails closed.
 7. Deletion walks with `openat(O_NOFOLLOW | O_DIRECTORY | O_CLOEXEC)` descriptors, compares
-   device, inode, owner and type of every directory it enters, never crosses a filesystem
-   boundary, and re-measures a directory name before removing it.
+   device, inode, owner and type of every directory it enters and never crosses a filesystem
+   boundary. A folder removed permanently is removed entry by entry, and only the entries the
+   review recorded (inode and birth time under their reviewed parent folder and name): each name
+   is moved to a private name, checked there, and only the recorded object is removed. Entries
+   added or replaced after the review are kept and reported; the removal of a folder is never
+   presented as atomic. A filesystem without birth times refuses permanent folder removal.
 8. Trash moves reserve `info/<name>.trashinfo` with `O_CREAT | O_EXCL | O_NOFOLLOW` and rename with
    `renameat2(RENAME_NOREPLACE)`; restores use the same exclusive rename and never overwrite.
 9. Source/destination identity is verified after every move.
@@ -90,8 +94,10 @@ the operation itself — never `sudo`/`pkexec` with arbitrary commands.
 
 ## Graphics
 
-On hybrid laptops TuxMaid hides an offload NVIDIA GPU from its own renderer, so the window does not
-keep a sleeping discrete GPU awake. GPU metrics are read only while the device is already awake.
+On hybrid laptops TuxMaid hides an offload NVIDIA GPU from its own renderer, so its window does not
+use the discrete GPU, and it reads GPU metrics only while the device is already awake. That a
+sleeping discrete GPU actually stays asleep has not been observed yet: on the test machine it was
+already awake because of other programs ([PERFORMANCE](docs/PERFORMANCE.md)).
 
 ## Known limitations
 

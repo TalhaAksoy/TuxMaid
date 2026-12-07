@@ -47,6 +47,27 @@ run, because of other clients on this desktop. Whether TuxMaid lets a sleeping d
 was therefore **not observed** in Phase 4; the earlier evidence is that the release binary opens
 no NVIDIA library or device node (table below) and queries no runtime-suspended GPU.
 
+## Phase 5: cost of the S6 fix (2026-12-07)
+
+A permanent folder removal now records every entry when the operation is staged and moves each
+name to a private name before removing it (see SECURITY.md, invariant 7). Measured on the
+reference system with a release build: a folder of 1 000 subfolders × 100 one-byte files
+(101 000 entries), three runs each, same code before (dae5a77) and after, warm page cache.
+
+| | before (dae5a77) | after | change |
+|---|---|---|---|
+| Recording the tree at staging, Btrfs | — | 70–71 ms | new step |
+| Recording the tree at staging, tmpfs | — | 72–75 ms | new step |
+| Removing the folder, Btrfs (`/home`) | 963–984 ms | 1 858–1 869 ms | about 1.9× |
+| Removing the folder, tmpfs | 267–268 ms | 475–477 ms | about 1.8× |
+| Memory of the recorded tree | — | about 4–8 MiB per 100 000 entries (RSS delta) | freed after the operation |
+
+The recording happens when the review is opened, on the interface thread: about 0.7 µs per entry
+with a warm cache, so a review of a folder with a million entries pauses the window for under a
+second; the scan that found the folder has just read the same entries. A folder with more than
+4 000 000 entries is refused at review. Scans, monitoring and start-up are unchanged (no code on
+those paths changed); they were not measured again.
+
 ## eframe/egui 0.31 → 0.38 upgrade (same machine, same script, minutes apart)
 
 | Metric | eframe 0.31 / wgpu 24 | eframe 0.38 / wgpu 30 |
