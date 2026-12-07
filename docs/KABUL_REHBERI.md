@@ -47,11 +47,11 @@ Sol menüdeki modüller (Ayarlar'dan dil Türkçe yapılabilir):
 
 | Modül (EN / TR) | Ne yapılır |
 |---|---|
-| Smart Clean / Akıllı Temizlik | taratın, `tuxmaid-accept-cache` satırını seçin, incelemeyi açın |
+| Smart Clean / Akıllı Temizlik | taratın; güvenli öğeler önceden seçili gelir, **yalnızca** `tuxmaid-accept-cache` seçili kalsın; incelemeyi açın |
 | Project Purge / Proje Temizliği | `~/Projects` taranır, `demo-rust/target` seçilir |
 | Duplicate Finder / Kopya Dosyalar | `~/Documents` taranır, `duplicate-copy.bin` seçilir |
 | Large & Old Files / Büyük ve Eski Dosyalar | `large-old.bin` seçilir |
-| Smart Downloads / Akıllı İndirmeler | `accept-setup.AppImage` seçilir |
+| Smart Downloads / Akıllı İndirmeler | `accept-installer.deb` seçilir |
 | Developer Storage / Geliştirici Alanı | pip önbelleği seçilir |
 | Browser Privacy / Tarayıcı Gizliliği | Chromium `Default` önbelleği seçilir |
 | History & Recovery / İşlem Geçmişi | yapılan işlemler ve **Çöp Kutusundan Geri Yükle** |

@@ -21,6 +21,7 @@ struct Driver {
     ctx: egui::Context,
     app: TuxMaidGuiApp,
     last: Option<egui::FullOutput>,
+    size: egui::Vec2,
 }
 
 fn flatten<'a>(shape: &'a epaint::Shape, out: &mut Vec<&'a epaint::Shape>) {
@@ -56,14 +57,15 @@ impl Driver {
             ctx: egui::Context::default(),
             app,
             last: None,
+            // Tall enough that every sidebar entry is on screen; the workflows, not the sidebar's
+            // scrolling, are under test here.
+            size: egui::vec2(1180.0, 1000.0),
         }
     }
 
     fn frame(&mut self, events: Vec<Event>) {
         let input = egui::RawInput {
-            // Tall enough that every sidebar entry is on screen; the workflows, not the sidebar's
-            // scrolling, are under test here.
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1180.0, 1000.0))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             events,
             ..Default::default()
         };
@@ -264,6 +266,97 @@ fn smart_clean_scan_review_cancel_then_execute_changes_only_the_reviewed_cache()
             .iter()
             .any(|r| r.path.as_deref() == cache.to_str() && r.status == "success"),
         "the deletion is audited"
+    );
+}
+
+/// S6 and U6 through the real window: in Turkish, at the minimum window size, a file added to a
+/// reviewed cache while its review is open is kept, the result reads "partially completed" with
+/// the explanation and the original message as a technical detail, the banner's text stays inside
+/// the window, and History shows the item as partially completed.
+#[test]
+fn a_partial_cleanup_is_reported_in_turkish_at_the_minimum_window() {
+    const TEST_NAME: &str = "a_partial_cleanup_is_reported_in_turkish_at_the_minimum_window";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    use tuxmaid_core::i18n::{translate, Language};
+    let home = isolated_home::home();
+    let cache = home.join(".cache/fixture-app");
+    fs::create_dir_all(cache.join("part")).unwrap();
+    fs::write(cache.join("part/blob.bin"), vec![3u8; 64 * 1024]).unwrap();
+    for dir in [".local/share", ".local/state", ".config"] {
+        fs::create_dir_all(home.join(dir)).unwrap();
+    }
+
+    let mut driver = Driver::new(NavTab::SmartClean);
+    driver.app.language = Language::Turkish;
+    driver.size = egui::vec2(960.0, 640.0);
+    driver.wait_until("the Smart Clean scan", |app| {
+        app.smart_clean_state.has_scanned && !app.smart_clean_state.is_scanning
+    });
+    driver.click(translate("Review selected", Language::Turkish));
+    assert!(
+        driver.app.review_modal.staged.is_some(),
+        "the review opened"
+    );
+    // Another program writes into the cache while the review is open.
+    fs::write(cache.join("part/late.bin"), b"late").unwrap();
+    std::thread::sleep(
+        tuxmaid_gui::modals::review_modal::CONFIRM_ARM_DELAY + Duration::from_millis(100),
+    );
+    driver.click(translate("Authorize & Execute", Language::Turkish));
+    driver.wait_until("the operation to finish", |app| {
+        app.review_modal.staged.is_none() && !app.review_modal.is_executing
+    });
+
+    assert_eq!(fs::read(cache.join("part/late.bin")).unwrap(), b"late");
+    assert!(!cache.join("part/blob.bin").exists());
+    let (message, is_error) = driver.app.global_status.clone().expect("a result banner");
+    assert!(is_error, "a partial result is not shown as a plain success");
+    assert!(
+        message.starts_with(translate(
+            "Operation partially completed.",
+            Language::Turkish
+        )),
+        "{message}"
+    );
+    assert!(
+        message.contains(translate("Technical details", Language::Turkish)),
+        "{message}"
+    );
+    assert!(
+        message.contains("partially completed:"),
+        "the original message is kept"
+    );
+
+    driver.frame(Vec::new());
+    let window = Rect::from_min_size(Pos2::ZERO, driver.size);
+    let painted = texts(driver.last.as_ref().unwrap());
+    let banner: Vec<&(String, Rect)> = painted
+        .iter()
+        .filter(|(text, _)| text.contains(translate("Technical details", Language::Turkish)))
+        .collect();
+    assert!(!banner.is_empty(), "the banner is painted");
+    for (text, rect) in banner {
+        assert!(
+            rect.left() >= window.left() && rect.right() <= window.right() + 0.5,
+            "banner text runs out of the window: {rect:?} {text}"
+        );
+    }
+    let dismiss = driver
+        .find(translate("Dismiss", Language::Turkish))
+        .expect("the dismiss button");
+    assert!(
+        window.contains(dismiss.center()),
+        "dismiss is reachable: {dismiss:?}"
+    );
+
+    let history = tuxmaid_core::reporting::AuditLogger::default().read_history(50);
+    assert!(
+        history
+            .iter()
+            .any(|r| r.path.as_deref() == cache.to_str() && r.status == "partial"),
+        "the item is audited as partial"
     );
 }
 

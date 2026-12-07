@@ -8,6 +8,7 @@ its serial console, and answers the markers scripts/vm/vm-check.sh prints:
   TUXMAID-VM AGENT <label> <action>     wait for the polkit dialog, save it, then
                                         cancel (Escape) | wrong (wrong password, Escape) |
                                         password (the VM's throwaway password, Enter)
+  TUXMAID-VM KEYS <key> [<key> ...]     press these keys (QEMU key names, e.g. tab, esc)
   TUXMAID-VM RESULT <text>              collected and printed at the end
   TUXMAID-VM DONE                       power the VM off
 
@@ -124,6 +125,10 @@ while time.time() < deadline and qemu.poll() is None:
                     time.sleep(9)
                     screenshot(f"agent-{label}-{n + 2}")
                     type_text(password + "\n")
+        elif words[0] == "KEYS":
+            for key in words[1:]:
+                monitor(f"sendkey {key}")
+                time.sleep(0.3)
         elif words[0] == "RESULT":
             results.append(message[len("RESULT "):])
         elif words[0] == "DONE":

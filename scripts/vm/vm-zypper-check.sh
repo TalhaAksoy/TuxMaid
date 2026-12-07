@@ -111,30 +111,20 @@ else
     result "disable FAILED (status $rc, $(cat /tmp/repo-out.json /tmp/repo-err.txt | tr '\n' ' '))"
 fi
 
-# 3. Signature checking off: never enabled. What counts is what Zypper itself will do, its
-#    effective gpgcheck and pkg_gpgcheck; a repository whose file says pkg_gpgcheck=0 but where
-#    Zypper still verifies packages (effective 1) may be enabled, and is disabled again here.
+# 3. Signature checking off: never enabled. TuxMaid refuses when Zypper's effective value or the
+#    file's own value turns package signature checks off.
 effective() { # alias attribute
     zypper -x lr -d 2>/dev/null | grep -o "<repo [^>]*alias=\"$1\"[^>]*>" | sed -n "s/.* $2=\"\([01]\)\".*/\1/p"
 }
 for repo in tuxmaid-vm-unsigned tuxmaid-vm-pkg-unsigned tuxmaid-vm-pkg-off; do
-    gpg=$(effective "$repo" gpgcheck)
-    pkg=$(effective "$repo" pkg_gpgcheck)
+    values="gpgcheck=$(effective "$repo" gpgcheck) pkg_gpgcheck=$(effective "$repo" pkg_gpgcheck) raw_pkg_gpgcheck=$(effective "$repo" raw_pkg_gpgcheck)"
     request tester "$repo" true; rc=$?
-    if [ "$gpg" = 0 ] || [ "$pkg" = 0 ]; then
-        if [ "$rc" != 0 ] && grep -q '"ok":false' /tmp/repo-out.json && ! enabled "$repo"; then
-            result "unsigned-refused ok ($repo, effective gpgcheck=$gpg pkg_gpgcheck=$pkg: $(message))"
-        else
-            result "unsigned-refused FAILED ($repo, effective gpgcheck=$gpg pkg_gpgcheck=$pkg: status $rc, enabled now: $(enabled "$repo" && echo yes || echo no), $(cat /tmp/repo-out.json | tr '\n' ' '))"
-        fi
+    if [ "$rc" != 0 ] && grep -q '"ok":false' /tmp/repo-out.json && ! enabled "$repo"; then
+        result "unsigned-refused ok ($repo, $values: $(message))"
     else
-        if [ "$rc" = 0 ] && grep -q '"ok":true' /tmp/repo-out.json && enabled "$repo"; then
-            result "verified-by-zypper ok ($repo: the file says pkg_gpgcheck=0 but Zypper still verifies packages, effective gpgcheck=$gpg pkg_gpgcheck=$pkg; enabled as Zypper reports it)"
-        else
-            result "verified-by-zypper FAILED ($repo: status $rc, $(cat /tmp/repo-out.json | tr '\n' ' '))"
-        fi
+        result "unsigned-refused FAILED ($repo, $values: status $rc, enabled now: $(enabled "$repo" && echo yes || echo no), $(cat /tmp/repo-out.json | tr '\n' ' '))"
     fi
-    # Never leave either enabled.
+    # Never leave it enabled.
     zypper --non-interactive mr -d "$repo" >/dev/null 2>&1
 done
 

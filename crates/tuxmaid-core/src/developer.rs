@@ -311,7 +311,7 @@ impl DeveloperStorageCenter {
         expected: Option<&str>,
         tree: Option<std::sync::Arc<crate::fs_ops::ReviewedTree>>,
         cleaner: &Cleaner,
-    ) -> Result<u64, String> {
+    ) -> Result<crate::models::OperationResult, String> {
         let mut item = Self::reviewed_item(section)?;
         item.reviewed_identity = expected.map(str::to_string);
         item.reviewed_tree = tree;
@@ -323,7 +323,7 @@ impl DeveloperStorageCenter {
                 .cloned()
                 .unwrap_or_else(|| "Developer cache cleanup failed".into()));
         }
-        Ok(result.freed)
+        Ok(result)
     }
 }
 

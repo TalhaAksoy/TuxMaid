@@ -28,8 +28,8 @@ The step-by-step Turkish guide is [KABUL_REHBERI](KABUL_REHBERI.md).
 | Smart Clean | Thumbnail cache `~/.cache/thumbnails` | its contents deleted permanently |
 | Project Purge | `~/Projects/demo-rust/target`, `~/Projects/demo-node/node_modules` | moved to the Trash |
 | Duplicate Finder | `~/Documents/accept/duplicate.bin` and `duplicate-copy.bin` | one copy moved to the Trash |
-| Large & Old Files | `~/Documents/accept/large-old.bin` (200 MiB, 400 days old) | moved to the Trash |
-| Smart Downloads | `~/Downloads/accept-setup.AppImage` (60 days old) | moved to the Trash |
+| Large & Old Files | `~/Documents/accept/large-old.bin` (520 MiB, 400 days old; the default minimum is 500 MiB) | moved to the Trash |
+| Smart Downloads | `~/Downloads/accept-installer.deb` (60 days old) | moved to the Trash |
 | Developer Storage | pip cache `~/.cache/pip` | its contents deleted permanently |
 | Browser Privacy | Chromium profile `Default`: `Cache` (cleaned), `History` (must stay) | cache deleted permanently |
 | — | `~/Documents/accept/keep-me.txt`, `~/Pictures/keep-photo.bin` | **must never change** |
@@ -37,6 +37,9 @@ The step-by-step Turkish guide is [KABUL_REHBERI](KABUL_REHBERI.md).
 | Packages (Ubuntu) | `tuxmaid-vm-dependent` (leaf), `tuxmaid-vm-leaf` (needed by it) | leaf removable; the needed one refused |
 | Packages (Arch/KDE) | `tree` (leaf) | removable |
 | Packages | APT or pacman cache | cleaned by the manager's own command |
+
+A discovery test (`crates/tuxmaid-gui/tests/acceptance_fixture_tests.rs`) runs this same script in
+a disposable home and checks that each module offers its item with the default settings.
 
 Snapshots need Btrfs with Snapper; the acceptance VMs use ext4, so C8 is not applicable there.
 
@@ -57,12 +60,12 @@ find the record in History & Recovery, and restore it when the row says so.
 
 | # | Module | Test item | Expected after authorize | Restore | Result |
 |---|---|---|---|---|---|
-| B1 | Smart Clean | `tuxmaid-accept-cache` | gone (permanent; the review says so) | no — permanent | |
+| B1 | Smart Clean | `tuxmaid-accept-cache` — Smart Clean pre-selects every safe item: **clear the others** so only this one is selected | gone (permanent; the review says so); nothing else changed | no — permanent | |
 | B1b | Smart Clean | rescan; open the review of the thumbnail cache, then in a terminal `touch ~/.cache/thumbnails/normal/late.png`, then authorize | "partially completed"; `late.png` kept, the four reviewed thumbnails gone | no | |
 | B2 | Project Purge | `demo-rust/target` | moved to Trash; `Cargo.toml` and `src` untouched | yes, bytes identical | |
 | B3 | Duplicate Finder | `duplicate-copy.bin` | one copy kept, the other in Trash | yes | |
 | B4 | Large & Old Files | `large-old.bin` | moved to Trash | yes | |
-| B5 | Smart Downloads | `accept-setup.AppImage` | moved to Trash | yes | |
+| B5 | Smart Downloads | `accept-installer.deb` | moved to Trash | yes | |
 | B6 | Developer Storage | pip cache | contents gone (permanent) | no | |
 | B7 | Browser Privacy | Chromium `Default` cache | cache gone; `History` and `Preferences` unchanged | — | |
 | B8 | History & Recovery | the items above | each listed once; restore refuses if a file now occupies the original path | — | |

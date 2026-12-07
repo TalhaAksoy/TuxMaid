@@ -295,6 +295,8 @@ impl AuditLogger {
             path: None,
             status: if result.failed > 0 {
                 "completed_with_errors".into()
+            } else if result.partial > 0 {
+                "completed_partially".into()
             } else {
                 "completed".into()
             },

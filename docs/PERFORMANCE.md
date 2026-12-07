@@ -63,8 +63,8 @@ reference system with a release build: a folder of 1 000 subfolders × 100 one-b
 | Memory of the recorded tree | — | about 4–8 MiB per 100 000 entries (RSS delta) | freed after the operation |
 
 The recording happens when the review is opened, on the interface thread: about 0.7 µs per entry
-with a warm cache, so a review of a folder with a million entries pauses the window for under a
-second; the scan that found the folder has just read the same entries. A folder with more than
+with a warm cache. Extrapolated, not measured: a folder with a million entries would pause the
+window for roughly 0.7 s; the scan that found the folder has just read the same entries. A folder with more than
 4 000 000 entries is refused at review. Scans, monitoring and start-up are unchanged (no code on
 those paths changed); they were not measured again.
 

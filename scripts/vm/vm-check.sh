@@ -330,6 +330,40 @@ else
     result "cache-clean NOT-APPLICABLE (TuxMaid cleans only pacman and APT caches)"
 fi
 
+# 7b. The real window in Turkish and the light theme, at 125 % and 150 % scale, with keyboard focus
+#     moved by Tab: screenshots for inspection (build/vm/shots). X11 scales through winit's
+#     factor; KDE Wayland through kscreen-doctor; GNOME Wayland's scale is not set here.
+mkdir -p "$HOME/.config/tuxmaid"
+printf '{"language":"tr","theme":"light"}\n' > "$HOME/.config/tuxmaid/settings.json"
+output=$(kscreen-doctor -o 2>/dev/null | sed -n 's/^Output: [0-9]* \([^ ]*\).*/\1/p' | head -n 1)
+for scale in 1.25 1.5; do
+    if [ "$XDG_SESSION_TYPE" = x11 ]; then
+        env WINIT_X11_SCALE_FACTOR=$scale tuxmaid >/tmp/tuxmaid-ui.log 2>&1 &
+    elif [ -n "$output" ]; then
+        kscreen-doctor "output.$output.scale.$scale" >/dev/null 2>&1
+        tuxmaid >/tmp/tuxmaid-ui.log 2>&1 &
+    else
+        result "ui-scale-$scale NOT-APPLICABLE (no scale control for this session here)"
+        continue
+    fi
+    upid=$!
+    sleep 20
+    say "SCREENSHOT ui-tr-light-$scale-$XDG_SESSION_TYPE"
+    say "KEYS tab tab tab tab tab tab"
+    sleep 6
+    say "SCREENSHOT ui-focus-$scale-$XDG_SESSION_TYPE"
+    sleep 4
+    if kill -0 "$upid" 2>/dev/null; then
+        result "ui-scale-$scale ok (window up in Turkish, light theme; screenshots taken)"
+    else
+        result "ui-scale-$scale FAILED ($(tail -n 3 /tmp/tuxmaid-ui.log | tr '\n' ' '))"
+    fi
+    kill "$upid" 2>/dev/null
+    wait "$upid" 2>/dev/null
+done
+[ -n "$output" ] && kscreen-doctor "output.$output.scale.1" >/dev/null 2>&1
+rm -f "$HOME/.config/tuxmaid/settings.json"
+
 # 8. Package upgrade and uninstall, as root through pkexec (the VM's own administrator rule asks
 #    the agent for the throwaway password). Last, because it removes TuxMaid.
 if [ -x /usr/local/sbin/tuxmaid-vm-lifecycle ] && command -v pacman >/dev/null; then

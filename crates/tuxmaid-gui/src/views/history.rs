@@ -244,6 +244,9 @@ pub fn render_history_view(
                             row.col(|ui| {
                                 let (text, color) = match operation.status.as_str() {
                                     "success" | "completed" => (t("Completed"), theme.success()),
+                                    "partial" | "completed_partially" => {
+                                        (t("Partially completed"), theme.warning())
+                                    }
                                     "failed" | "completed_with_errors" => {
                                         (t("Failed"), theme.danger())
                                     }

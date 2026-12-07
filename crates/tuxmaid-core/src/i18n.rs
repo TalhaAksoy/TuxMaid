@@ -1374,6 +1374,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         for (en, tr) in [
             ("Technical details", "Teknik ayrıntı"),
             ("Operation partially completed.", "İşlem kısmen tamamlandı."),
+            ("Partially completed", "Kısmen tamamlandı"),
             ("kept (added or changed after the review)", "korundu (incelemeden sonra eklendi ya da değişti)"),
             (
                 "Partly done: everything in the review was removed. Files added or changed after the review were kept, with the folders that hold them.",

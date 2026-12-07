@@ -329,10 +329,17 @@ pub fn parse_zypper_repos(xml: &str) -> Vec<Repository> {
             .nth(1)
             .and_then(|rest| rest.split("</url>").next())
             .map(|u| u.replace("&amp;", "&"));
-        // Zypper reports the effective values: `gpgcheck` and, separately, `pkg_gpgcheck` for
-        // package signatures. Either off means packages from the repository are not verified.
-        let gpg = xml_attribute(tag, "gpgcheck").unwrap_or_default();
-        let pkg_gpg = xml_attribute(tag, "pkg_gpgcheck").unwrap_or_default();
+        // Zypper reports the effective values (`gpgcheck`, `pkg_gpgcheck`) and the file's own
+        // (`raw_gpgcheck`, `raw_pkg_gpgcheck`). TuxMaid fails closed: if any of them turns
+        // package signature checks off, the repository counts as unsigned, even where Zypper's
+        // effective value still reads 1 (it was seen so only on a never-refreshed repository).
+        let off = |attribute: &str| xml_attribute(tag, attribute).as_deref() == Some("0");
+        let gpg = if off("gpgcheck") { "0" } else { "1" };
+        let pkg_gpg = if off("pkg_gpgcheck") || off("raw_pkg_gpgcheck") || off("raw_gpgcheck") {
+            "0"
+        } else {
+            "1"
+        };
         repos.push(Repository {
             manager: RepoManager::Zypper,
             name: xml_attribute(tag, "name").unwrap_or_else(|| alias.clone()),
@@ -617,8 +624,8 @@ mod tests {
         let repos = parse_zypper_repos(xml);
         let check = |id: &str| repos.iter().find(|r| r.id == id).unwrap().signature.clone();
         assert!(matches!(check("signed"), SignatureCheck::Required(_)));
-        // Zypper still verifies packages here (effective pkg_gpgcheck=1), whatever the file says.
-        assert!(matches!(check("raw-pkg-off"), SignatureCheck::Required(_)));
+        // Zypper reported effective pkg_gpgcheck=1 here, but the file turns it off: refused.
+        assert!(matches!(check("raw-pkg-off"), SignatureCheck::Disabled(_)));
         assert!(matches!(check("unsigned"), SignatureCheck::Disabled(_)));
         assert!(matches!(check("pkg-off"), SignatureCheck::Disabled(_)));
     }

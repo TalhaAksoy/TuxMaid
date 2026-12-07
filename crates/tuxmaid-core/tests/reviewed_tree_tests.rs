@@ -330,8 +330,12 @@ fn files_created_and_replaced_while_the_removal_runs_are_kept() {
                 {
                     created.push(fresh.join("x"));
                 }
-                let target = folder.join(format!("f{:03}", round % 100));
-                let staging = folder.join(format!(".tmp-{round}"));
+                // Each reviewed name is replaced at most once, so a replacement is never itself
+                // replaced while the removal holds it under its private name.
+                let target = root
+                    .join(format!("d{:03}", (round / 100) % 40))
+                    .join(format!("f{:03}", round % 100));
+                let staging = target.with_file_name(format!(".tmp-{round}"));
                 if fs::write(&staging, format!("replacement-{round}")).is_ok()
                     && fs::rename(&staging, &target).is_ok()
                 {
@@ -608,4 +612,42 @@ fn a_deleted_trash_item_whose_information_file_stays_is_partial_not_failed() {
         .details
         .iter()
         .any(|detail| detail.contains("Trash information file could not be removed")));
+}
+
+/// A developer cache whose folder gained a file after the review: the operation report says
+/// partially completed and how many entries were kept, instead of a plain completion.
+#[test]
+fn a_developer_cache_that_kept_new_entries_is_reported_as_partial() {
+    const TEST_NAME: &str = "a_developer_cache_that_kept_new_entries_is_reported_as_partial";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    let base = fixture(CleanupAction::remove_path());
+    let pip = isolated_home::home().join(".cache/pip");
+    for n in 0..3 {
+        write(&pip.join(format!("http-v2/{n}/body")), 2048);
+    }
+    let section = tuxmaid_core::developer::DeveloperStorageCenter::scan_storage(None)
+        .into_iter()
+        .find(|section| section.path.as_deref().map(Path::new) == Some(pip.as_path()))
+        .expect("the pip cache is discovered");
+    let staged = base
+        .service
+        .stage_developer_clean(section)
+        .expect("stage developer clean");
+    write(&pip.join("http-v2/0/late"), 64);
+    let report = base.service.execute(staged, false).expect("execute");
+
+    assert!(pip.join("http-v2/0/late").exists(), "the late file is kept");
+    assert!(
+        !pip.join("http-v2/1/body").exists(),
+        "reviewed files are removed"
+    );
+    assert_eq!(report.failed, 0, "{:?}", report.details);
+    assert_eq!(report.partial, 1);
+    assert_eq!(report.kept_unreviewed, 1);
+    assert!(report
+        .details
+        .iter()
+        .any(|detail| detail.contains("partially completed")));
 }

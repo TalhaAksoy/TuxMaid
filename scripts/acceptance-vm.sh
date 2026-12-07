@@ -48,7 +48,7 @@ make_seed() { # image
     truncate -s 160M "$1"
     mkfs.vfat -n TUXSEED "$1" >/dev/null
     mcopy -i "$1" "$package" scripts/vm/vm-prepare.sh scripts/vm/vm-check.sh scripts/vm/vm-lifecycle.sh \
-        scripts/vm/vm-accept.sh scripts/vm/vm-accept-verify.sh ::
+        scripts/vm/vm-accept.sh scripts/vm/vm-accept-verify.sh scripts/vm/accept-fixtures.sh ::
 }
 
 qemu_common="-enable-kvm -cpu host -m 6144 -smp 4 -vga std -nic user,model=virtio-net-pci"

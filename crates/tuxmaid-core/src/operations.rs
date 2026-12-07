@@ -876,14 +876,19 @@ impl OperationService {
                         .ok_or_else(|| "Developer section has no path".to_string())?;
                     let expected = identities.of(std::path::Path::new(path))?;
                     let tree = identities.tree_of(std::path::Path::new(path));
-                    let reclaimed = DeveloperStorageCenter::clean_section(
+                    let result = DeveloperStorageCenter::clean_section(
                         &section,
                         Some(expected),
                         tree,
                         &self.cleaner,
                     )?;
-                    report.processed_bytes = reclaimed;
-                    report.reclaimed_bytes = reclaimed;
+                    // A partial removal (entries added after the review were kept) is reported
+                    // as such, with its reason, never as a plain completion.
+                    report.processed_bytes = result.freed;
+                    report.reclaimed_bytes = result.freed;
+                    report.partial = result.partial;
+                    report.kept_unreviewed = result.kept_unreviewed;
+                    report.details.extend(result.details);
                 }
                 OperationKind::Trash {
                     source,
