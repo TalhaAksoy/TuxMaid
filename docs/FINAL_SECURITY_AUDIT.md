@@ -135,7 +135,7 @@ holding.
 
 | # | Severity | Finding | Status |
 |---|---|---|---|
-| S1 | **medium** | Permanent deletion of a reviewed **file**: an exchange between the identity check and `unlink` deleted the other file and reported success (246–2 598 of 9 000 per filesystem) | **Fixed.** The file is first moved to a private name with `RENAME_NOREPLACE`, the full identity is checked there, then it is unlinked or put back. `race_regression_tests` failed before, and passes 36 000 swapped runs after |
+| S1 | **medium** | Permanent deletion of a reviewed **file**: an exchange between the identity check and `unlink` deleted the other file and reported success (246–2 598 of 9 000 per filesystem) | **Fixed.** The file is first moved to a private name with `RENAME_NOREPLACE`, the full identity is checked there, then it is unlinked or put back. `race_regression_tests` failed before, and passes 36 000 swapped runs after; on the final candidate 358300b again 36 000 and 120 000 runs, decoy never lost |
 | S2 | medium (Phase 3) | RemoveChildren re-resolved the root by path for each child | Fixed in Phase 3 (descriptor-anchored); 0 wrong in Phase 4 races |
 | S3 | low/medium | A Trash move whose History write failed was reported as a failure | **Fixed:** done, with a warning; `history_warning_tests` |
 | S4 | low | Restore (`rename_exclusive`) measured the Trash source without binding it to the recorded identity, and on a post-move mismatch left the other object at the destination | **Fixed:** the source must be the recorded object; a mismatched object is moved back with `RENAME_NOREPLACE`; `safety_tests::a_restore_moves_only_the_recorded_object` |

@@ -48,6 +48,24 @@ polkit.addRule(function(action, subject) {
 });
 EOF
 
+# Repository scenario (DNF only): two disabled local repositories that exist only in this VM and
+# point at an empty directory, one with package signature checks on and one with them off.
+if [ -d /etc/yum.repos.d ]; then
+    install -d -m 755 /var/lib/tuxmaid-vm-repo
+    for kind in signed unsigned; do
+        check=1
+        [ "$kind" = unsigned ] && check=0
+        cat > /etc/yum.repos.d/tuxmaid-vm-$kind.repo <<REPO
+[tuxmaid-vm-$kind]
+name=TuxMaid disposable VM repository ($kind)
+baseurl=file:///var/lib/tuxmaid-vm-repo
+enabled=0
+gpgcheck=$check
+repo_gpgcheck=0
+REPO
+    done
+fi
+
 session=wayland
 dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.session=x11" && session=x11
 wayland=true

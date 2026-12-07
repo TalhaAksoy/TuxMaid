@@ -1,54 +1,51 @@
-# Release readiness — 2026-12-06
+# Release readiness — Phase 4 (2026-12-07)
 
-**Overall verdict: NOT BETA READY.** TuxMaid 0.1.0-dev is a developer preview (alpha). It is safe to
-try on disposable data and on the verified configuration below. It is not ready for general users.
+**Overall verdict: BETA CANDIDATE — not yet BETA READY.** Every automated criterion is met on
+the final code commit **358300b** for Ubuntu 24.04 GNOME (Wayland and X11) and Fedora 45 GNOME
+(Wayland). No environment is declared BETA READY, because two criteria need a person on a real
+desktop and have not been done:
 
-## Verdict rules
+1. the [manual acceptance checklist](MANUAL_ACCEPTANCE_CHECKLIST.md) — the destructive and
+   recovery workflows driven by a person through the real interface on real (disposable) data;
+2. the real-desktop interface checks of the Phase 4 brief — window resizing, fractional scaling,
+   scrolling, keyboard navigation and both themes on the desktop itself (they were verified
+   headlessly only).
 
-- **BETA READY** needs every one of these to be verified on that distribution: the destructive
-  workflows, the failure scenarios, and the privileged (polkit) workflows with a real interactive
-  agent on a real desktop or VM. No open medium-severity finding may remain.
-- **ALPHA** means the build and tests pass there and the safety model was exercised, but at least
-  one BETA condition is unverified.
-- **NOT READY** means the build or tests fail there, or it was never run there.
+No release, tag or package has been published.
 
-"Verified" in this document means it was run. Anything else is listed as unverified.
+## Criteria (Phase 4 brief, section 16) and their state
 
-## Per-distribution verdicts
+| Criterion | State | Evidence |
+|---|---|---|
+| No unresolved critical or high security finding | ✅ | [FINAL_SECURITY_AUDIT](FINAL_SECURITY_AUDIT.md): none open |
+| No unresolved medium finding affecting exposed safety-critical functionality | ✅ | S1 fixed with a race regression test; the open medium U6 (system error text shown untranslated) affects wording, not a safety decision |
+| Destructive operation and recovery workflows verified | ⚠️ automated only | headless GUI workflow tests of the real application, isolated-home tests, real filesystems in a VM, 36 000 swap-race runs; **not run by a person** |
+| Privileged operations verified | ✅ | root helper in a VM with every polkit rule outcome; GNOME's polkit agent in VMs (cancel, wrong password, correct password, administrator denial, service changes; DNF repository enable/disable and the unsigned-repository refusal on Fedora) |
+| Package installation and uninstallation | ✅ | 8/8 lifecycles ([PACKAGING_VERIFICATION](PACKAGING_VERIFICATION.md)) |
+| Dependency audit | ✅ | `cargo deny check` green in CI on 358300b |
+| Final CI | ✅ | run 47736225043 on 358300b (both Ubuntu gates and the audit); the documentation commit after it is checked again |
+| GUI operation | ⚠️ partly | starts and runs in GNOME Wayland/X11 VMs and on KDE Wayland; headless rendering of every view; **no person-driven real-desktop pass** |
+| Acceptable performance | ✅ | [PERFORMANCE](PERFORMANCE.md): flat memory over 90 minutes, 0.31 % CPU while monitoring |
+| Accurate documentation | ✅ | this update |
+| Explicit known limitations | ✅ | [KNOWN_LIMITATIONS](KNOWN_LIMITATIONS.md) |
 
-| Distribution | Build | Automated tests | Package inventory (real DB) | GUI on a real session | Privileged (polkit) | Verdict |
-|---|---|---|---|---|---|---|
-| CachyOS (Arch-based), KDE Plasma Wayland — reference machine | ✅ | ✅ host + bubblewrap | ✅ pacman | ✅ all tabs, both themes, both languages | ⚠️ container only (no-agent/deny/allow); no interactive agent | **ALPHA** |
-| Arch Linux (container) | ✅ container + makepkg | ✅ container + `check()` | ✅ pacman | ❌ not run | ⚠️ systemd + polkit container (no agent / deny / allow) | **ALPHA** |
-| Ubuntu 24.04 LTS | ✅ CI + container | ✅ CI + container | ✅ dpkg | ❌ not run | ❌ not run | **ALPHA (build/tests only)** |
-| Ubuntu 22.04 LTS | ✅ CI + container | ✅ CI + container | ✅ dpkg | ❌ not run | ❌ not run | **ALPHA (build/tests only)** |
-| Debian 12, Fedora, openSUSE Tumbleweed / Leap 15.6 | ✅ container (Fedora also rpmbuild) | ✅ container | ✅ dpkg / rpm | ❌ not run | ❌ not run | **ALPHA (build/tests only)** |
-| Any distribution on X11, GNOME, Cinnamon, XFCE | — | — | — | ❌ not run | ❌ not run | **NOT TESTED** |
-| ARM64 | ❌ not built | — | — | — | — | **NOT TESTED** |
+## Per environment
 
-## What blocks BETA READY
+See [SUPPORTED_PLATFORMS](SUPPORTED_PLATFORMS.md) for the evidence of each row.
 
-1. **Polkit with a real interactive agent.** On this KDE desktop the SMART self-test has gone
-   through the real agent both ways. Unanswered: cancelled at the timeout, nothing started.
-   Approved: the test ran to `success`. Still not run: a wrong password, and system-service changes
-   with a real agent (containers covered no-agent, deny and allow for those).
-2. **Graphical sessions beyond KDE Wayland on the reference machine.** At least GNOME Wayland, an
-   X11 session, and one non-Arch distribution, each run by a person on disposable data.
-3. **Package mutations.** Reviewed removal and cache cleaning are not implemented. Nothing should
-   be advertised as a "package manager" until they exist and are verified.
-4. **Open low-severity findings** in [SECURITY_AUDIT](SECURITY_AUDIT.md): F2b, F4, F5, F7b, A6, A7.
-   None of them hides a destructive change; each needs a decision (fix or accept).
-5. **Packaging.** A PKGBUILD, `.deb` and `.rpm` now build, pass their linters (no errors) and run
-   the test suite during the build. None has been installed on a real system or published. AppImage
-   and Flatpak are not built, and the Debian maintainer address is a placeholder.
-6. **Accessibility.** AccessKit is compiled in, but no screen reader has been run against TuxMaid.
+| Environment | Verdict |
+|---|---|
+| Ubuntu 24.04 GNOME Wayland | **BETA CANDIDATE** (manual acceptance outstanding) |
+| Ubuntu 24.04 GNOME X11 | **BETA CANDIDATE** (manual acceptance outstanding) |
+| Fedora 45 GNOME Wayland (SELinux enforcing) | **BETA CANDIDATE** (manual acceptance outstanding) |
+| CachyOS KDE Plasma Wayland (reference machine) | ALPHA READY (no polkit scenario with KDE's agent on the final commit) |
+| Arch Linux | ALPHA READY (no desktop session tested) |
+| Ubuntu 22.04, Debian 12 | ALPHA READY (no desktop session tested) |
+| openSUSE Tumbleweed, Leap 15.6 | ALPHA READY (build and tests only; no package) |
+| Other desktops, ARM64 | NOT TESTED |
 
-## What is in good shape
+## What turns a candidate into BETA READY
 
-- Every medium-severity finding of the independent review was reproduced, fixed and
-  regression-tested.
-- Failure scenarios were run against real filesystems and processes: crash (SIGKILL at
-  progress-driven points), ENOSPC, EACCES, concurrency, corrupt metadata, cross-filesystem, bind
-  mounts, subvolumes, stale reviews.
-- `cargo deny check` passes with no ignored advisory. CI is green on Ubuntu 24.04 and 22.04.
-- No release, tag or package was published.
+The owner runs [MANUAL_ACCEPTANCE_CHECKLIST](MANUAL_ACCEPTANCE_CHECKLIST.md) on that environment
+(a disposable account or VM is fine) and every item passes. A failing item is a defect to fix on
+a new candidate, followed by a re-run of the automated matrix on that commit.

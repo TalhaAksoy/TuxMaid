@@ -10,39 +10,38 @@ system and checked the listed behaviour; everything else is **unverified**, not 
 |---|---|---|---|
 | CachyOS (Arch-based), kernel 7.3.7-2-cachyos, KDE Plasma, **Wayland**, Btrfs root, Intel UHD (Raptor Lake) + NVIDIA RTX 4060 Max-Q, x86_64 | 2026-12-06 | 0.1.0-dev | Build; launch; Smart Clean scan with real data; Settings capability detection; process sampler; renderer opens no `/dev/nvidia*`; automated test suites |
 
-## Distribution matrix (2026-12-06, commit 0260eb3)
+## Distribution matrix (2026-12-07, commit 358300b — the final candidate)
 
-`scripts/test-distros.sh` ran every row in a clean container of that distribution's image, as an
-unprivileged user, with rustup's stable Rust (1.100.1). Each row ran `cargo build --release`,
-`cargo test --workspace` and the package-inventory test, which reads that distribution's real
-package database. A container proves the build, the tests and the userland (glibc, coreutils,
-`/proc`). It proves nothing about a graphical session, hardware access or polkit dialogs.
+`scripts/test-distros.sh` ran every row in a clean, unprivileged container of that distribution's
+image, with rustup's stable Rust 1.100.1: `cargo build --release`, `cargo test --workspace`, the
+package-inventory tests against that distribution's real package database, and a check that
+removing a package another package needs is refused while removing it alone is allowed (simulated
+by the manager). A container proves the build, the tests and the userland; graphical sessions and
+polkit are covered by the VMs in [SUPPORTED_PLATFORMS](SUPPORTED_PLATFORMS.md).
 
-| Distribution (image) | glibc | Build | Automated tests | Package inventory (real DB) | GUI on a real session | Privileged (polkit) |
-|---|---|---|---|---|---|---|
-| Ubuntu 24.04 | 2.39 | ✅ | ✅ 434 passed, 0 failed | ✅ dpkg: 164 packages, 33 essential | not tested | not tested |
-| Ubuntu 22.04 | 2.35 | ✅ | ✅ 434 / 0 | ✅ dpkg: 160, 33 essential | not tested | not tested |
-| Debian 12 | 2.36 | ✅ | ✅ 434 / 0 | ✅ dpkg: 159, 32 essential | not tested | not tested |
-| Fedora (latest, fc45) | 2.44 | ✅ | ✅ 434 / 0 | ✅ rpm: 168, 8 essential (DNF protected list + core set) | not tested | not tested |
-| openSUSE Tumbleweed | 2.44 | ✅ | ✅ 434 / 0 | ✅ rpm: 153, 7 essential | not tested | not tested |
-| openSUSE Leap 15.6 | 2.38 | ✅ | ✅ 434 / 0 | ✅ rpm: 167, 6 essential | not tested | not tested |
-| Arch Linux (latest) | 2.44 | ✅ | ✅ 434 / 0 | ✅ pacman: 140, 28 essential | not tested | ✅ systemd + polkit container (no agent / deny / allow) |
-| CachyOS (reference machine) | 2.44 | ✅ | ✅ 443 / 0 (latest commit) | ✅ pacman: 1 472, 9 orphans | ✅ KDE Plasma Wayland | container only |
+| Distribution (image) | glibc | Build | Tests | Package inventory (real DB) | Host checks |
+|---|---|---|---|---|---|
+| Ubuntu 24.04 | 2.39 | ✅ | ✅ 499 passed, 0 failed, 35 ignored | ✅ dpkg: 164 packages, 33 essential | 4 passed; Flatpak and Snap skipped (not installed) |
+| Ubuntu 22.04 | 2.35 | ✅ | ✅ 499 / 0 / 35 | ✅ dpkg: 160, 33 essential | 4 passed, 2 skipped |
+| Debian 12 | 2.36 | ✅ | ✅ 499 / 0 / 35 | ✅ dpkg: 159, 32 essential | 4 passed, 2 skipped |
+| Fedora (latest, fc45) | 2.44 | ✅ | ✅ 499 / 0 / 35 | ✅ rpm: 168, 8 essential; libdnf5 cache found | 4 passed, 2 skipped |
+| openSUSE Tumbleweed | 2.44 | ✅ | ✅ 499 / 0 / 35 | ✅ rpm: 153, 7 essential | 4 passed, 2 skipped |
+| openSUSE Leap 15.6 | 2.38 | ✅ | ✅ 499 / 0 / 35 | ✅ rpm: 167, 6 essential | 4 passed, 2 skipped |
+| Arch Linux (latest) | 2.44 | ✅ | ✅ 499 / 0 / 35 | ✅ pacman: 140, 28 essential | 4 passed, 2 skipped |
+| CachyOS (reference machine, host) | 2.44 | ✅ | ✅ 499 / 0 / 35 (host and bubblewrap) | ✅ pacman, plus the repository and Docker/journal read-only tests | — |
 
-The first openSUSE runs failed in the script, not in TuxMaid. Tumbleweed's image has no `awk`,
-and Leap's `zypper` waited for a hidden repository-key prompt. Both rows are from the fixed script
-(a7fc71a, e9cdb47) running the same commit. CI also builds and tests every push on GitHub's
-ubuntu-24.04 and ubuntu-22.04 runners.
+CI builds and tests every push on GitHub's ubuntu-24.04 and ubuntu-22.04 runners (green on
+358300b).
 
-## Target matrix
+## Target matrix (superseded by SUPPORTED_PLATFORMS)
 
 | Tier | Distribution | Session | Status |
 |---|---|---|---|
-| 1 | CachyOS | KDE Wayland | partially verified (above) |
+| 1 | CachyOS | KDE Wayland | reference desktop; KDE polkit agent only for the SMART self-test (earlier commit) |
 | 1 | CachyOS / Arch | X11 | unverified |
 | 1 | Arch Linux | GNOME Wayland / X11 | unverified |
-| 1 | Ubuntu 24.04 LTS | GNOME Wayland / X11 | unverified (CI builds and tests on ubuntu-24.04/22.04 runners, headless) |
-| 1 | Fedora | GNOME / KDE | unverified |
+| 1 | Ubuntu 24.04 LTS | GNOME Wayland / X11 | verified in VMs with GNOME's polkit agent (beta candidate) |
+| 1 | Fedora 45 | GNOME Wayland | verified in a VM with GNOME's polkit agent, SELinux enforcing (beta candidate); KDE unverified |
 | 2 | Debian 12/13 | GNOME | unverified |
 | 2 | Linux Mint | Cinnamon (X11) | unverified |
 | 2 | openSUSE Tumbleweed / Leap | KDE | unverified |
@@ -68,12 +67,13 @@ Architecture: x86_64 first. ARM64 has not been built or tested.
 |---|---|---|
 | systemd | `/run/systemd/system` | Services/timers show an unsupported state |
 | pacman / dpkg / rpm | tool in `/usr/bin` etc. **and** its database present | Packages lists only the detected managers; "no supported package manager" otherwise |
-| Flatpak / Snap | — | not read yet |
+| Flatpak / Snap | `flatpak` tool; snapd socket | Listed when present (Snap needs a running snapd); never removed |
 | Btrfs | `/sys/fs/btrfs/<fsid>/allocation` | Allocation block hidden |
-| smartctl | tool present | SMART details limited to UDisks2/sysfs (Phase 3) |
-| btrfs / snapper / timeshift | tool present | Btrfs module hidden (Phase 5) |
+| UDisks2 | system bus service | SMART health and the self-test unavailable, stated |
+| btrfs / snapper / timeshift | tool present, Btrfs root | Snapshots shows what is available; creation and deletion only through Snapper; Timeshift detected, never touched |
 | nvidia-smi | tool present | NVIDIA metrics unavailable |
 | Flatpak/Snap sandbox | `/.flatpak-info`, `SNAP` | Host management disabled and stated |
+| Root helper | `/usr/lib/tuxmaid/tuxmaid-helper` root-owned in root-owned directories, polkit policy and `pkexec` present | Privileged changes (hosts, packages, journal, snapshots, repositories) disabled with the reason (AppImage, development build) |
 
 ## Hybrid graphics
 

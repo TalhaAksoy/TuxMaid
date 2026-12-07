@@ -1,5 +1,13 @@
 # Security audit — Phase 2 hardening (2026-12-06)
 
+> **Superseded for the beta candidate by [FINAL_SECURITY_AUDIT](FINAL_SECURITY_AUDIT.md)**
+> (Phase 4: root helper, filesystem races, test infrastructure, public repository). Status of the
+> open items below at the Phase 4 candidate: **F5 fixed** (a temporary item is old only when the
+> newest of mtime and ctime of every entry in it is old, and processes whose open files cannot be
+> read are named in the review); the compositor list of A7 now covers sway, Hyprland, niri, labwc, cosmic-comp and xfwm4;
+> F2b, F4, F7b, A6 and the exec window of A7 remain accepted low-severity residuals,
+> listed in [KNOWN_LIMITATIONS](KNOWN_LIMITATIONS.md) where they affect what a user sees.
+
 Scope: every destructive or privileged path in TuxMaid 0.1.0-dev: Trash moves and restores,
 permanent deletion, the review/authorization lifecycle, process signals, systemd service changes,
 autostart changes, the command runner, and dependencies.

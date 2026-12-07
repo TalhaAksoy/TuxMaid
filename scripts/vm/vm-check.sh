@@ -128,4 +128,44 @@ else
     result "services SKIPPED (test binary not in the seed)"
 fi
 
+# 6. Repository enable/disable (DNF 5 only; APT repositories are read-only in TuxMaid), with the
+#    disposable local repositories vm-prepare.sh created: the signed one is enabled and then
+#    disabled again, each with the real agent; the unsigned one is refused after authorization.
+repo_enabled() { dnf5 repo list --enabled -C 2>/dev/null | grep -q "^$1 "; }
+repo_backups() { ls /var/lib/tuxmaid/backups 2>/dev/null | grep -c repositories; }
+repo_change() { # label id enabled(true|false)
+    echo "{\"verb\":\"repo-set-enabled\",\"manager\":\"dnf\",\"id\":\"$2\",\"enabled\":$3}" > /tmp/repo.json
+    say "AGENT $1 password"
+    pkexec /usr/lib/tuxmaid/tuxmaid-helper repo-set-enabled < /tmp/repo.json > /tmp/repo-out.json 2>/tmp/pkexec.err
+}
+if command -v dnf5 >/dev/null && [ -f /etc/yum.repos.d/tuxmaid-vm-signed.repo ]; then
+    repo_change repo-enable tuxmaid-vm-signed true
+    rc=$?
+    if [ "$rc" = 0 ] && grep -q '"ok":true' /tmp/repo-out.json && repo_enabled tuxmaid-vm-signed \
+        && ! repo_enabled tuxmaid-vm-unsigned; then
+        result "repo-enable ok (pkexec status $rc, signed repository enabled, nothing else changed)"
+    else
+        result "repo-enable FAILED (pkexec status $rc, $(cat /tmp/repo-out.json /tmp/pkexec.err | tr '\n' ' '))"
+    fi
+    backups_before=$(repo_backups)
+    repo_change repo-disable tuxmaid-vm-signed false
+    rc=$?
+    if [ "$rc" = 0 ] && grep -q '"ok":true' /tmp/repo-out.json && ! repo_enabled tuxmaid-vm-signed \
+        && [ "$(repo_backups)" -gt "$backups_before" ]; then
+        result "repo-disable ok (pkexec status $rc, disabled again, backup of the override file written)"
+    else
+        result "repo-disable FAILED (pkexec status $rc, $(cat /tmp/repo-out.json /tmp/pkexec.err | tr '\n' ' '))"
+    fi
+    repo_change repo-unsigned-refused tuxmaid-vm-unsigned true
+    rc=$?
+    if [ "$rc" != 0 ] && grep -q '"ok":false' /tmp/repo-out.json && grep -q -i "signature" /tmp/repo-out.json \
+        && ! repo_enabled tuxmaid-vm-unsigned; then
+        result "repo-unsigned-refused ok (helper refused: $(grep -o '"message":"[^"]*' /tmp/repo-out.json | cut -c12-130))"
+    else
+        result "repo-unsigned-refused FAILED (pkexec status $rc, $(cat /tmp/repo-out.json /tmp/pkexec.err | tr '\n' ' '))"
+    fi
+else
+    result "repo NOT-APPLICABLE (no DNF 5 here; APT repositories are read-only in TuxMaid)"
+fi
+
 say "DONE"

@@ -1,5 +1,9 @@
 # Hardening report — Phase 2 (2026-12-06)
 
+> Phase 2 record. The beta candidate's verification is in [BETA_VERIFICATION](BETA_VERIFICATION.md)
+> and [FINAL_SECURITY_AUDIT](FINAL_SECURITY_AUDIT.md). Since this report, storage and privileged
+> tests moved from privileged containers into disposable VMs (AGENTS.md, "Host protection").
+
 This phase continued from the 2026-12-06 status report (`docs/DURUM_RAPORU.md`, commit 11cd7ac).
 Its priority order was safety first: prove the destructive and privileged paths under failure,
 fix what the proof found, then remove dependency advisories, and only then add features. This

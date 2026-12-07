@@ -5,6 +5,52 @@ Every result below comes from an actual run, on the reference system in
 Tests that need a real resource (a user session, real mounts, a systemd container, the host's
 package database) are `#[ignore]`d with a reason, and they **assert** the resource when run.
 
+## Phase 4 — final candidate 358300b (2026-12-07)
+
+### Gates
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check` | pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | pass |
+| `cargo test --workspace` | **499 passed, 0 failed, 35 ignored** |
+| `cargo build --release --workspace` | pass |
+| `scripts/test-isolated.sh` (bubblewrap: host read-only, `/home` empty, private `/run`, IPC, network, UTS) | **499 passed, 0 failed, 35 ignored** |
+| `cargo deny check` | pass (CI run 47736225043) |
+| GitHub Actions on 358300b | ubuntu-24.04 gate, ubuntu-22.04 gate, dependency and licence audit: all green |
+| Distribution containers (7) | 499 / 0 / 35 on each ([COMPATIBILITY](COMPATIBILITY.md)) |
+
+### All 35 ignored tests
+
+| Tests | Why ignored | Run on 358300b | Result |
+|---|---|---|---|
+| 10 × `filesystem_tests` | real mounts, a second user, Btrfs subvolumes | `scripts/test-filesystems.sh`, disposable Arch VM, fixtures on ext4 and again on Btrfs, with XFS, vfat, tmpfs and ramfs probes | **10/10 on ext4, 10/10 on Btrfs**; the whole suite also passed with its fixtures on each |
+| 2 × `system_service_tests` | change a system service | `scripts/test-system-services.sh` (Arch VM), phases no-agent, deny, allow, no-reload; and in the three desktop VMs with GNOME's agent (cancel, then authorize) | pass in every phase |
+| 7 × `privileged_helper_tests` | run the installed helper through pkexec | Arch VM, phases no-agent, deny, allow, hosts-allow, cache-allow, journal-allow, snapshots-allow, remove-allow, helper-user-owned | pass in every phase |
+| 2 × `services_tests`, 1 × `systemd_user_unit_tests` | a systemd user manager | the Arch VM's user manager (`loginctl enable-linger` for the test user); never on this desktop's own user manager | pass |
+| 1 × `race_regression_tests` | timing stress test | host, isolated home only (touches nothing else), `TUXMAID_RACE_ITERATIONS=9000` and again 30 000 | pass: 4 × 9 000 and 4 × 30 000 swapped runs, decoy never lost; run time grows linearly (1.7 s → 6.5 s), confirming the iterations ran |
+| 4 × `package_inventory_tests` | the host's package database | host (pacman, read-only) and every distribution container | pass |
+| 1 × repos `the_hosts_repositories_are_listed`, 1 × managed_storage `the_host_engine_and_journal…` | read the host's configuration, Docker engine and journal | host, read-only | pass |
+| 1 × memory `cpu_history_fills_for_a_busy_process` | samples for 11 s | host | pass |
+| 3 × `performance_tests`, 1 × `performance_gui_tests` | timings depend on the machine | host, idle, release build of the tree that became 358300b (identical content) | pass; numbers in [PERFORMANCE](PERFORMANCE.md) |
+| 1 × `smart_selftest_tests` | starts a real self-test on a real drive | **not run in Phase 4**: it touches real hardware and needs the owner's approval each time. Last run on 2026-12-06 (earlier commit) with KDE's agent: pass both ways | not run |
+
+34 of 35 ignored tests ran on the final candidate; the SMART self-test did not.
+
+### VM and package suites on 358300b
+
+| Suite | Result |
+|---|---|
+| `scripts/test-snapshots.sh` (Arch VM, Snapper on Btrfs) | 0 failures: creation; refusals of snapshot 0, important, a changed snapshot, the boot default, mounted, nested; deletions |
+| `scripts/test-packages.sh` | 8/8 ([PACKAGING_VERIFICATION](PACKAGING_VERIFICATION.md)) |
+| `scripts/test-vm-desktop.sh` | Ubuntu 24.04 GNOME Wayland, Ubuntu 24.04 X11, Fedora 45 GNOME Wayland: every scenario passes, including DNF repository enable, disable and refusal of an unsigned repository on Fedora ([SUPPORTED_PLATFORMS](SUPPORTED_PLATFORMS.md)) |
+
+### Human testing
+
+**No manual test by a person was performed in Phase 4.** GUI workflows are verified by automated
+headless tests of the real application and by scripted checks in the desktop VMs. The owner's
+checklist is [MANUAL_ACCEPTANCE_CHECKLIST](MANUAL_ACCEPTANCE_CHECKLIST.md).
+
 ## Quality gate — 2026-12-06 (Phase 2, latest commit)
 
 | Command | Result |

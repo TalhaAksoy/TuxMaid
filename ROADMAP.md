@@ -21,61 +21,44 @@ reuse plan, Stacer feature surface.
 - [x] Desktop entry, AppStream metadata, icons, per-user install/uninstall, archive script, CI
 - [x] Test harnesses pin every XDG base directory inside disposable fixtures
 
-## Phase 2 — Safe maintenance (in progress)
+## Phase 2 — Safe maintenance ✅
 
 - [x] Smart Clean, Storage Treemap, Duplicate Finder, Project Purge, Developer Storage, History &
       Recovery ported
-- [ ] Project Purge markers for Flutter/Dart, CMake, Go, Gradle module builds
-- [ ] Reflink/Btrfs shared-extent disclosure in reclaim estimates per item
-- [x] Docker disk use (images, containers, volumes, build cache) through `docker system df`,
-      read-only; Podman shown by its storage path
-- [x] Journal disk use (`journalctl --disk-usage`), read-only
-- [ ] Journald retention through the privileged route
+- [x] Docker disk use and reviewed removal of the unused build cache; Podman shown by its path
+- [x] Journal disk use and reviewed vacuuming through the root helper (never below 64 MiB)
 
-## Phase 3 — System monitoring (in progress)
+## Phase 3 — Monitoring, administration and feature completion ✅
 
-- [x] Dashboard (distribution, kernel, desktop, uptime, CPU, RAM/swap/zram, GPU, disks, network,
-      battery, reclaimable storage after a scan, health warnings)
-- [x] Advanced monitor: per-core CPU, memory, GPU/VRAM, disk I/O, network, bounded history,
-      configurable refresh, pause
-- [x] GPU providers (NVIDIA via nvidia-smi, AMD sysfs, Intel frequency) that never wake a sleeping GPU
-- [x] Hardware & Health: machine/firmware (DMI), CPU, memory, GPUs, disks, battery, hwmon sensors
-- [x] Process manager: parent/child tree view, per-process CPU history next to memory history
-- [x] SMART/NVMe health via UDisks2 (NVMe verified, ATA unverified)
-- [x] User-initiated short self-test, reviewed, through UDisks2 and polkit (NVMe verified on real
-      hardware; ATA path unverified)
-- [ ] Extended self-tests; smartctl JSON for drives UDisks2 cannot read
+- [x] Dashboard, System Monitor, GPU providers that never wake a sleeping GPU, Hardware & Health,
+      SMART via UDisks2 with a reviewed short self-test (NVMe verified; ATA unverified)
+- [x] Processes with pidfd termination
+- [x] Packages: inventory, details, updates from local metadata, Flatpak/Snap listing, reviewed
+      removal (never cascading) and cache cleaning (pacman, APT) through a root helper
+- [x] Repositories: listed for four managers; DNF 5 and Zypper enable/disable (signed only)
+- [x] systemd services and timers, XDG autostart, hosts editor with backups
+- [x] Btrfs subvolumes and Snapper snapshots: reviewed create/delete; no rollback; Timeshift detected
+- [x] Root helper `tuxmaid-helper` via pkexec, one polkit action per verb
+- [x] Packages: Arch, deb, rpm, AppImage, tar.gz
 
-## Phase 4 — System administration
+## Phase 4 — Feature freeze and beta verification (beta candidate; manual acceptance outstanding)
 
-- [x] Package inventory, read-only: pacman, dpkg/APT, rpm (DNF, Zypper) — install reason, orphans
-      (pacman), essential marks, sizes, download cache
-- [ ] Flatpak and Snap inventory
-- [ ] Reviewed uninstall and cache cleaning through a minimal Polkit-authorized helper
-- [x] systemd system/user services and timers over D-Bus, logs, dependency inspection, reviewed
-      actions judged on the resolved unit; system-unit mutations verified against real polkit in a
-      disposable container (interactive agent / VM: not verified)
-- [x] XDG autostart manager
-- [ ] Hosts editor with validation, backup and atomic write (privileged helper)
+- [x] Host-protection rules for every test and agent; storage and privileged tests moved into
+      disposable VMs; a test that fails on host-reaching constructs
+- [x] Public-repository secret scan; final security audit of the helper, filesystem races and test
+      infrastructure, with fixes and regression tests ([FINAL_SECURITY_AUDIT](docs/FINAL_SECURITY_AUDIT.md))
+- [x] GNOME polkit agent verified in VMs (Ubuntu Wayland and X11, Fedora Wayland)
+- [x] Package install/upgrade/uninstall tests; performance certification; accessibility audit
+- [ ] A person runs the [manual acceptance checklist](docs/MANUAL_ACCEPTANCE_CHECKLIST.md) on a
+      real desktop — required before any beta is declared
 
-## Phase 5 — Advanced
+## Deferred until after the beta
 
-- [x] Btrfs space allocation per filesystem (sysfs, no privileges)
-- [ ] Btrfs subvolumes and snapshots (need administrator access to list); Snapper/Timeshift
-      integration; reviewed snapshot creation/deletion with protection of active and rollback
-      snapshots
-- [ ] No rollback until independently validated
-
-## Phase 6 — Production verification
-
-- [x] Independent security review of destructive and privileged paths; findings reproduced and
-      fixed (docs/SECURITY_AUDIT.md)
-- [x] Failure-scenario verification: crash (SIGKILL), ENOSPC, EACCES, concurrency, corrupt
-      metadata, cross-filesystem, bind mounts, subvolumes, polkit decisions (docs/HARDENING_REPORT.md)
-- [x] Dependency advisories cleared (eframe 0.38); `cargo deny check` with no ignores
-- [x] Distribution container matrix: build + tests + package inventory (docs/COMPATIBILITY.md)
-- [ ] Graphical verification on GNOME / X11 / other distributions; VM-based polkit verification
-- [ ] Packaging (PKGBUILD, AppImage, DEB, RPM), accessibility review with a screen reader
+Full Timeshift integration; Flatpak and Snap removal; further package-manager mutations (DNF/Zypper
+cache cleaning, APT/pacman repository changes); extended SMART self-tests and smartctl JSON;
+Project Purge markers for Flutter/Dart, CMake and Go; reflink/shared-extent disclosure per item;
+ARM64; desktops beyond GNOME and KDE; automatic optimisation; new monitoring modules; new cleanup
+categories. Known limits of this candidate: [KNOWN_LIMITATIONS](docs/KNOWN_LIMITATIONS.md).
 
 ## Out of scope
 

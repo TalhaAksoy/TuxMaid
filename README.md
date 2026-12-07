@@ -6,9 +6,13 @@
 
 <p align="center">A safe, reviewed Linux system manager built in Rust — MacMaid's Linux sibling.</p>
 
-> **Status: development build (0.1.0), NOT READY for release.** See [`ROADMAP.md`](ROADMAP.md),
-> [`docs/FEATURE_PARITY.md`](docs/FEATURE_PARITY.md) and the honest status report
-> [`docs/DURUM_RAPORU.md`](docs/DURUM_RAPORU.md) (Turkish) for what works today and what does not.
+> **Status: 0.1.0 beta candidate — not yet BETA READY, nothing released.** All automated checks
+> pass on Ubuntu 24.04 GNOME (Wayland, X11) and Fedora 45 GNOME; a person still has to run the
+> [manual acceptance checklist](docs/MANUAL_ACCEPTANCE_CHECKLIST.md). Other distributions are
+> alpha. See [`docs/RELEASE_READINESS.md`](docs/RELEASE_READINESS.md),
+> [`docs/SUPPORTED_PLATFORMS.md`](docs/SUPPORTED_PLATFORMS.md),
+> [`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md) and the Turkish status report
+> [`docs/DURUM_RAPORU.md`](docs/DURUM_RAPORU.md).
 
 TuxMaid shows the storage you can reclaim and the state of your system, and never changes anything
 on its own. Every change is listed in an exact review and explicitly authorized first; removed files

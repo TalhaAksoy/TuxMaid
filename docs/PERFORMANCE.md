@@ -14,6 +14,39 @@ The machine was not idle during these runs (builds and test containers were runn
 are the TuxMaid process's own `utime+stime`, which other load does not inflate, but wall-clock
 figures such as start-up time carry that noise.
 
+## Phase 4 certification (2026-12-07, beta candidate)
+
+Same machine, **idle** (no builds or containers running). Script rows: commit e800d50. Test rows:
+the working tree that was committed unchanged as 358300b (e800d50 plus the measurement tests; no
+application code differs between the two). The
+system swapped in about 27 MB during the short runs; the TuxMaid process itself had
+`VmSwap` 0 throughout, so its resident figures are complete.
+
+| Metric | Phase 3 baseline | Phase 4 | Method |
+|---|---|---|---|
+| Start-up to first frame, binary evicted from the page cache (6 runs) | ~200 ms | 331, 189, 182, 204, 182, 189 ms (first run highest) | script `startup` |
+| Start-up, warm | — | 184–190 ms | script |
+| Idle, Smart Clean tab | 0.00 % | 0.00 %, 84 MiB | script `idle` |
+| Dashboard visible, 60 s | 0.35 % own | 0.32 % own + 0.25 % children, 81 MiB | script `dashboard` |
+| Processes tab, 60 s | — | 0.32 %, 82 MiB | script |
+| Packages tab, 60 s | — | 0.00 %, 83 MiB | script |
+| **System Monitor, 30 min** (1 800 s, 2 s refresh) | 0.53 % (machine busy) | **0.31 % own + 0.15 % children**; VmRSS 80 → 81 MiB, flat from minute 4; VmSwap 0; VmHWM 81 MiB | script `monitor`, `MONITOR_SECONDS=1800` |
+| **System Monitor, 60 min** (3 600 s), directly after | — | **0.31 % own + 0.15 % children**; VmRSS 81 MiB at every one of the 60 per-minute samples; VmSwap 0 | `MONITOR_SECONDS=3600` |
+| Analyzer, synthetic tree | — | 763 000 files/s | `performance_tests` (ignored, on demand) |
+| Analyzer cancellation latency | — | median 9.1 ms, max 9.7 ms | `performance_tests` |
+| Storage treemap of the real home (484 GB) | — | 18.1 s; cancelling it 190 ms | `performance_tests`, read-only |
+| Large files / Smart Clean scan of the real home | — | 0.5 s / 0.4 s (49 items) | `performance_tests`, read-only |
+| Duplicates: 2 000 files, 500 MiB, 1 000 groups | — | 0.31–0.32 s (~1.6 GiB/s, warm page cache) | `performance_tests`, isolated home |
+| Memory after 20 repeated scans | — | +1.2 MiB | `performance_tests` |
+| Packages table with 20 000 rows | — | 0.28 ms per frame | `performance_gui_tests` (headless) |
+| Slowest first frame of any view | — | 1.33 ms (Settings) | `performance_gui_tests` |
+| Navigation through every view, 60 rounds | — | 26 984 → 30 664 KiB in steps (caches filling), flat over the last 10 rounds | `performance_gui_tests` |
+
+**Discrete GPU:** the NVIDIA GPU (01:00.0) was already `active` before TuxMaid started, in every
+run, because of other clients on this desktop. Whether TuxMaid lets a sleeping dGPU stay asleep
+was therefore **not observed** in Phase 4; the earlier evidence is that the release binary opens
+no NVIDIA library or device node (table below) and queries no runtime-suspended GPU.
+
 ## eframe/egui 0.31 → 0.38 upgrade (same machine, same script, minutes apart)
 
 | Metric | eframe 0.31 / wgpu 24 | eframe 0.38 / wgpu 30 |

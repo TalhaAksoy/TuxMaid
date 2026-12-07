@@ -1,6 +1,35 @@
 # TuxMaid — Dürüst durum raporu
 
-Tarih: 6 Aralık 2026 · Sürüm: 0.1.0-dev · Repo: `github.com/TalhaAksoy/TuxMaid` (private, dal `main`)
+## Güncel durum — 7 Aralık 2026 (Faz 4, beta adayı)
+
+Sürüm 0.1.0 · Repo: `github.com/TalhaAksoy/TuxMaid` (**public**, dal `main`) · Son kod adayı:
+`358300b`. Hiçbir sürüm, etiket ya da paket yayımlanmadı.
+
+- **Karar: BETA ADAYI — henüz BETA READY değil.** Ubuntu 24.04 GNOME (Wayland ve X11) ve Fedora 45
+  GNOME (Wayland, SELinux enforcing) üzerinde bütün otomatik kriterler sağlandı. Eksik olan tek
+  şey bir insanın gerçek masaüstünde yapacağı kontroller:
+  [elle kabul listesi](MANUAL_ACCEPTANCE_CHECKLIST.md), pencere boyutlandırma, kesirli ölçekleme
+  ve klavyeyle gezinme. CachyOS KDE, Arch, Ubuntu 22.04, Debian 12 ve openSUSE **ALPHA READY**.
+- **Testler (358300b):** 499 geçti, 0 başarısız, 35 atlanan. Atlanan 35 testin 34'ü bu commit'te
+  çalıştırıldı ve geçti. SMART self-test gerçek diske dokunduğu için çalıştırılmadı.
+- **Dağıtımlar:** 7 dağıtımın tamamında derleme, testler ve gerçek paket veritabanı okuması geçti.
+- **Paketler:** Arch, deb, rpm, AppImage ve tar.gz derlendi. 8 kurulum, yükseltme ve kaldırma
+  senaryosunun 8'i de geçti. SHA-256 değerleri
+  [PACKAGING_VERIFICATION](PACKAGING_VERIFICATION.md) belgesinde.
+- **Masaüstü VM'leri:** GNOME'un kendi polkit penceresiyle bütün senaryolar geçti: iptal, yanlış
+  parola, doğru parola, yönetici kuralıyla red ve servis değişikliği.
+- **Güvenlik:** [FINAL_SECURITY_AUDIT](FINAL_SECURITY_AUDIT.md) belgesinde açık kritik ya da
+  yüksek bulgu yok. Orta önemdeki S1 yarış hatası düzeltildi. Bilinen sınırlar
+  [KNOWN_LIMITATIONS](KNOWN_LIMITATIONS.md) belgesinde.
+- **Performans:** 90 dakikalık izlemede bellek 81 MiB'de sabit kaldı, CPU %0,31.
+
+Aşağıdaki bölümler 6 Aralık tarihli **eski** rapordur ve o günün durumunu anlatır.
+
+---
+
+## 6 Aralık 2026 raporu (tarihsel)
+
+Tarih: 6 Aralık 2026 · Sürüm: 0.1.0-dev · O zamanki repo durumu: private
 
 Bu rapor, iş tanımındaki hedeflerle bugün gerçekten çalışan ve doğrulanan şeyleri ayırır. Bir
 şey "doğrulandı" diye geçiyorsa gerçek bir sistemde çalıştırıldı ya da otomatik testle kanıtlandı.
