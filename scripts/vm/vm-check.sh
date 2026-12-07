@@ -168,4 +168,87 @@ else
     result "repo NOT-APPLICABLE (no DNF 5 here; APT repositories are read-only in TuxMaid)"
 fi
 
+# 7. Package removal through the helper with the real agent: a package another one needs is
+#    refused (nothing removed), a leaf package is removed alone; on Ubuntu, APT's cache is cleaned
+#    only while it still is exactly as reviewed.
+remove_request() { # label manager name version
+    echo "{\"verb\":\"package-remove\",\"manager\":\"$2\",\"targets\":[{\"name\":\"$3\",\"version\":\"$4\",\"bytes\":null}]}" > /tmp/remove.json
+    say "AGENT $1 password"
+    pkexec /usr/lib/tuxmaid/tuxmaid-helper package-remove < /tmp/remove.json > /tmp/remove-out.json 2>/tmp/pkexec.err
+}
+if command -v dpkg-query >/dev/null && dpkg-query -W tuxmaid-vm-dependent >/dev/null 2>&1; then
+    manager=dpkg
+    installed() { dpkg-query -W -f '${Status}' "$1" 2>/dev/null | grep -q "install ok installed"; }
+    version() { dpkg-query -W -f '${Version}' "$1"; }
+    needed=tuxmaid-vm-leaf
+    leaf=tuxmaid-vm-dependent
+elif command -v rpm >/dev/null && rpm -q tree >/dev/null 2>&1; then
+    manager=rpm
+    installed() { rpm -q "$1" >/dev/null 2>&1; }
+    version() { rpm -q --qf '%{EPOCH}:%{VERSION}-%{RELEASE}' "$1" | sed 's/^(none)://'; }
+    needed=""
+    # A library another installed package needs: something requires one of its capabilities.
+    for candidate in libXau libxcb libyaml pcre2; do
+        if installed "$candidate" && rpm -q --whatrequires $(rpm -q --provides "$candidate" | sed 's/ .*//') \
+            2>/dev/null | grep -v "no package requires" | grep -qv "^$candidate-"; then
+            needed=$candidate
+            break
+        fi
+    done
+    leaf=tree
+else
+    manager=""
+fi
+installed_count() {
+    if [ "$manager" = dpkg ]; then dpkg-query -W -f '${Status}\n' | grep -c "install ok installed"; else rpm -qa | wc -l; fi
+}
+if [ -n "$manager" ] && [ -n "$needed" ]; then
+    count_before=$(installed_count)
+    remove_request remove-needed-refused "$manager" "$needed" "$(version "$needed")"
+    rc=$?
+    if [ "$rc" != 0 ] && grep -q '"ok":false' /tmp/remove-out.json && installed "$needed" && installed "$leaf"; then
+        result "remove-needed-refused ok ($needed kept: $(grep -o '"message":"[^"]*' /tmp/remove-out.json | cut -c12-120))"
+    else
+        result "remove-needed-refused FAILED (pkexec status $rc, $(cat /tmp/remove-out.json /tmp/pkexec.err | tr '\n' ' '))"
+    fi
+    remove_request remove-leaf "$manager" "$leaf" "$(version "$leaf")"
+    rc=$?
+    count_after=$(installed_count)
+    if [ "$rc" = 0 ] && grep -q '"ok":true' /tmp/remove-out.json && ! installed "$leaf" && installed "$needed" \
+        && [ "$count_after" = "$((count_before - 1))" ]; then
+        result "remove-leaf ok ($leaf removed alone, $needed kept, $count_before -> $count_after packages)"
+    else
+        result "remove-leaf FAILED (pkexec status $rc, $count_before -> $count_after, $(cat /tmp/remove-out.json /tmp/pkexec.err | tr '\n' ' '))"
+    fi
+else
+    result "package-remove SKIPPED (no prepared packages: manager=$manager needed=$needed)"
+fi
+
+cache=/var/cache/apt/archives
+if [ "$manager" = dpkg ] && ls "$cache"/tuxmaid-vm-*.deb >/dev/null 2>&1; then
+    # The review's fingerprint: every regular file of the cache as "name<TAB>size", sorted.
+    fingerprint() { (cd "$cache" && find . -maxdepth 1 -type f -printf '%f\t%s\n' | LC_ALL=C sort | sha256sum | cut -d' ' -f1); }
+    debs_before=$(ls "$cache"/*.deb | wc -l)
+    echo '{"verb":"package-cache-clean","manager":"apt","expected_sha256":"0000000000000000000000000000000000000000000000000000000000000000"}' > /tmp/cache.json
+    say "AGENT cache-stale-refused password"
+    pkexec /usr/lib/tuxmaid/tuxmaid-helper package-cache-clean < /tmp/cache.json > /tmp/cache-out.json 2>/tmp/pkexec.err
+    rc=$?
+    if [ "$rc" != 0 ] && grep -q '"ok":false' /tmp/cache-out.json && [ "$(ls "$cache"/*.deb | wc -l)" = "$debs_before" ]; then
+        result "cache-stale-refused ok (a review that no longer matches the cache removes nothing)"
+    else
+        result "cache-stale-refused FAILED (pkexec status $rc, $(cat /tmp/cache-out.json /tmp/pkexec.err | tr '\n' ' '))"
+    fi
+    echo "{\"verb\":\"package-cache-clean\",\"manager\":\"apt\",\"expected_sha256\":\"$(fingerprint)\"}" > /tmp/cache.json
+    say "AGENT cache-clean password"
+    pkexec /usr/lib/tuxmaid/tuxmaid-helper package-cache-clean < /tmp/cache.json > /tmp/cache-out.json 2>/tmp/pkexec.err
+    rc=$?
+    if [ "$rc" = 0 ] && grep -q '"ok":true' /tmp/cache-out.json && ! ls "$cache"/*.deb >/dev/null 2>&1; then
+        result "cache-clean ok ($debs_before .deb files removed by apt-get clean: $(grep -o '"message":"[^"]*' /tmp/cache-out.json | cut -c12-120))"
+    else
+        result "cache-clean FAILED (pkexec status $rc, $(cat /tmp/cache-out.json /tmp/pkexec.err | tr '\n' ' '))"
+    fi
+else
+    result "cache-clean NOT-APPLICABLE (TuxMaid cleans only pacman and APT caches)"
+fi
+
 say "DONE"

@@ -52,14 +52,18 @@ The VM user's password is throwaway and typed only into the desktop's own agent.
 | Repository (DNF 5) with a disposable signed local repository: **enable** with the correct password → enabled, nothing else changed | not applicable (APT repositories are read-only) | not applicable | ✅ |
 | Same repository **disabled** again → disabled, backup of DNF's override file written | — | — | ✅ |
 | Enabling a repository with signature checks **off** → refused by the helper after authorization, still disabled | — | — | ✅ |
+| Package removal: a package another installed package needs → refused by the manager's own check after authorization, nothing removed | ✅ dpkg (throwaway package pair built in the VM) | ✅ | ✅ rpm (`libXau`, needed by gdm) |
+| Package removal of a leaf package → that package alone removed, the count drops by exactly one | ✅ dpkg | ✅ | ✅ rpm (`tree`) |
+| APT cache cleaning with a review that no longer matches the cache → refused, nothing removed | ✅ | ✅ | not applicable (DNF caches are shown only) |
+| APT cache cleaning with the current review → `apt-get clean` ran, every cached `.deb` gone | ✅ | ✅ | — |
 | Session recorded | `wayland`, GNOME | `x11`, GNOME | `wayland`, GNOME, SELinux `Enforcing` |
 
 The "no agent" case is covered by the Arch VM suite (`scripts/test-system-services.sh`, phase
 `no-agent`), where no agent runs. Screens are kept in `build/vm/shots/` (not committed).
 
-The repository rows were added after the first matrix pass (scripts `vm-prepare.sh` and
-`vm-check.sh` only; package and test binary still 358300b) and ran on Fedora on 2026-12-07; Ubuntu
-was re-run with the same scripts as a regression check.
+The repository and package rows were added after the first matrix pass (guest scripts
+`vm-prepare.sh` and `vm-check.sh` only; TuxMaid package and test binary still 358300b). All three
+desktops were then run again with the final scripts and passed every row above.
 
 ## Not verified in Phase 4
 
@@ -70,4 +74,6 @@ was re-run with the same scripts as a regression check.
 - KDE's polkit agent on the final commit.
 - Repository enable/disable with **Zypper** (openSUSE): parsed and unit-tested, not run against a
   real Zypper.
+- An authorized journal vacuum on Ubuntu or Fedora: run only in the Arch VM (the desktops check
+  that an administrator rule denies it).
 - The discrete GPU staying asleep (it was already awake in every Phase 4 run; see PERFORMANCE).

@@ -66,6 +66,35 @@ REPO
     done
 fi
 
+# Package scenarios. Ubuntu: two throwaway packages built here, one depending on the other, both
+# installed, and their .deb files left in APT's cache for the cache-cleaning scenario.
+# Fedora: a small leaf package from the distribution's repositories.
+if command -v dpkg-deb >/dev/null; then
+    build=/var/tmp/tuxmaid-vm-debs
+    rm -rf "$build"
+    for pkg in leaf dependent; do
+        install -d "$build/$pkg/DEBIAN" "$build/$pkg/usr/share/doc/tuxmaid-vm-$pkg"
+        echo "TuxMaid disposable VM package" > "$build/$pkg/usr/share/doc/tuxmaid-vm-$pkg/README"
+        depends=""
+        [ "$pkg" = dependent ] && depends="Depends: tuxmaid-vm-leaf"
+        cat > "$build/$pkg/DEBIAN/control" <<CONTROL
+Package: tuxmaid-vm-$pkg
+Version: 1.0
+Architecture: all
+Maintainer: TuxMaid test VM <nobody@localhost>
+$depends
+Description: TuxMaid disposable VM test package ($pkg)
+CONTROL
+        sed -i '/^$/d' "$build/$pkg/DEBIAN/control"
+        dpkg-deb --root-owner-group --build "$build/$pkg" "$build/tuxmaid-vm-${pkg}_1.0_all.deb" >/dev/null
+    done
+    dpkg -i "$build/tuxmaid-vm-leaf_1.0_all.deb" "$build/tuxmaid-vm-dependent_1.0_all.deb" \
+        > /var/log/tuxmaid-vm-debs.log 2>&1
+    cp "$build"/*.deb /var/cache/apt/archives/
+elif command -v dnf >/dev/null; then
+    dnf install -y tree > /var/log/tuxmaid-vm-tree.log 2>&1
+fi
+
 session=wayland
 dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.session=x11" && session=x11
 wayland=true

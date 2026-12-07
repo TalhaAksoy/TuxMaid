@@ -11,8 +11,9 @@ that an action is safe, it refuses and says why.
   the Trash later", not space freed now.
 - Emptying the Trash is done per reviewed item (permanent deletion); TuxMaid never empties a
   whole Trash at once, so an item added after the review is never deleted by it.
-- Estimates count only data a deletion actually frees: hard links shared with files outside the
-  target, reflinks and Btrfs shared extents or snapshots can keep data allocated after deletion.
+- Estimates count allocated blocks and count a hard-linked file only when every one of its names
+  is inside the target. Reflinks, Btrfs shared extents and snapshots cannot be seen: data they
+  share can stay allocated after deletion. (F4)
 - Permanent deletion is refused on filesystems that cannot tell a recreated file from the
   reviewed one (no inode generation and no birth time, e.g. ramfs). Trash moves still work there.
 
@@ -45,12 +46,8 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
 
 ## Partial results
 
-- A cleanup of a folder that meets something it must not touch deep inside it (another user's
-  file, a mount point) stops there and is reported as failed; what it had already removed before
-  reaching it stays removed (in the Trash for Trash moves). (SECURITY_AUDIT F2b)
-- A few failures are reported after the change happened, e.g. a service enabled whose systemd
-  reload then failed, or a file deleted whose `.trashinfo` could not be removed. The report says
-  failed although part of the change is in place. (F7b, A6)
+- A permanently deleted Trash item whose `.trashinfo` could not be removed afterwards is counted
+  as failed, although the item is gone; the message says so. (SECURITY_AUDIT F7b)
 - Ending a process: desktop-critical processes (compositors, shells, session managers of the
   common desktops) are protected by name and executable path; a desktop not in that list is not
   protected. A process that replaces itself with another program (`exec`) in the microseconds

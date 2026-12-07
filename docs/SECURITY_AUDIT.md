@@ -4,9 +4,16 @@
 > (Phase 4: root helper, filesystem races, test infrastructure, public repository). Status of the
 > open items below at the Phase 4 candidate: **F5 fixed** (a temporary item is old only when the
 > newest of mtime and ctime of every entry in it is old, and processes whose open files cannot be
-> read are named in the review); the compositor list of A7 now covers sway, Hyprland, niri, labwc, cosmic-comp and xfwm4;
-> F2b, F4, F7b, A6 and the exec window of A7 remain accepted low-severity residuals,
-> listed in [KNOWN_LIMITATIONS](KNOWN_LIMITATIONS.md) where they affect what a user sees.
+> read are named in the review); **F2b fixed** (the whole tree is checked read-only before the
+> first removal, `fs_ops::precheck_tree`); **A6 fixed** (a change whose daemon reload fails is
+> reported as done with the reload failure, verified in the VM's `no-reload` phase); **F4 mostly
+> fixed** (hard links count only when every name is inside the target, sizes are allocated
+> blocks, the free-space probe counts each filesystem once; reflinks, Btrfs shared extents and
+> snapshots still cannot be seen); **F7b partly fixed** (a target that vanished is reported as
+> skipped with 0 bytes; a deletion whose `.trashinfo` cannot be removed is still counted as
+> failed, with a message that says the item was deleted); the compositor list of A7 now covers
+> sway, Hyprland, niri, labwc, cosmic-comp and xfwm4, and its exec window remains. Remaining
+> residuals are in [KNOWN_LIMITATIONS](KNOWN_LIMITATIONS.md).
 
 Scope: every destructive or privileged path in TuxMaid 0.1.0-dev: Trash moves and restores,
 permanent deletion, the review/authorization lifecycle, process signals, systemd service changes,

@@ -7,8 +7,9 @@ All notable changes to TuxMaid are documented here. The format follows
 
 ### Added (Phases 3 and 4)
 
-- Desktop VM check of DNF repository enable/disable and the refusal of an unsigned repository
-  through GNOME's polkit agent (`scripts/vm/vm-check.sh`).
+- Desktop VM checks through GNOME's polkit agent of DNF repository enable/disable and the refusal
+  of an unsigned repository, package removal with dpkg and rpm (a needed package refused, a leaf
+  removed alone), and APT cache cleaning (a stale review refused) (`scripts/vm/vm-check.sh`).
 - Privileged helper `tuxmaid-helper`, started only by `pkexec`, one polkit action per change:
   hosts file, package cache cleaning, package removal, journal vacuum, snapshot listing, creation
   and deletion, repository enable/disable.

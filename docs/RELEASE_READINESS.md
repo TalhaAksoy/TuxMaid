@@ -20,7 +20,7 @@ No release, tag or package has been published.
 | No unresolved critical or high security finding | ✅ | [FINAL_SECURITY_AUDIT](FINAL_SECURITY_AUDIT.md): none open |
 | No unresolved medium finding affecting exposed safety-critical functionality | ✅ | S1 fixed with a race regression test; the open medium U6 (system error text shown untranslated) affects wording, not a safety decision |
 | Destructive operation and recovery workflows verified | ⚠️ automated only | headless GUI workflow tests of the real application, isolated-home tests, real filesystems in a VM, 36 000 swap-race runs; **not run by a person** |
-| Privileged operations verified | ✅ | root helper in a VM with every polkit rule outcome; GNOME's polkit agent in VMs (cancel, wrong password, correct password, administrator denial, service changes; DNF repository enable/disable and the unsigned-repository refusal on Fedora) |
+| Privileged operations verified | ✅ | root helper in a VM with every polkit rule outcome; GNOME's polkit agent in VMs (cancel, wrong password, correct password, administrator denial, service changes; DNF repository enable/disable and the unsigned-repository refusal on Fedora; package removal through dpkg and rpm including refusal of a needed package; APT cache cleaning including refusal of a stale review). Authorized journal vacuum ran in the Arch VM only |
 | Package installation and uninstallation | ✅ | 8/8 lifecycles ([PACKAGING_VERIFICATION](PACKAGING_VERIFICATION.md)) |
 | Dependency audit | ✅ | `cargo deny check` green in CI on 358300b |
 | Final CI | ✅ | run 47736225043 on 358300b (both Ubuntu gates and the audit); the documentation commit after it is checked again |

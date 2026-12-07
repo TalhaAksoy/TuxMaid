@@ -9,7 +9,7 @@ evidence is. Verdict: **BETA CANDIDATE, not BETA READY** ([RELEASE_READINESS](RE
 |---|---|---|
 | Phase 4 baseline | a155f8c | end of Phase 3 |
 | **Final code candidate** | **358300b** | every run below used this commit's code and packages |
-| Documentation commit after it | the commit that adds this file | documentation, plus two guest-side VM scripts (`scripts/vm/vm-prepare.sh`, `scripts/vm/vm-check.sh`) that add the repository scenario; no application, helper, packaging or test code changes. Both Fedora and Ubuntu desktop VMs were run with those scripts; CI runs on it again |
+| Documentation commit after it | the commit that adds this file | documentation, plus two guest-side VM scripts (`scripts/vm/vm-prepare.sh`, `scripts/vm/vm-check.sh`) that add the repository, package-removal and cache-cleaning scenarios; no application, helper, packaging or test code changes. All three desktop VMs were run with the final scripts; CI runs on each documentation commit |
 
 Between a155f8c and 358300b, Phase 4 fixed the findings in
 [FINAL_SECURITY_AUDIT](FINAL_SECURITY_AUDIT.md), moved every storage and privileged test into
@@ -40,7 +40,7 @@ disposable VMs, and added the race, accessibility and performance tests.
 | Isolation | `scripts/test-isolated.sh` | 499 / 0 / 35 | TEST_REPORT |
 | CI | GitHub Actions run 47736225043 | green (two Ubuntu gates, `cargo deny`) | — |
 | Ignored tests | 34 of 35 run, all pass; SMART self-test not run (real hardware) | pass | TEST_REPORT table |
-| Filesystems | Arch VM: ext4, Btrfs fixtures; XFS, vfat, tmpfs, ramfs probes | 10/10 on each fixture filesystem | TEST_REPORT |
+| Filesystems | Arch VM: ext4, Btrfs fixtures; XFS, vfat, tmpfs, ramfs probes | 8/8 on ext4 (Btrfs-only tests skipped), 10/10 on Btrfs | TEST_REPORT |
 | Races | 4 × 9 000 and 4 × 30 000 swapped runs | decoy never lost | FINAL_SECURITY_AUDIT §4 |
 | Snapshots | Arch VM, Snapper on Btrfs | 0 failures | TEST_REPORT |
 | Privileged helper and services | Arch VM, every polkit phase and verb | pass | TEST_REPORT |
