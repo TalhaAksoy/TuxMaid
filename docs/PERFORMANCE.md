@@ -62,9 +62,9 @@ reference system with a release build: a folder of 1 000 subfolders × 100 one-b
 | Removing the folder, tmpfs | 267–268 ms | 475–477 ms | about 1.8× |
 | Memory of the recorded tree | — | about 4–8 MiB per 100 000 entries (RSS delta) | freed after the operation |
 
-The recording happens when the review is opened, on the interface thread: about 0.7 µs per entry
-with a warm cache. Extrapolated, not measured: a folder with a million entries would pause the
-window for roughly 0.7 s; the scan that found the folder has just read the same entries. A folder with more than
+In ae36fce the recording ran when the review was opened, on the interface thread: about 0.7 µs
+per entry with a warm cache. Since the pre-beta polish it runs on a cancellable worker (see
+"Review preparation" below), so the window no longer pauses. A folder with more than
 4 000 000 entries is refused at review. Scans, monitoring and start-up are unchanged (no code on
 those paths changed); they were not measured again.
 

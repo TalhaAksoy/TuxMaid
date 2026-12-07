@@ -71,6 +71,10 @@ review.
 
 Scans and operations run on worker threads. One bounded channel (capacity 256) returns typed
 messages; the render loop drains at most 64 per frame. Long work never runs on the render thread.
+That includes staging a review that records whole folders (Smart Clean, Developer Storage, Browser
+Privacy): it runs on a worker with a cancellation token, a "Preparing the review…" dialog with
+Cancel appears after 150 ms, and a cancelled preparation, or one whose list was rescanned
+meanwhile, is dropped without a review and without a token.
 The process sampler and the live monitor run only while their tabs are visible. The monitor keeps
 fixed 120-point histories (`gui/src/monitoring.rs`); GPU queries run on their own clock (5 s
 floor, backing off to 60 s while an awake GPU is idle) and never on a suspended GPU.

@@ -21,8 +21,19 @@ pub const CONFIRM_ARM_DELAY: Duration = Duration::from_millis(1000);
 const MODAL_SCREEN_MARGIN: f32 = 12.0;
 /// The dialog's inner padding.
 const MODAL_PADDING: f32 = 24.0;
-/// The review body never shrinks below this; at least one target stays readable.
-const MODAL_MIN_BODY: f32 = 60.0;
+/// The review body never shrinks below this; at least one line of it stays readable.
+const MODAL_MIN_BODY: f32 = 40.0;
+/// Below this window height the dialog uses tighter margins, so its fixed parts still fit.
+const COMPACT_MODAL_BELOW: f32 = 420.0;
+
+/// (screen margin, inner padding) for a window of `height` points.
+fn modal_spacing(height: f32) -> (f32, f32) {
+    if height < COMPACT_MODAL_BELOW {
+        (4.0, 12.0)
+    } else {
+        (MODAL_SCREEN_MARGIN, MODAL_PADDING)
+    }
+}
 
 #[derive(Default)]
 pub struct ReviewModalState {
@@ -72,24 +83,23 @@ pub fn render_review_modal(
     let screen = ctx.content_rect();
     // The dialog never gets wider or taller than the window: on a small or scaled screen its body
     // scrolls while the title, the warnings and the Cancel/Authorize row stay in view.
-    let modal_width = (screen.width() - 2.0 * (MODAL_SCREEN_MARGIN + MODAL_PADDING))
-        .clamp(160.0, metrics::MODAL_MAX_WIDTH);
+    let (screen_margin, padding) = modal_spacing(screen.height());
+    let modal_width =
+        (screen.width() - 2.0 * (screen_margin + padding)).clamp(160.0, metrics::MODAL_MAX_WIDTH);
     let chrome_id = egui::Id::unique("tuxmaid_safety_review_chrome");
     // Heights of the fixed parts, measured on the previous frame (a first guess before that).
     let (header_height, footer_height): (f32, f32) = ctx
         .data(|data| data.get_temp(chrome_id))
         .unwrap_or((60.0, 150.0));
-    let body_max = (screen.height()
-        - 2.0 * (MODAL_SCREEN_MARGIN + MODAL_PADDING)
-        - header_height
-        - footer_height)
-        .clamp(MODAL_MIN_BODY, 620.0);
+    let body_max =
+        (screen.height() - 2.0 * (screen_margin + padding) - header_height - footer_height)
+            .clamp(MODAL_MIN_BODY, 620.0);
     let modal = egui::Modal::new(egui::Id::unique("tuxmaid_safety_review")).frame(
         egui::Frame::popup(&ctx.global_style())
             .fill(theme.popup_bg())
             .stroke(theme.hairline())
             .corner_radius(theme.corner_radius_lg())
-            .inner_margin(MODAL_PADDING),
+            .inner_margin(padding),
     );
 
     let response = modal.show(ctx, |ui| {
@@ -346,8 +356,14 @@ pub fn render_review_modal(
         });
 
         let footer_top = ui.cursor().top();
+        // A short window tightens the gaps between the fixed parts, never what they say.
+        let footer_gap = if screen.height() < COMPACT_MODAL_BELOW {
+            space::XS
+        } else {
+            space::MD
+        };
         if plan.requires_extra_opt_in {
-            ui.add_space(space::SM);
+            ui.add_space(footer_gap.min(space::SM));
             egui::Frame::NONE
                 .fill(theme.subtle_surface())
                 .stroke(Stroke::new(1.0_f32, theme.danger()))
@@ -371,7 +387,7 @@ pub fn render_review_modal(
                 });
         }
 
-        ui.add_space(space::MD);
+        ui.add_space(footer_gap);
         ui.horizontal(|ui| {
             icon(ui, Icon::Lock, theme.text_secondary(), 12.0);
             ui.add(
@@ -386,9 +402,9 @@ pub fn render_review_modal(
             );
         });
 
-        ui.add_space(space::MD);
+        ui.add_space(footer_gap);
         separator(ui, theme);
-        ui.add_space(space::MD);
+        ui.add_space(footer_gap);
         // Neither Enter nor Space may ever activate the destructive button, even if it somehow
         // holds keyboard focus.
         let keyboard_activation = ctx.input(|input| {
@@ -592,7 +608,8 @@ fn localized_action(action: &str, language: Language) -> &str {
 pub fn render_preparing_modal(ctx: &egui::Context, theme: &ThemeMode, language: Language) -> bool {
     let t = |key| translate(key, language);
     let screen = ctx.content_rect();
-    let width = (screen.width() - 2.0 * (MODAL_SCREEN_MARGIN + MODAL_PADDING)).clamp(160.0, 420.0);
+    let (screen_margin, padding) = modal_spacing(screen.height());
+    let width = (screen.width() - 2.0 * (screen_margin + padding)).clamp(160.0, 420.0);
     let mut cancelled = false;
     let response = egui::Modal::new(egui::Id::unique("tuxmaid_preparing_review"))
         .frame(
@@ -600,7 +617,7 @@ pub fn render_preparing_modal(ctx: &egui::Context, theme: &ThemeMode, language: 
                 .fill(theme.popup_bg())
                 .stroke(theme.hairline())
                 .corner_radius(theme.corner_radius_lg())
-                .inner_margin(MODAL_PADDING),
+                .inner_margin(padding),
         )
         .show(ctx, |ui| {
             ui.set_width(width);

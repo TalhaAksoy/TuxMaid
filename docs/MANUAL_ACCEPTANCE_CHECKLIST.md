@@ -93,7 +93,7 @@ after its delay; the review lists exactly what changes.
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| D1 | Resize to the minimum (600×360) and maximise | nothing important clipped; the page scrolls (a thin bar at the right edge); the sidebar shows icons only below 960 px | |
+| D1 | Resize to the minimum (560×290) and maximise | nothing important clipped; the page scrolls (a thin bar at the right edge); the sidebar shows icons only below 960 px | |
 | D2 | Fractional scaling 125 %, 150 % and 175 % in the VM's display settings (its screen is 1366×768), then start TuxMaid | the window opens inside the screen with its title bar reachable; crisp text, no overlapping controls | |
 | D2a | At 150 %: Smart Clean → **Review selected** | the review dialog fits the screen; its list scrolls; the Enter warning, **Cancel** and **Authorize & Execute** stay visible | |
 | D2b | At 150 %: the top bar's sidebar button (left of "TuxMaid") | the module names hide and show; each icon names its module when hovered; Ctrl+1 … Ctrl+9 still switch modules | |

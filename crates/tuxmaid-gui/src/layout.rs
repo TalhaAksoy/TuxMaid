@@ -13,15 +13,16 @@ use std::time::{Duration, Instant};
 pub const DEFAULT_WINDOW: egui::Vec2 = egui::vec2(1180.0, 790.0);
 /// The smallest window the user can resize to. Every page and the review dialog stay usable at
 /// this size: they scroll, and the review's Cancel and Authorize buttons stay pinned.
-pub const MIN_WINDOW: egui::Vec2 = egui::vec2(600.0, 360.0);
+pub const MIN_WINDOW: egui::Vec2 = egui::vec2(560.0, 290.0);
 /// The smallest page the views lay out for: the content area of the former 960×640 minimum
 /// window. A smaller content area scrolls in both directions instead.
 pub const MIN_PAGE: egui::Vec2 = egui::vec2(684.0, 532.0);
 /// Below this window width the sidebar shows icons only, unless the user expanded it.
 pub const COMPACT_SIDEBAR_BELOW: f32 = 960.0;
-/// Room kept free around a window fitted to the monitor: panels, docks and the title bar. The
-/// monitor size is all winit reports; a desktop's work area is not available to the window.
-pub const MONITOR_MARGIN: egui::Vec2 = egui::vec2(48.0, 120.0);
+/// Room kept free around a window fitted to the monitor: panels, docks, the title bar and the
+/// offset at which the desktop places the window. The monitor size is all winit reports; neither
+/// the work area nor (on Wayland) the window's position is available to the window.
+pub const MONITOR_MARGIN: egui::Vec2 = egui::vec2(48.0, 160.0);
 
 /// The viewport the application opens with; `main` and the capture example share it.
 pub fn viewport_builder() -> egui::ViewportBuilder {
@@ -222,6 +223,7 @@ mod tests {
             egui::vec2(853.3, 480.0),  // 1280×720 at 150 %
             egui::vec2(853.3, 533.3),  // 1280×800 at 150 %
             egui::vec2(780.6, 438.9),  // 1366×768 at 175 % (KDE)
+            egui::vec2(683.0, 384.0),  // 1366×768 at 200 % (KDE)
             egui::vec2(960.0, 540.0),  // 1920×1080 at 200 %
             egui::vec2(1280.0, 720.0), // 2560×1440 at 200 %
         ] {
