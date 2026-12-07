@@ -31,14 +31,16 @@ case "$distro" in
 ubuntu-24.04)
     base="$cache/noble-server-cloudimg-amd64.img"
     package=$(ls build/packages/tuxmaid_*_amd64.deb | tail -n 1)
-    desktop="apt-get install -y ubuntu-desktop-minimal dmidecode python3 linux-modules-extra-\$(uname -r)"
+    # linux-generic brings the newest kernel with its extra modules (bochs DRM): without a KMS
+    # device GDM cannot run Wayland. The guest boots into it from the next start on.
+    desktop="apt-get install -y ubuntu-desktop-minimal dmidecode python3 linux-generic"
     admin_group=sudo
     quiet="systemctl disable apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service || true"
     ;;
 fedora-45)
     base="$cache/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"
     package=$(ls build/packages/tuxmaid-[0-9]*.x86_64.rpm | tail -n 1)
-    desktop="dnf install -y @gnome-desktop gdm dmidecode python3 kernel-modules-\$(uname -r)"
+    desktop="dnf install -y @gnome-desktop gdm dmidecode python3 && { dnf install -y kernel-modules-\$(uname -r) || true; }"
     admin_group=wheel
     quiet="systemctl disable dnf-makecache.timer || true"
     ;;
@@ -151,7 +153,7 @@ write_files:
       [Install]
       WantedBy=multi-user.target
 runcmd:
-  - sh -c "$desktop" > /var/log/tuxmaid-desktop-install.log 2>&1
+  - sh -c "$desktop" > /var/log/tuxmaid-desktop-install.log 2>&1 || tail -n 25 /var/log/tuxmaid-desktop-install.log > /dev/ttyS0
   - dconf update
   - systemctl enable tuxmaid-vm-bootstrap.service
   - systemctl set-default graphical.target

@@ -52,6 +52,11 @@ session=wayland
 dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.session=x11" && session=x11
 wayland=true
 [ "$session" = x11 ] && wayland=false
+# GDM's udev rule writes a runtime override that turns Wayland off on some virtual GPUs; for a
+# Wayland run it is removed before GDM starts (the session type is recorded by the check).
+if [ "$session" = wayland ]; then
+    rm -f /run/gdm3/custom.conf /run/gdm/custom.conf
+fi
 for conf in /etc/gdm3/custom.conf /etc/gdm/custom.conf; do
     [ -d "$(dirname "$conf")" ] || continue
     cat > "$conf" <<CONF

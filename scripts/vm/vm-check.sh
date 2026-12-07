@@ -12,6 +12,7 @@ result() { say "RESULT $*"; }
 
 sleep 25
 say "SESSION type=${XDG_SESSION_TYPE:-unknown} desktop=${XDG_CURRENT_DESKTOP:-unknown} selinux=$(getenforce 2>/dev/null || echo none)"
+say "GRAPHICS dri=$(ls /dev/dri 2>/dev/null | tr '\n' ' ') kms=$(lsmod 2>/dev/null | grep -oE '^(bochs|simpledrm|virtio_gpu)' | tr '\n' ' ') gdm-runtime=$(cat /run/gdm3/custom.conf /run/gdm/custom.conf 2>/dev/null | tr '\n' ' ')"
 
 # 1. The GUI starts in the real session and stays up.
 tuxmaid >/tmp/tuxmaid.log 2>&1 &
@@ -93,12 +94,17 @@ else
 fi
 
 # 4. No authentication agent: the same request from outside the login session.
+#    If a dialog appears anyway, the driver captures and cancels it; the result says so.
 before=$(hosts_sum)
-systemd-run --user --wait --pipe --quiet sh -c \
-    'pkexec /usr/lib/tuxmaid/tuxmaid-helper hosts-write < /tmp/request.json' > /tmp/noagent.json 2>/tmp/noagent.err
+say "AGENT no-agent cancel"
+timeout 60 systemd-run --user --wait --pipe --quiet sh -c \
+    'pkexec /usr/lib/tuxmaid/tuxmaid-helper hosts-write < /tmp/request.json' > /tmp/noagent.json 2>/tmp/noagent.err </dev/null
 rc=$?
-if [ "$rc" != 0 ] && [ ! -s /tmp/noagent.json ] && [ "$(hosts_sum)" = "$before" ]; then
-    result "no-agent ok (status $rc, hosts unchanged: $(head -c 120 /tmp/noagent.err | tr '\n' ' '))"
+if [ "$rc" != 0 ] && [ ! -s /tmp/noagent.json ] && [ "$(hosts_sum)" = "$before" ] \
+    && grep -q "dismissed" /tmp/noagent.err; then
+    result "no-agent NOT-APPLICABLE (this desktop's agent also answered a request from outside the session; cancelled, helper never ran, hosts unchanged)"
+elif [ "$rc" != 0 ] && [ ! -s /tmp/noagent.json ] && [ "$(hosts_sum)" = "$before" ]; then
+    result "no-agent ok (status $rc, helper never ran, hosts unchanged: $(head -c 120 /tmp/noagent.err | tr '\n' ' '))"
 else
     result "no-agent FAILED (status $rc, $(cat /tmp/noagent.json /tmp/noagent.err | tr '\n' ' '))"
 fi

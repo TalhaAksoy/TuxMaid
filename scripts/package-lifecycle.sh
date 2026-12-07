@@ -25,6 +25,21 @@ elif command -v pacman >/dev/null; then
     pacman -Sy --noconfirm --needed xorg-server-xvfb xorg-xauth xorg-xwininfo mesa \
         util-linux file binutils libarchive zstd >/dev/null 2>&1
 fi
+# The AppImage and the archive cannot declare dependencies: they use the graphics and X11/Wayland
+# client libraries every desktop already has. A minimal container has none, so install that
+# desktop baseline for them (the distribution packages pull it in themselves).
+case "$kind" in
+appimage | archive)
+    if command -v apt-get >/dev/null; then
+        apt-get install -y -qq --no-install-recommends libx11-6 libxcursor1 libxi6 libxrandr2 \
+            libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libwayland-egl1 libvulkan1 libegl1 \
+            libgl1 >/dev/null 2>&1
+    elif command -v dnf >/dev/null; then
+        dnf install -y -q libX11 libXcursor libXi libXrandr libxkbcommon libxkbcommon-x11 \
+            libwayland-client libwayland-egl vulkan-loader mesa-libEGL mesa-libGL >/dev/null 2>&1
+    fi
+    ;;
+esac
 useradd -m tester 2>/dev/null || true
 work=/tmp/lifecycle
 mkdir -p "$work"
@@ -164,7 +179,9 @@ launch "launch after upgrade"
 
 # --- uninstall
 case "$kind" in
-deb) apt-get remove -y -qq tuxmaid >/dev/null 2>&1; apt-get purge -y -qq tuxmaid >/dev/null 2>&1 ;;
+# purge removes the package and its configuration in one step (a second step fails once dpkg
+# has forgotten a package without configuration files).
+deb) apt-get purge -y -qq tuxmaid >/dev/null 2>&1 ;;
 rpm) dnf remove -y -q tuxmaid >/dev/null 2>&1 ;;
 arch) pacman -R --noconfirm tuxmaid >/dev/null 2>&1 ;;
 appimage) rm -f "$gui" ;;

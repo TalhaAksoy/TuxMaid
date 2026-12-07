@@ -118,8 +118,10 @@ while time.time() < deadline and qemu.poll() is None:
             elif action == "password-repeat":
                 # Several actions in a row may each ask once (each keeps its own authorization).
                 type_text(password + "\n")
-                for n in range(2):
-                    time.sleep(10)
+                # Some distributions keep no authorization between systemd actions: stop, start,
+                # disable (unit files, reload), enable may each ask once.
+                for n in range(6):
+                    time.sleep(9)
                     screenshot(f"agent-{label}-{n + 2}")
                     type_text(password + "\n")
         elif words[0] == "RESULT":

@@ -27,10 +27,10 @@ base="$vm/cache/Arch-Linux-x86_64-cloudimg-20261201.633489.qcow2"
 base_sha256=5f4797b16fa8a3eb8a0fcb1bb14ba779e5f229122a23c605715ad43a4d57f361
 golden="$vm/golden-arch-test.qcow2"
 qemu_common="-enable-kvm -cpu host -m 4096 -smp 4 -display none -vga none"
-# Provisioning downloads packages; test runs get a network that cannot reach this machine's own
-# loopback services (restrict=on).
+# Provisioning downloads packages; test runs get no network device at all (every package a test
+# needs is installed or cached in the golden image).
 net_provision="-nic user,model=virtio-net-pci"
-net_run="-nic user,model=virtio-net-pci,restrict=on"
+net_run="-nic none"
 
 # Everything this script creates is tracked here and removed (and its QEMU stopped) on exit,
 # Ctrl-C, TERM or HUP; nothing else is touched.
@@ -108,8 +108,12 @@ write_files:
       #!/bin/sh
       # Runs the payload disk's run.sh once; its output and exit status are written to the
       # payload disk (read back by the host with debugfs), then the guest powers off.
+      i=0
+      until [ -e /dev/disk/by-label/TUXPAYLOAD ] || [ $i -ge 30 ]; do sleep 1; i=$((i + 1)); done
+      [ -e /dev/disk/by-label/TUXPAYLOAD ] || exit 0
       dmesg -n 1
       systemctl stop serial-getty@ttyS0.service 2>/dev/null
+      systemctl mask --runtime --now serial-getty@ttyS0.service 2>/dev/null
       mkdir -p /payload
       mount LABEL=TUXPAYLOAD /payload || { echo "TUXMAID-TEST-EXIT 125" > /dev/ttyS0; systemctl poweroff; exit 0; }
       ( cd /payload && sh ./run.sh ) > /payload/output.log 2>&1
@@ -123,8 +127,9 @@ write_files:
     content: |
       [Unit]
       Description=Run the TuxMaid test payload
+      # The guest has no network during a run; the network waits are masked at provisioning, so
+      # multi-user.target is reached and the system is fully up when the payload starts.
       After=multi-user.target
-      ConditionPathExists=/dev/disk/by-label/TUXPAYLOAD
       [Service]
       Type=oneshot
       ExecStart=/usr/local/bin/tuxmaid-test-runner
@@ -134,6 +139,7 @@ runcmd:
   - pacman -Syu --noconfirm --needed btrfs-progs dosfstools xfsprogs snapper polkit which util-linux e2fsprogs > /var/log/tuxmaid-provision.log 2>&1
   - pacman -Sw --noconfirm nano which >> /var/log/tuxmaid-provision.log 2>&1
   - systemctl enable tuxmaid-test-runner.service
+  - systemctl mask systemd-time-wait-sync.service systemd-networkd-wait-online.service
   - touch /etc/cloud/cloud-init.disabled
   - sh -c 'command -v mkfs.btrfs && command -v snapper && command -v pkexec && echo TUXMAID-PROVISIONED > /dev/ttyS0 || echo TUXMAID-PROVISION-FAILED > /dev/ttyS0'
   - poweroff
@@ -170,8 +176,8 @@ mkfs.ext4 -q -L TUXPAYLOAD -d "$payload" "$run/payload.img"
 if ! run_qemu "$timeout" $qemu_common $net_run \
     -drive "file=$run/overlay.qcow2,if=virtio" -drive "file=$run/payload.img,if=virtio,format=raw" \
     -serial "file:$run/serial.log"; then
-    echo "run-test-vm: timed out after $timeout s"
-    tail -n 40 "$run/serial.log"
+    echo "run-test-vm: timed out after $timeout s; the payload's output so far:"
+    debugfs -R "cat /output.log" "$run/payload.img" 2>/dev/null | tail -n 40
     exit 124
 fi
 # Everything run.sh printed, read from the payload image without mounting it.
