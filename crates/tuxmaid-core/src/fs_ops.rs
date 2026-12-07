@@ -641,6 +641,41 @@ impl RecursionRefusal {
 /// identity while every other step — the open, the measurement, the refusal and the directory —
 /// stays real, so a fixture that is still whole afterwards proves the guard ran before the first
 /// removal. The production build has no seam: the walk compares what the kernel reported.
+/// A test-only seam: another program removes one named entry right after a walk listed it and
+/// before the walk measures it, which a test cannot otherwise time reliably.
+#[cfg(test)]
+mod simulated_vanish {
+    use std::cell::RefCell;
+    use std::ffi::{CStr, CString};
+    use std::os::unix::io::RawFd;
+
+    thread_local! {
+        static NAME: RefCell<Option<CString>> = const { RefCell::new(None) };
+    }
+
+    /// Run `body` while `name` disappears the first time a walk is about to measure it.
+    pub fn with_vanishing<T>(name: &str, body: impl FnOnce() -> T) -> T {
+        NAME.with(|slot| *slot.borrow_mut() = Some(CString::new(name).unwrap()));
+        let result = body();
+        NAME.with(|slot| *slot.borrow_mut() = None);
+        result
+    }
+
+    /// Called by the walks just before they measure `name` inside `dir_fd`.
+    pub fn before_measure(dir_fd: RawFd, name: &CStr) {
+        let armed = NAME.with(|slot| slot.borrow().as_deref() == Some(name));
+        if armed {
+            NAME.with(|slot| *slot.borrow_mut() = None);
+            // SAFETY: a single-component name inside an open directory descriptor.
+            unsafe {
+                if libc::unlinkat(dir_fd, name.as_ptr(), 0) != 0 {
+                    libc::unlinkat(dir_fd, name.as_ptr(), libc::AT_REMOVEDIR);
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod simulated_metadata {
     use std::cell::Cell;
@@ -875,6 +910,8 @@ impl ReviewedTree {
         let uid = unsafe { libc::getuid() };
         for name_bytes in list_names(guard.fd())? {
             let name = c_child_name(OsStr::from_bytes(&name_bytes))?;
+            #[cfg(test)]
+            simulated_vanish::before_measure(guard.fd(), &name);
             let (entry, stamp) = match measure_entry(guard.fd(), &name) {
                 Ok(measured) => measured,
                 // Removed while it was being listed: it is simply not part of the review.
@@ -911,7 +948,12 @@ impl ReviewedTree {
             let key = self.key(folder_inode, &name_bytes);
             self.entries.insert(key, stamp);
             if entry.kind == AnchoredEntryKind::Directory {
-                self.record_contents(guard.fd(), &name, entry, depth + 1)?;
+                match self.record_contents(guard.fd(), &name, entry, depth + 1) {
+                    // The folder vanished after it was listed: its contents are not reviewed, so
+                    // none of them can be removed.
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                    result => result?,
+                }
             }
         }
         Ok(())
@@ -1129,6 +1171,8 @@ fn remove_reviewed_entry(
     outcome: &mut RemovalOutcome,
     relative: &Path,
 ) -> io::Result<()> {
+    #[cfg(test)]
+    simulated_vanish::before_measure(dir_fd, name);
     let (entry, found) = match measure_entry(dir_fd, name) {
         Ok(measured) => measured,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -1162,7 +1206,11 @@ fn remove_reviewed_entry(
     };
     if entry.kind == AnchoredEntryKind::Directory {
         let kept_before = outcome.kept_unreviewed;
-        remove_reviewed_contents(dir_fd, name, entry, tree, depth + 1, outcome, relative)?;
+        match remove_reviewed_contents(dir_fd, name, entry, tree, depth + 1, outcome, relative) {
+            // The folder was removed or renamed by another program after it was measured.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            result => result?,
+        }
         if outcome.kept_unreviewed > kept_before {
             // The folder still holds what the review did not cover; it stays with it.
             return Ok(());
@@ -1450,7 +1498,13 @@ fn precheck_tree_at_depth(
         )
     };
     if dir_fd < 0 {
-        return Err(io::Error::last_os_error());
+        let error = io::Error::last_os_error();
+        // A folder below the root that another program removed or renamed after it was listed is
+        // simply no longer part of the tree: nothing in it can be removed by this item.
+        if depth > 0 && error.kind() == io::ErrorKind::NotFound {
+            return Ok(());
+        }
+        return Err(error);
     }
     let guard = DirFdGuard(dir_fd);
     let opened = EntryIdentity::of_descriptor(guard.fd())?;
@@ -1471,7 +1525,14 @@ fn precheck_tree_at_depth(
             continue;
         }
         let name = c_child_name(OsStr::from_bytes(&name_bytes))?;
-        let entry = EntryIdentity::at(guard.fd(), &name)?;
+        #[cfg(test)]
+        simulated_vanish::before_measure(guard.fd(), &name);
+        let entry = match EntryIdentity::at(guard.fd(), &name) {
+            Ok(entry) => entry,
+            // Listed, then removed or renamed by another program: no longer part of the tree.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
         if entry.owner != uid {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
@@ -2191,6 +2252,52 @@ mod deletion_fixture_tests {
 #[cfg(test)]
 mod reviewed_object_tests {
     use super::*;
+
+    fn tree_with(root: &Path) {
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        std::fs::write(root.join("sub/kept-going"), b"x").unwrap();
+        std::fs::write(root.join("gone.tmp"), b"x").unwrap();
+        std::fs::write(root.join("other"), b"x").unwrap();
+    }
+
+    /// Another program renamed a temporary file away after the precheck listed it: the precheck
+    /// carries on instead of failing the whole item.
+    #[test]
+    fn the_precheck_tolerates_an_entry_that_vanished_after_listing() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("cache");
+        tree_with(&root);
+        simulated_vanish::with_vanishing("gone.tmp", || {
+            require_whole_tree_removable(&root).expect("a vanished entry is not an error")
+        });
+        assert!(!root.join("gone.tmp").exists(), "the seam removed it");
+    }
+
+    #[test]
+    fn recording_a_tree_tolerates_an_entry_that_vanished_after_listing() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("cache");
+        tree_with(&root);
+        let tree = simulated_vanish::with_vanishing("gone.tmp", || {
+            ReviewedTree::measure(&root).expect("a vanished entry is not an error")
+        });
+        // Root's three entries minus the vanished one, plus the file in "sub".
+        assert_eq!(tree.len(), 3);
+    }
+
+    #[test]
+    fn a_removal_tolerates_an_entry_that_vanished_after_listing() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("cache");
+        tree_with(&root);
+        let tree = ReviewedTree::measure(&root).unwrap();
+        let outcome = simulated_vanish::with_vanishing("gone.tmp", || {
+            remove_reviewed_path(&root, None, Some(&tree), || Ok(()))
+                .expect("a vanished entry is not an error")
+        });
+        assert_eq!(outcome.kept_unreviewed, 0);
+        assert!(!root.exists(), "everything else was removed");
+    }
 
     #[test]
     fn a_measurement_of_another_object_never_passes_for_the_reviewed_one() {
