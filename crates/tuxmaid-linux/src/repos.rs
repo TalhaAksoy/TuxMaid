@@ -329,7 +329,10 @@ pub fn parse_zypper_repos(xml: &str) -> Vec<Repository> {
             .nth(1)
             .and_then(|rest| rest.split("</url>").next())
             .map(|u| u.replace("&amp;", "&"));
+        // Zypper reports the effective values: `gpgcheck` and, separately, `pkg_gpgcheck` for
+        // package signatures. Either off means packages from the repository are not verified.
         let gpg = xml_attribute(tag, "gpgcheck").unwrap_or_default();
+        let pkg_gpg = xml_attribute(tag, "pkg_gpgcheck").unwrap_or_default();
         repos.push(Repository {
             manager: RepoManager::Zypper,
             name: xml_attribute(tag, "name").unwrap_or_else(|| alias.clone()),
@@ -337,6 +340,8 @@ pub fn parse_zypper_repos(xml: &str) -> Vec<Repository> {
             urls: url.into_iter().collect(),
             signature: if gpg == "0" {
                 SignatureCheck::Disabled("gpgcheck=0".into())
+            } else if pkg_gpg == "0" {
+                SignatureCheck::Disabled("pkg_gpgcheck=0".into())
             } else {
                 SignatureCheck::Required("gpgcheck=1".into())
             },
@@ -597,6 +602,25 @@ mod tests {
         assert_eq!(oss.priority, Some(99));
         assert!(oss.urls[0].starts_with("http://download.opensuse.org/tumbleweed/repo/oss"));
         assert!(!repos.iter().find(|r| r.id == "repo-debug").unwrap().enabled);
+    }
+
+    /// Lines as `zypper -x lr -d` printed them in the openSUSE Tumbleweed VM (zypper 1.14.102):
+    /// the effective values, and the file's own as `raw_*`.
+    #[test]
+    fn effective_package_signature_checks_decide() {
+        let xml = r#"<repo-list>
+<repo alias="signed" name="S" priority="99" enabled="0" autorefresh="0" gpgcheck="1" repo_gpgcheck="1" pkg_gpgcheck="1" raw_gpgcheck="1"><url>file:///x</url></repo>
+<repo alias="raw-pkg-off" name="P" priority="99" enabled="0" autorefresh="0" gpgcheck="1" repo_gpgcheck="1" pkg_gpgcheck="1" raw_gpgcheck="1" raw_pkg_gpgcheck="0"><url>file:///x</url></repo>
+<repo alias="unsigned" name="U" priority="99" enabled="0" autorefresh="0" gpgcheck="0" repo_gpgcheck="0" pkg_gpgcheck="0" raw_gpgcheck="0"><url>file:///x</url></repo>
+<repo alias="pkg-off" name="Q" priority="99" enabled="0" autorefresh="0" gpgcheck="1" repo_gpgcheck="1" pkg_gpgcheck="0"><url>file:///x</url></repo>
+</repo-list>"#;
+        let repos = parse_zypper_repos(xml);
+        let check = |id: &str| repos.iter().find(|r| r.id == id).unwrap().signature.clone();
+        assert!(matches!(check("signed"), SignatureCheck::Required(_)));
+        // Zypper still verifies packages here (effective pkg_gpgcheck=1), whatever the file says.
+        assert!(matches!(check("raw-pkg-off"), SignatureCheck::Required(_)));
+        assert!(matches!(check("unsigned"), SignatureCheck::Disabled(_)));
+        assert!(matches!(check("pkg-off"), SignatureCheck::Disabled(_)));
     }
 }
 

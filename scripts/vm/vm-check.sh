@@ -12,6 +12,7 @@ result() { say "RESULT $*"; }
 
 sleep 25
 say "SESSION type=${XDG_SESSION_TYPE:-unknown} desktop=${XDG_CURRENT_DESKTOP:-unknown} selinux=$(getenforce 2>/dev/null || echo none)"
+say "VERSIONS $(. /etc/os-release; echo "$PRETTY_NAME"), kernel $(uname -r), $(plasmashell --version 2>/dev/null || gnome-shell --version 2>/dev/null), $(pkexec --version 2>/dev/null | head -n 1)"
 say "GRAPHICS dri=$(ls /dev/dri 2>/dev/null | tr '\n' ' ') kms=$(lsmod 2>/dev/null | grep -oE '^(bochs|simpledrm|virtio_gpu)' | tr '\n' ' ') gdm-runtime=$(cat /run/gdm3/custom.conf /run/gdm/custom.conf 2>/dev/null | tr '\n' ' ')"
 
 # 1. The GUI starts in the real session and stays up.

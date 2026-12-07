@@ -20,6 +20,9 @@ BuildRequires:  gcc
 # These are dlopen()ed, so rpm cannot see them; they are required by soname.
 Requires:       hicolor-icon-theme
 Requires:       polkit
+# pkexec starts the helper. Fedora ships it in polkit; openSUSE in a separate package, which a
+# dependency on polkit alone does not bring in (found in the openSUSE VM).
+Requires:       /usr/bin/pkexec
 Requires:       libwayland-client.so.0()(64bit)
 Requires:       libxkbcommon.so.0()(64bit)
 Requires:       libxkbcommon-x11.so.0()(64bit)
