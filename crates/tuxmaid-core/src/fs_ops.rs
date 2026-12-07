@@ -739,12 +739,11 @@ fn require_opened_directory(
     Ok(())
 }
 
-/// Refuse to remove a name that stopped naming the directory that was measured.
+/// Refuse a folder whose name stopped naming the directory that was measured.
 ///
-/// The recheck and the removal are two separate system calls, so this narrows the window in which
-/// the name could be replaced to the gap between them. It is not an atomic name-conditional unlink
-/// and must never be read as one; it fails closed by refusing the removal the moment the identity
-/// differs.
+/// This is a check between two system calls, not an atomic name-conditional removal, and must
+/// never be read as one. The removal itself goes through [`remove_if_reviewed`], which moves the
+/// name to a private name first and removes only the object it measures there.
 fn require_name_unchanged(
     expected: EntryIdentity,
     found: EntryIdentity,
@@ -755,25 +754,518 @@ fn require_name_unchanged(
     Ok(())
 }
 
+/// What one name below a reviewed folder reached when the review recorded it: the object, not the
+/// name. The birth time tells a recreated object that reuses a freed inode number from the
+/// reviewed one; it never changes during an object's life, unlike the change and modification
+/// times.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ReviewedStamp {
+    inode: u64,
+    kind: AnchoredEntryKind,
+    born_sec: i64,
+    born_nsec: u32,
+}
+
+/// The most entries one reviewed folder may hold. Each costs about 40 bytes of memory while the
+/// operation is staged; a larger tree is refused at review instead of being removed unrecorded.
+pub const MAX_REVIEWED_ENTRIES: usize = 4_000_000;
+
+/// Every entry below a reviewed folder, recorded when the operation is staged (S6).
+///
+/// Entries are keyed by the inode of the reviewed folder that holds them and their name, and each
+/// records the object that name reached. A permanent recursive deletion removes a name only while
+/// it still reaches that object, inside a folder that is itself the reviewed one. An entry added
+/// after the review, a reviewed entry replaced by another object, and a new name for a reviewed
+/// object are therefore kept, and so is every folder that holds one. This makes no claim that the
+/// removal of a whole folder is atomic: it is a sequence of single removals, each checked.
+#[derive(Clone)]
+pub struct ReviewedTree {
+    keys: std::collections::hash_map::RandomState,
+    device: u64,
+    mount: u64,
+    root: ReviewedStamp,
+    entries: std::collections::HashMap<u64, ReviewedStamp>,
+}
+
+impl std::fmt::Debug for ReviewedTree {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ReviewedTree")
+            .field("device", &self.device)
+            .field("root", &self.root)
+            .field("entries", &self.entries.len())
+            .finish()
+    }
+}
+
+impl ReviewedTree {
+    /// Record the folder `path` and everything below it. The same rules as the removal apply:
+    /// every entry must belong to the current user, sit on the folder's device and mount, and
+    /// report a birth time; otherwise the folder cannot be reviewed exactly and is refused.
+    pub fn measure(path: &Path) -> io::Result<Self> {
+        let parent = path
+            .parent()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no parent"))?;
+        let name = path
+            .file_name()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no file name"))?;
+        let c_name = CString::new(name.as_bytes())
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+        let parent_dir = directory_fd(parent)?;
+        Self::measure_at(parent_dir.fd(), &c_name)
+    }
+
+    fn measure_at(parent_fd: RawFd, name: &CStr) -> io::Result<Self> {
+        let (identity, stamp) = measure_entry(parent_fd, name)?;
+        if identity.kind != AnchoredEntryKind::Directory {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "only a folder has a reviewed tree",
+            ));
+        }
+        let root = require_stamp(stamp, name)?;
+        let mut tree = Self {
+            keys: std::collections::hash_map::RandomState::new(),
+            device: identity.device,
+            mount: identity.mount,
+            root,
+            entries: std::collections::HashMap::new(),
+        };
+        tree.record_contents(parent_fd, name, identity, 0)?;
+        Ok(tree)
+    }
+
+    /// How many entries below the folder were recorded.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    fn key(&self, folder_inode: u64, name: &[u8]) -> u64 {
+        use std::hash::BuildHasher;
+        self.keys.hash_one((folder_inode, name))
+    }
+
+    /// Whether `name` inside the reviewed folder `folder_inode` still reaches the object the
+    /// review recorded for it.
+    fn reviewed(&self, folder_inode: u64, name: &[u8], found: Option<ReviewedStamp>) -> bool {
+        found.is_some() && self.entries.get(&self.key(folder_inode, name)).copied() == found
+    }
+
+    fn record_contents(
+        &mut self,
+        parent_fd: RawFd,
+        dir_name: &CStr,
+        expected: EntryIdentity,
+        depth: usize,
+    ) -> io::Result<()> {
+        if depth >= MAX_REMOVAL_DEPTH {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!(
+                    "the folder is nested more than {MAX_REMOVAL_DEPTH} levels deep; nothing was removed"
+                ),
+            ));
+        }
+        let guard = open_measured_directory(parent_fd, dir_name, expected)?;
+        let folder_inode = expected.inode;
+        let uid = unsafe { libc::getuid() };
+        for name_bytes in list_names(guard.fd())? {
+            let name = c_child_name(OsStr::from_bytes(&name_bytes))?;
+            let (entry, stamp) = match measure_entry(guard.fd(), &name) {
+                Ok(measured) => measured,
+                // Removed while it was being listed: it is simply not part of the review.
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(error),
+            };
+            if entry.owner != uid {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    format!(
+                        "nested entry is not owned by the current user: {}; nothing was removed",
+                        name.to_string_lossy()
+                    ),
+                ));
+            }
+            if entry.device != self.device || entry.mount != self.mount {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    format!(
+                        "a filesystem or mount boundary lies below: {}; nothing was removed",
+                        name.to_string_lossy()
+                    ),
+                ));
+            }
+            let stamp = require_stamp(stamp, &name)?;
+            if self.entries.len() >= MAX_REVIEWED_ENTRIES {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    format!(
+                        "the folder holds more than {MAX_REVIEWED_ENTRIES} entries, too many to review one by one; nothing was removed"
+                    ),
+                ));
+            }
+            let key = self.key(folder_inode, &name_bytes);
+            self.entries.insert(key, stamp);
+            if entry.kind == AnchoredEntryKind::Directory {
+                self.record_contents(guard.fd(), &name, entry, depth + 1)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What a reviewed recursive deletion left in place because the review did not cover it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RemovalOutcome {
+    /// Entries kept: added after the review, replaced since, or new names for reviewed objects.
+    /// A folder kept only because it still holds such an entry is not counted again.
+    pub kept_unreviewed: usize,
+    /// Up to [`KEPT_EXAMPLES`] of them, relative to the reviewed folder.
+    pub kept_examples: Vec<String>,
+}
+
+/// How many kept entries a [`RemovalOutcome`] names.
+pub const KEPT_EXAMPLES: usize = 3;
+
+impl RemovalOutcome {
+    fn keep(&mut self, relative: &Path) {
+        self.kept_unreviewed += 1;
+        if self.kept_examples.len() < KEPT_EXAMPLES {
+            self.kept_examples
+                .push(relative.to_string_lossy().into_owned());
+        }
+    }
+
+    pub fn merge(&mut self, other: RemovalOutcome) {
+        self.kept_unreviewed += other.kept_unreviewed;
+        for example in other.kept_examples {
+            if self.kept_examples.len() < KEPT_EXAMPLES {
+                self.kept_examples.push(example);
+            }
+        }
+    }
+}
+
+/// `statx` of one name: its identity for the boundary checks and, when the filesystem reports a
+/// birth time, the stamp a reviewed tree records.
+fn measure_entry(
+    directory: RawFd,
+    name: &CStr,
+) -> io::Result<(EntryIdentity, Option<ReviewedStamp>)> {
+    let mut stx: libc::statx = unsafe { std::mem::zeroed() };
+    // SAFETY: `name` is NUL-terminated and `stx` is a valid out-pointer.
+    let res = unsafe {
+        libc::statx(
+            directory,
+            name.as_ptr(),
+            libc::AT_SYMLINK_NOFOLLOW,
+            libc::STATX_BASIC_STATS | libc::STATX_MNT_ID | libc::STATX_BTIME,
+            &mut stx,
+        )
+    };
+    if res != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if stx.stx_mask & libc::STATX_MNT_ID == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "the kernel does not report mount ids (Linux 5.8 or later is needed), so a mount point cannot be recognised; nothing was removed",
+        ));
+    }
+    let identity = EntryIdentity::of(&stx);
+    let stamp = (stx.stx_mask & libc::STATX_BTIME != 0).then_some(ReviewedStamp {
+        inode: stx.stx_ino,
+        kind: identity.kind,
+        born_sec: stx.stx_btime.tv_sec,
+        born_nsec: stx.stx_btime.tv_nsec,
+    });
+    Ok((identity, stamp))
+}
+
+fn require_stamp(stamp: Option<ReviewedStamp>, name: &CStr) -> io::Result<ReviewedStamp> {
+    stamp.ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!(
+                "{} is on a filesystem that does not record when files were created, so an entry added after the review could not be told apart from a reviewed one; nothing was removed",
+                name.to_string_lossy()
+            ),
+        )
+    })
+}
+
+/// Open the directory `dir_name` inside `parent_fd` without following a link, and prove the
+/// descriptor names the directory that was measured as `expected`.
+fn open_measured_directory(
+    parent_fd: RawFd,
+    dir_name: &CStr,
+    expected: EntryIdentity,
+) -> io::Result<DirFdGuard> {
+    let fd = unsafe {
+        libc::openat(
+            parent_fd,
+            dir_name.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        )
+    };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let guard = DirFdGuard(fd);
+    let opened = EntryIdentity::of_descriptor(guard.fd())?;
+    require_opened_directory(expected, opened).map_err(RecursionRefusal::into_io_error)?;
+    Ok(guard)
+}
+
+/// Every name of an open directory except `.` and `..`, read before anything in it is removed.
+fn list_names(dir_fd: RawFd) -> io::Result<Vec<Vec<u8>>> {
+    let dup_fd = duplicate_for_stream(dir_fd)?;
+    let stream = unsafe { libc::fdopendir(dup_fd) };
+    if stream.is_null() {
+        let error = io::Error::last_os_error();
+        unsafe {
+            libc::close(dup_fd);
+        }
+        return Err(error);
+    }
+    let stream_guard = DirStreamGuard(stream);
+    let mut names = Vec::new();
+    while let Some(bytes) = next_entry_name(stream_guard.0)? {
+        if bytes != b"." && bytes != b".." {
+            names.push(bytes);
+        }
+    }
+    Ok(names)
+}
+
+/// A private name in the same folder, used for the moment between the last check of an object
+/// and its removal. Nothing else knows it, so nothing can be exchanged into it.
+fn private_removal_name() -> io::Result<CString> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let unique = format!(
+        "{REMOVING_PREFIX}{}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos()),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    );
+    CString::new(unique).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))
+}
+
+/// Remove `name` inside `dir_fd` only if it is the reviewed object `stamp`.
+///
+/// Checking a name and then removing it is two lookups, and a program that replaces files by
+/// renaming a new one over the old name could slip its new file in between. So the name is first
+/// moved to a private name (never over anything), the object is measured there, and only the
+/// reviewed object is removed; anything else is put back where it was and kept. A folder that
+/// gained an entry since it was emptied is put back and kept the same way.
+fn remove_if_reviewed(
+    dir_fd: RawFd,
+    name: &CStr,
+    stamp: ReviewedStamp,
+    outcome: &mut RemovalOutcome,
+    relative: &Path,
+) -> io::Result<()> {
+    let private = private_removal_name()?;
+    match rename_noreplace(dir_fd, name, dir_fd, &private) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    }
+    let found = measure_entry(dir_fd, &private).map(|(_, stamp)| stamp);
+    let is_reviewed = matches!(found, Ok(Some(found)) if found == stamp);
+    if is_reviewed {
+        let flags = if stamp.kind == AnchoredEntryKind::Directory {
+            libc::AT_REMOVEDIR
+        } else {
+            0
+        };
+        if unsafe { libc::unlinkat(dir_fd, private.as_ptr(), flags) } == 0 {
+            return Ok(());
+        }
+        let error = io::Error::last_os_error();
+        let not_empty = matches!(error.raw_os_error(), Some(libc::ENOTEMPTY | libc::EEXIST));
+        put_back(dir_fd, &private, name)?;
+        if not_empty {
+            outcome.keep(relative);
+            return Ok(());
+        }
+        return Err(error);
+    }
+    put_back(dir_fd, &private, name)?;
+    outcome.keep(relative);
+    Ok(())
+}
+
+/// Move an object from its private name back to the name it had. When that name was taken again in
+/// the meantime the object stays, intact, under the private name next to it, and the error says so.
+fn put_back(dir_fd: RawFd, private: &CStr, name: &CStr) -> io::Result<()> {
+    rename_noreplace(dir_fd, private, dir_fd, name).map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!(
+                "{} changed while it was being removed and its name is taken again; it was kept as {} next to it",
+                name.to_string_lossy(),
+                private.to_string_lossy()
+            ),
+        )
+    })
+}
+
+/// Remove one entry `name` of the reviewed folder pinned by `dir_fd` (inode `folder_inode`),
+/// recursing into a reviewed folder, and keeping whatever the review did not record.
+fn remove_reviewed_entry(
+    dir_fd: RawFd,
+    folder_inode: u64,
+    name: &CStr,
+    tree: &ReviewedTree,
+    depth: usize,
+    outcome: &mut RemovalOutcome,
+    relative: &Path,
+) -> io::Result<()> {
+    let (entry, found) = match measure_entry(dir_fd, name) {
+        Ok(measured) => measured,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    if entry.owner != unsafe { libc::getuid() } {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!(
+                "nested entry is not owned by the current user: {}",
+                name.to_string_lossy()
+            ),
+        ));
+    }
+    if entry.device != tree.device || entry.mount != tree.mount {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!(
+                "refusing to cross a filesystem or mount boundary below: {}",
+                name.to_string_lossy()
+            ),
+        ));
+    }
+    if !tree.reviewed(folder_inode, name.to_bytes(), found) {
+        outcome.keep(relative);
+        return Ok(());
+    }
+    let Some(stamp) = found else {
+        outcome.keep(relative);
+        return Ok(());
+    };
+    if entry.kind == AnchoredEntryKind::Directory {
+        let kept_before = outcome.kept_unreviewed;
+        remove_reviewed_contents(dir_fd, name, entry, tree, depth + 1, outcome, relative)?;
+        if outcome.kept_unreviewed > kept_before {
+            // The folder still holds what the review did not cover; it stays with it.
+            return Ok(());
+        }
+    }
+    remove_if_reviewed(dir_fd, name, stamp, outcome, relative)
+}
+
+/// Remove the reviewed contents of the folder `dir_name` inside `parent_fd`, measured as
+/// `expected`. The descriptor opened here must name that folder before anything in it is touched.
+fn remove_reviewed_contents(
+    parent_fd: RawFd,
+    dir_name: &CStr,
+    expected: EntryIdentity,
+    tree: &ReviewedTree,
+    depth: usize,
+    outcome: &mut RemovalOutcome,
+    relative: &Path,
+) -> io::Result<()> {
+    // The review refuses deeper trees; this holds even if the tree grew after it.
+    if depth >= MAX_REMOVAL_DEPTH {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("the folder became nested more than {MAX_REMOVAL_DEPTH} levels deep"),
+        ));
+    }
+    let guard = open_measured_directory(parent_fd, dir_name, expected)?;
+    for name_bytes in list_names(guard.fd())? {
+        let name = c_child_name(OsStr::from_bytes(&name_bytes))?;
+        let child = relative.join(OsStr::from_bytes(&name_bytes));
+        remove_reviewed_entry(
+            guard.fd(),
+            expected.inode,
+            &name,
+            tree,
+            depth,
+            outcome,
+            &child,
+        )?;
+    }
+    Ok(())
+}
+
+/// The tree to remove for a folder target: the reviewed one, or, for a removal that had no review,
+/// what the folder holds right now. A reviewed folder without a recorded tree is refused.
+fn tree_for_folder<'a>(
+    parent_fd: RawFd,
+    name: &CStr,
+    expected: Option<&str>,
+    tree: Option<&'a ReviewedTree>,
+) -> io::Result<std::borrow::Cow<'a, ReviewedTree>> {
+    match (tree, expected) {
+        (Some(tree), _) => Ok(std::borrow::Cow::Borrowed(tree)),
+        (None, Some(_)) => Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the review recorded no list of this folder's contents; nothing was removed",
+        )),
+        (None, None) => Ok(std::borrow::Cow::Owned(ReviewedTree::measure_at(
+            parent_fd, name,
+        )?)),
+    }
+}
+
+/// Refuse a folder whose name no longer reaches the folder the tree was recorded for.
+fn require_tree_root(
+    tree: &ReviewedTree,
+    found: EntryIdentity,
+    stamp: Option<ReviewedStamp>,
+) -> io::Result<()> {
+    if found.device != tree.device || found.mount != tree.mount || stamp != Some(tree.root) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the folder is no longer the one that was reviewed; nothing was removed",
+        ));
+    }
+    Ok(())
+}
+
 /// Delete one name reached through a pinned parent descriptor.
 ///
 /// The name is measured inside the parent descriptor and the caller's `authorize` closure runs
 /// before anything is removed. A directory is entered only after the target is proven to be on the
 /// parent's device, so a mount point below the reviewed path is refused before a single child is
-/// looked at. The contents are then removed through descriptors that are each compared with the
-/// identity measured for them, and the name is measured once more before the directory itself is
-/// removed. A symbolic link is removed as a link and never followed, so its target is untouched.
+/// looked at. Its contents are then removed through descriptors that are each compared with the
+/// identity measured for them, and only the entries a reviewed tree recorded are removed. A
+/// symbolic link is removed as a link and never followed, so its target is untouched.
 pub fn remove_validated_path<F>(path: &Path, authorize: F) -> io::Result<()>
 where
     F: Fn() -> Result<(), PathSafetyError>,
 {
-    remove_reviewed_path(path, None, authorize)
+    remove_reviewed_path(path, None, None, authorize).map(|_| ())
 }
 
 /// [`remove_validated_path`] for a reviewed target: when `expected` is given, the object the name
 /// reaches inside the pinned parent must still be the one the review recorded (see
-/// [`identity_at`]), or nothing is removed.
-pub fn remove_reviewed_path<F>(path: &Path, expected: Option<&str>, authorize: F) -> io::Result<()>
+/// [`identity_at`]), or nothing is removed. A reviewed folder needs the [`ReviewedTree`] recorded
+/// with it; whatever that tree does not list is kept and counted in the outcome.
+pub fn remove_reviewed_path<F>(
+    path: &Path,
+    expected: Option<&str>,
+    tree: Option<&ReviewedTree>,
+    authorize: F,
+) -> io::Result<RemovalOutcome>
 where
     F: Fn() -> Result<(), PathSafetyError>,
 {
@@ -803,7 +1295,7 @@ where
     if res != 0 {
         let err = io::Error::last_os_error();
         if err.kind() == io::ErrorKind::NotFound {
-            return Ok(());
+            return Ok(RemovalOutcome::default());
         }
         return Err(err);
     }
@@ -825,30 +1317,44 @@ where
         ));
     }
 
+    let mut outcome = RemovalOutcome::default();
     if target.kind == AnchoredEntryKind::Directory {
         // The root target must sit on the device of the directory that pins it. A mount point below
         // the reviewed path is refused here, before its first child is removed.
         let parent_directory = EntryIdentity::of_descriptor(dir_fd)?;
         require_same_device(parent_directory, target).map_err(RecursionRefusal::into_io_error)?;
+        let tree = tree_for_folder(dir_fd, &c_name, expected, tree)?;
+        let (measured, stamp) = measure_entry(dir_fd, &c_name)?;
+        require_tree_root(&tree, measured, stamp)?;
+        require_name_unchanged(target, measured).map_err(RecursionRefusal::into_io_error)?;
         // Check the whole tree before the first removal, so an item that has to be refused is
         // refused whole instead of after part of it was already deleted.
         precheck_tree(dir_fd, &c_name, target)?;
-        remove_dir_contents_fd(dir_fd, &c_name, target)?;
-
-        // The name is measured again directly before the directory itself is removed, so a root
-        // that was swapped for another directory is refused instead of being removed.
-        let rechecked = EntryIdentity::at(dir_fd, &c_name)?;
-        require_name_unchanged(target, rechecked).map_err(RecursionRefusal::into_io_error)?;
-        let rmdir_res = unsafe { libc::unlinkat(dir_fd, c_name.as_ptr(), libc::AT_REMOVEDIR) };
-        if rmdir_res != 0 {
-            return Err(io::Error::last_os_error());
+        remove_reviewed_contents(
+            dir_fd,
+            &c_name,
+            target,
+            &tree,
+            0,
+            &mut outcome,
+            Path::new(""),
+        )?;
+        if outcome.kept_unreviewed > 0 {
+            // The folder still holds what the review did not cover; it stays with it.
+            return Ok(outcome);
+        }
+        let root = tree.root;
+        remove_if_reviewed(dir_fd, &c_name, root, &mut outcome, Path::new("."))?;
+        if outcome.kept_unreviewed > 0 {
+            return Ok(outcome);
         }
     } else if let Some(expected) = expected {
         // Checking a name and then unlinking it is two lookups: another object exchanged into
         // the name in between would be removed instead. So the name is first moved to a private
         // name (never over anything), the full reviewed identity is checked there, and only the
         // reviewed object is unlinked; anything else is put back where it was.
-        return remove_reviewed_non_directory(dir_fd, &c_name, expected);
+        remove_reviewed_non_directory(dir_fd, &c_name, expected)?;
+        return Ok(outcome);
     } else {
         let unlink_res = unsafe { libc::unlinkat(dir_fd, c_name.as_ptr(), 0) };
         if unlink_res != 0 {
@@ -869,7 +1375,7 @@ where
         return Err(io::Error::other("target still exists after deletion"));
     }
 
-    Ok(())
+    Ok(outcome)
 }
 
 /// Prefix of the private name a reviewed file is moved to just before it is unlinked. An
@@ -878,18 +1384,7 @@ where
 pub const REMOVING_PREFIX: &str = ".tuxmaid-removing-";
 
 fn remove_reviewed_non_directory(dir_fd: RawFd, name: &CStr, expected: &str) -> io::Result<()> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let unique = format!(
-        "{REMOVING_PREFIX}{}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos()),
-        COUNTER.fetch_add(1, Ordering::Relaxed)
-    );
-    let private =
-        CString::new(unique).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+    let private = private_removal_name()?;
     rename_noreplace(dir_fd, name, dir_fd, &private)?;
     match identity_at(dir_fd, &private) {
         Ok(found) if found == expected => {
@@ -1041,19 +1536,21 @@ pub(crate) fn require_same_dev_ino(expected: &str, device: u64, inode: u64) -> i
     Ok(())
 }
 
-/// Remove every child of the reviewed directory `root`, all through one descriptor.
+/// Remove every reviewed child of the reviewed directory `root`, all through one descriptor.
 ///
 /// The root's name is resolved once: its identity must be `expected` (when given), the measured
-/// object must be that same reviewed object, the whole tree is checked read-only, and the root is
-/// then opened and bound to that measurement. Listing and every removal happen relative to that
-/// descriptor, so renaming or exchanging the root afterwards cannot redirect the removal into
-/// another directory. `authorize_child` judges each child's path (protection rules); a child it
-/// refuses, or one that fails, is reported and the others are still removed.
+/// object must be that same reviewed object and the folder the `tree` was recorded for, the whole
+/// tree is checked read-only, and the root is then opened and bound to that measurement. Listing
+/// and every removal happen relative to that descriptor, so renaming or exchanging the root
+/// afterwards cannot redirect the removal into another directory. `authorize_child` judges each
+/// child's path (protection rules); a child it refuses, or one that fails, is reported and the
+/// others are still removed. Entries the tree does not record are kept and counted.
 pub fn remove_children_reviewed<F>(
     root: &Path,
     expected: Option<&str>,
+    tree: Option<&ReviewedTree>,
     authorize_child: F,
-) -> io::Result<Vec<String>>
+) -> io::Result<(Vec<String>, RemovalOutcome)>
 where
     F: Fn(&Path) -> Result<(), String>,
 {
@@ -1087,187 +1584,36 @@ where
     }
     require_same_device(EntryIdentity::of_descriptor(parent_dir.fd())?, target)
         .map_err(RecursionRefusal::into_io_error)?;
+    let tree = tree_for_folder(parent_dir.fd(), &c_name, expected, tree)?;
+    let (measured, stamp) = measure_entry(parent_dir.fd(), &c_name)?;
+    require_tree_root(&tree, measured, stamp)?;
     precheck_tree(parent_dir.fd(), &c_name, target)?;
 
-    let root_fd = unsafe {
-        libc::openat(
-            parent_dir.fd(),
-            c_name.as_ptr(),
-            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
-        )
-    };
-    if root_fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let root_guard = DirFdGuard(root_fd);
-    require_opened_directory(target, EntryIdentity::of_descriptor(root_guard.fd())?)
-        .map_err(RecursionRefusal::into_io_error)?;
-
-    let names = {
-        let dup_fd = duplicate_for_stream(root_guard.fd())?;
-        let stream = unsafe { libc::fdopendir(dup_fd) };
-        if stream.is_null() {
-            let error = io::Error::last_os_error();
-            unsafe {
-                libc::close(dup_fd);
-            }
-            return Err(error);
-        }
-        let stream_guard = DirStreamGuard(stream);
-        let mut names = Vec::new();
-        while let Some(bytes) = next_entry_name(stream_guard.0)? {
-            if bytes != b"." && bytes != b".." {
-                names.push(bytes);
-            }
-        }
-        names
-    };
-
+    let root_guard = open_measured_directory(parent_dir.fd(), &c_name, target)?;
     let mut failures = Vec::new();
-    for bytes in names {
+    let mut outcome = RemovalOutcome::default();
+    for bytes in list_names(root_guard.fd())? {
         let child = root.join(OsStr::from_bytes(&bytes));
         if let Err(error) = authorize_child(&child) {
             failures.push(format!("{}: {error}", child.display()));
             continue;
         }
-        let result = c_child_name(OsStr::from_bytes(&bytes))
-            .and_then(|c_child| remove_entry_at(root_guard.fd(), &c_child, target));
+        let result = c_child_name(OsStr::from_bytes(&bytes)).and_then(|c_child| {
+            remove_reviewed_entry(
+                root_guard.fd(),
+                target.inode,
+                &c_child,
+                &tree,
+                0,
+                &mut outcome,
+                Path::new(OsStr::from_bytes(&bytes)),
+            )
+        });
         if let Err(error) = result {
             failures.push(format!("{}: {error}", child.display()));
         }
     }
-    Ok(failures)
-}
-
-/// Remove one entry `name` of the pinned directory `dir_fd` (whose identity is `parent`).
-fn remove_entry_at(dir_fd: RawFd, name: &CStr, parent: EntryIdentity) -> io::Result<()> {
-    let entry = match EntryIdentity::at(dir_fd, name) {
-        Ok(entry) => entry,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error),
-    };
-    if entry.owner != unsafe { libc::getuid() } {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "not owned by the current user",
-        ));
-    }
-    if entry.device != parent.device || entry.mount != parent.mount {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "refusing to cross a filesystem or mount boundary",
-        ));
-    }
-    if entry.kind == AnchoredEntryKind::Directory {
-        remove_dir_contents_fd(dir_fd, name, entry)?;
-        let rechecked = EntryIdentity::at(dir_fd, name)?;
-        require_name_unchanged(entry, rechecked).map_err(RecursionRefusal::into_io_error)?;
-        if unsafe { libc::unlinkat(dir_fd, name.as_ptr(), libc::AT_REMOVEDIR) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-    } else if unsafe { libc::unlinkat(dir_fd, name.as_ptr(), 0) } != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
-}
-
-/// Remove the contents of the directory `dir_name` inside `parent_fd`.
-///
-/// `expected` is the identity that was measured for that name before this call. The descriptor
-/// opened here is compared with it before the first child is removed, so a name that now resolves
-/// to a different directory — another inode, owner or device, notably a mount point below the
-/// reviewed root — fails closed instead of being emptied. A nested directory is removed only after
-/// its name is measured again and still names the directory whose contents were just removed.
-fn remove_dir_contents_fd(
-    parent_fd: RawFd,
-    dir_name: &CStr,
-    expected: EntryIdentity,
-) -> io::Result<()> {
-    remove_dir_contents_at_depth(parent_fd, dir_name, expected, 0)
-}
-
-fn remove_dir_contents_at_depth(
-    parent_fd: RawFd,
-    dir_name: &CStr,
-    expected: EntryIdentity,
-    depth: usize,
-) -> io::Result<()> {
-    // The precheck refuses deeper trees; this holds even if the tree grew after it.
-    if depth >= MAX_REMOVAL_DEPTH {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!("the folder became nested more than {MAX_REMOVAL_DEPTH} levels deep"),
-        ));
-    }
-    let child_dir_fd = unsafe {
-        libc::openat(
-            parent_fd,
-            dir_name.as_ptr(),
-            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
-        )
-    };
-    if child_dir_fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let child_guard = DirFdGuard(child_dir_fd);
-    let opened = EntryIdentity::of_descriptor(child_guard.fd())?;
-    require_opened_directory(expected, opened).map_err(RecursionRefusal::into_io_error)?;
-
-    let dup_fd = duplicate_for_stream(child_guard.fd())?;
-    let dir_stream = unsafe { libc::fdopendir(dup_fd) };
-    if dir_stream.is_null() {
-        let error = io::Error::last_os_error();
-        unsafe {
-            libc::close(dup_fd);
-        }
-        return Err(error);
-    }
-
-    let stream_guard = DirStreamGuard(dir_stream);
-
-    while let Some(name_bytes) = next_entry_name(stream_guard.0)? {
-        if name_bytes == b"." || name_bytes == b".." {
-            continue;
-        }
-        let d_name = c_child_name(OsStr::from_bytes(&name_bytes))?;
-
-        let entry = EntryIdentity::at(child_guard.fd(), &d_name)?;
-        if entry.owner != unsafe { libc::getuid() } {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                format!(
-                    "nested entry is not owned by the current user: {}",
-                    d_name.to_string_lossy()
-                ),
-            ));
-        }
-        if entry.device != expected.device || entry.mount != expected.mount {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                format!(
-                    "refusing to cross a filesystem or mount boundary below: {}",
-                    d_name.to_string_lossy()
-                ),
-            ));
-        }
-
-        if entry.kind == AnchoredEntryKind::Directory {
-            remove_dir_contents_at_depth(child_guard.fd(), &d_name, entry, depth + 1)?;
-
-            // Measure the name again immediately before removing it, so a directory swapped for
-            // another one while it was emptied is refused rather than removed.
-            let rechecked = EntryIdentity::at(child_guard.fd(), &d_name)?;
-            require_name_unchanged(entry, rechecked).map_err(RecursionRefusal::into_io_error)?;
-            if unsafe { libc::unlinkat(child_guard.fd(), d_name.as_ptr(), libc::AT_REMOVEDIR) } != 0
-            {
-                return Err(io::Error::last_os_error());
-            }
-        } else if unsafe { libc::unlinkat(child_guard.fd(), d_name.as_ptr(), 0) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-    }
-
-    Ok(())
+    Ok((failures, outcome))
 }
 
 /// `renameat2(2)` with `RENAME_NOREPLACE`: the rename fails with `EEXIST` instead of replacing an

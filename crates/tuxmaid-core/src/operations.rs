@@ -110,9 +110,31 @@ pub struct StagedOperation {
     identities: ReviewedIdentities,
 }
 
-/// Reviewed identities by target path, recorded when an operation is staged.
+/// Reviewed identities by target path, recorded when an operation is staged, and for every folder
+/// a permanent removal will walk, the entries it held then.
 #[derive(Debug, Clone, Default)]
-struct ReviewedIdentities(std::collections::HashMap<PathBuf, String>);
+struct ReviewedIdentities(
+    std::collections::HashMap<PathBuf, String>,
+    std::collections::HashMap<PathBuf, std::sync::Arc<crate::fs_ops::ReviewedTree>>,
+);
+
+/// The targets of `kind` that are removed permanently rather than moved to the Trash.
+fn permanent_targets(kind: &OperationKind) -> Vec<PathBuf> {
+    match kind {
+        OperationKind::Cleanup(items) => items
+            .iter()
+            .filter(|item| item.action.kind != ActionType::MoveToTrash)
+            .filter_map(|item| item.path.clone())
+            .collect(),
+        OperationKind::BrowserCaches { items } => {
+            items.iter().filter_map(|item| item.path.clone()).collect()
+        }
+        OperationKind::Developer(section) if section.action_type != "trash" => {
+            section.path.iter().map(PathBuf::from).collect()
+        }
+        _ => Vec::new(),
+    }
+}
 
 impl ReviewedIdentities {
     /// Measure every target of `kind`. A target that cannot be measured (other than one that does
@@ -148,7 +170,31 @@ impl ReviewedIdentities {
                 .map_err(|error| format!("{} cannot be reviewed: {error}", target.display()))?;
             identities.insert(target, identity);
         }
-        Ok(Self(identities))
+        Ok(Self(identities, std::collections::HashMap::new()))
+    }
+
+    /// S6: record every entry below each folder that a permanent removal will walk. The folder is
+    /// later removed entry by entry, and only the entries recorded here, so nothing added or
+    /// replaced after the review is removed with it.
+    fn record_trees(&mut self, kind: &OperationKind) -> Result<(), String> {
+        for target in permanent_targets(kind) {
+            let is_folder = std::fs::symlink_metadata(&target).is_ok_and(|meta| meta.is_dir());
+            if !is_folder || self.1.contains_key(&target) {
+                continue;
+            }
+            let tree = crate::fs_ops::ReviewedTree::measure(&target)
+                .map_err(|error| format!("{} cannot be reviewed: {error}", target.display()))?;
+            self.1.insert(target, std::sync::Arc::new(tree));
+        }
+        Ok(())
+    }
+
+    /// The entries recorded below the folder `path` when it was reviewed.
+    fn tree_of(
+        &self,
+        path: &std::path::Path,
+    ) -> Option<std::sync::Arc<crate::fs_ops::ReviewedTree>> {
+        self.1.get(path).cloned()
     }
 
     /// Refuse a permanent deletion whose target is on a filesystem that reports neither an inode
@@ -156,21 +202,7 @@ impl ReviewedIdentities {
     /// replaced after the review could reuse the inode number and be indistinguishable from the
     /// reviewed one. Moves to the Trash stay possible: they are recoverable.
     fn require_strong_for_permanent(&self, kind: &OperationKind) -> Result<(), String> {
-        let permanent: Vec<PathBuf> = match kind {
-            OperationKind::Cleanup(items) => items
-                .iter()
-                .filter(|item| item.action.kind != ActionType::MoveToTrash)
-                .filter_map(|item| item.path.clone())
-                .collect(),
-            OperationKind::BrowserCaches { items } => {
-                items.iter().filter_map(|item| item.path.clone()).collect()
-            }
-            OperationKind::Developer(section) if section.action_type != "trash" => {
-                section.path.iter().map(PathBuf::from).collect()
-            }
-            _ => Vec::new(),
-        };
-        for path in permanent {
+        for path in permanent_targets(kind) {
             if let Some(identity) = self.0.get(&path) {
                 if identity != crate::fs_ops::ABSENT_IDENTITY
                     && !crate::fs_ops::identity_is_strong(identity)
@@ -225,6 +257,13 @@ pub struct OperationReport {
     pub observed_free_bytes_delta: Option<i64>,
     pub failed: usize,
     pub skipped: usize,
+    /// Items completed only in part: everything reviewed was removed, but entries added or
+    /// replaced after the review were kept.
+    #[serde(default)]
+    pub partial: usize,
+    /// Entries kept because the review did not cover them.
+    #[serde(default)]
+    pub kept_unreviewed: usize,
     pub details: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub removed_entries: Vec<RemovedEntryRecord>,
@@ -703,8 +742,9 @@ impl OperationService {
         if plan.items.is_empty() {
             return Err("The reviewed operation has no items".into());
         }
-        let identities = ReviewedIdentities::measure(&kind)?;
+        let mut identities = ReviewedIdentities::measure(&kind)?;
         identities.require_strong_for_permanent(&kind)?;
+        identities.record_trees(&kind)?;
         // The identities are part of the plan, so they are part of what the token authorizes.
         for item in &mut plan.items {
             item.identity = identities.0.get(&PathBuf::from(&item.target)).cloned();
@@ -753,6 +793,7 @@ impl OperationService {
                     for item in &mut items {
                         if let Some(path) = &item.path {
                             item.reviewed_identity = Some(identities.of(path)?.to_string());
+                            item.reviewed_tree = identities.tree_of(path);
                         }
                     }
                     // Every item is checked again against what its scanner would offer now; an
@@ -834,9 +875,11 @@ impl OperationService {
                         .as_deref()
                         .ok_or_else(|| "Developer section has no path".to_string())?;
                     let expected = identities.of(std::path::Path::new(path))?;
+                    let tree = identities.tree_of(std::path::Path::new(path));
                     let reclaimed = DeveloperStorageCenter::clean_section(
                         &section,
                         Some(expected),
+                        tree,
                         &self.cleaner,
                     )?;
                     report.processed_bytes = reclaimed;
@@ -1212,6 +1255,7 @@ impl OperationService {
                             .as_deref()
                             .ok_or("Browser cache item has no path")?;
                         item.reviewed_identity = Some(identities.of(reviewed)?.to_string());
+                        item.reviewed_tree = identities.tree_of(reviewed);
                         item.path = Some(verified);
                         verified_items.push(item);
                     }
@@ -1255,6 +1299,8 @@ impl OperationService {
             freed: report.reclaimed_bytes,
             failed: report.failed,
             skipped: report.skipped,
+            partial: report.partial,
+            kept_unreviewed: report.kept_unreviewed,
             details: report.details.clone(),
             scanned_estimated_bytes: report.processed_bytes,
             processed_estimated_bytes: report.processed_bytes,
@@ -1351,6 +1397,8 @@ fn report_from_clean_result(title: String, result: OperationResult) -> Operation
         observed_free_bytes_delta: result.observed_free_bytes_delta,
         failed: result.failed,
         skipped: result.skipped,
+        partial: result.partial,
+        kept_unreviewed: result.kept_unreviewed,
         details: result.details,
         removed_entries: Vec::new(),
     }

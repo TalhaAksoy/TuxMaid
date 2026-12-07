@@ -309,10 +309,12 @@ impl DeveloperStorageCenter {
     pub fn clean_section(
         section: &DeveloperSection,
         expected: Option<&str>,
+        tree: Option<std::sync::Arc<crate::fs_ops::ReviewedTree>>,
         cleaner: &Cleaner,
     ) -> Result<u64, String> {
         let mut item = Self::reviewed_item(section)?;
         item.reviewed_identity = expected.map(str::to_string);
+        item.reviewed_tree = tree;
         let result = cleaner.execute(&[item], true, false, |_, _, _, _| {})?;
         if result.failed > 0 {
             return Err(result

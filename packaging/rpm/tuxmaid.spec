@@ -1,12 +1,15 @@
 # Built by `scripts/build-packages.sh rpm` in a disposable Fedora container from a `git archive`
 # tarball of one commit. No release has been published, so Source0 is that local tarball.
 Name:           tuxmaid
-Version:        0.1.0
+# Upstream (Cargo) version 0.1.0-beta.1. The tilde sorts it before 0.1.0, so the stable release
+# upgrades it.
+%global upstream_version 0.1.0-beta.1
+Version:        0.1.0~beta.1
 Release:        1%{?dist}
 Summary:        Native Linux system manager: reviewed cleanup, monitoring and administration
 License:        MIT
 URL:            https://github.com/TalhaAksoy/TuxMaid
-Source0:        %{name}-%{version}.tar.gz
+Source0:        %{name}-%{upstream_version}.tar.gz
 ExclusiveArch:  x86_64
 
 BuildRequires:  cargo >= 1.95
@@ -39,7 +42,7 @@ CPU, memory, GPUs, disks, sensors and batteries, lists systemd services,
 autostart entries and installed packages, and never runs as root.
 
 %prep
-%autosetup
+%autosetup -n %{name}-%{upstream_version}
 
 %build
 cargo build --release --locked -p tuxmaid-gui -p tuxmaid-helper
@@ -75,5 +78,8 @@ done
 %{_datadir}/icons/hicolor/*/apps/io.devopen.tuxmaid.*
 
 %changelog
+* Mon Dec 07 2026 DevOpen.io - 0.1.0~beta.1-1
+- First beta candidate; not a published release.
+
 * Sun Dec 06 2026 DevOpen.io - 0.1.0-1
 - Developer preview; not a published release.

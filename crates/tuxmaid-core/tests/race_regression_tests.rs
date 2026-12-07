@@ -76,6 +76,8 @@ fn race(base: &Path, dirs: bool, trash: bool) -> (usize, usize) {
     for _ in 0..iterations() {
         let (target, decoy) = setup(base, dirs);
         let reviewed = tuxmaid_core::fs_ops::identity_of(&target).unwrap();
+        // A reviewed folder is removed only with the entries recorded when it was reviewed.
+        let tree = dirs.then(|| tuxmaid_core::fs_ops::ReviewedTree::measure(&target).unwrap());
         let stop = Arc::new(AtomicBool::new(false));
         let swapper = {
             let (stop, target, decoy) = (stop.clone(), target.clone(), decoy.clone());
@@ -90,8 +92,14 @@ fn race(base: &Path, dirs: bool, trash: bool) -> (usize, usize) {
                 .map(|_| ())
                 .map_err(|e| e.to_string())
         } else {
-            tuxmaid_core::fs_ops::remove_reviewed_path(&target, Some(&reviewed), || Ok(()))
-                .map_err(|e| e.to_string())
+            tuxmaid_core::fs_ops::remove_reviewed_path(
+                &target,
+                Some(&reviewed),
+                tree.as_ref(),
+                || Ok(()),
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
         };
         stop.store(true, Ordering::Relaxed);
         swapper.join().unwrap();

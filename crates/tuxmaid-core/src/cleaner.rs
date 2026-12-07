@@ -4,13 +4,36 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 use crate::config::Config;
-use crate::fs_ops::remove_reviewed_path;
+use crate::fs_ops::{remove_reviewed_path, RemovalOutcome, ReviewedTree};
 use crate::models::{
     ActionType, CleanupAction, CleanupCategory, CleanupItem, OperationResult, RiskLevel,
 };
 use crate::reporting::{AuditLogger, FreeSpaceProbe};
 use crate::safety::{manual_cache_allowed, require_utf8_trash_target, PathSafety, PathSafetyError};
 use crate::system::{human_bytes, process_running, size_of};
+
+/// What executing one item did.
+#[derive(Debug, Default)]
+pub struct ItemOutcome {
+    /// Where a Trash move put the item.
+    pub trash_destination: Option<PathBuf>,
+    /// What a permanent folder removal kept because the review did not cover it.
+    pub removal: RemovalOutcome,
+}
+
+/// The report line for an item whose folder kept entries the review did not cover.
+fn kept_message(removal: &RemovalOutcome) -> String {
+    let mut message = format!(
+        "partially completed: everything the review listed was removed, but {} entr{} added or replaced after the review {} kept, with the folders holding them",
+        removal.kept_unreviewed,
+        if removal.kept_unreviewed == 1 { "y" } else { "ies" },
+        if removal.kept_unreviewed == 1 { "was" } else { "were" },
+    );
+    if !removal.kept_examples.is_empty() {
+        message.push_str(&format!(" ({})", removal.kept_examples.join(", ")));
+    }
+    message
+}
 
 #[derive(Default)]
 pub struct Cleaner {
@@ -145,7 +168,10 @@ impl Cleaner {
             let before = measured_path.map(|p| size_of(p, None)).unwrap_or(0);
 
             match self.execute_item(item, allow_manual_fallback) {
-                Ok(trash_destination) => {
+                Ok(ItemOutcome {
+                    trash_destination,
+                    removal,
+                }) => {
                     let after = measured_path.map(|p| size_of(p, None)).unwrap_or(0);
                     let mut reclaimed = 0;
                     result.processed_estimated_bytes += item.estimated_bytes;
@@ -184,7 +210,9 @@ impl Cleaner {
                         }
                     } else {
                         reclaimed = before.saturating_sub(after);
-                        if before > 0 && after >= before {
+                        // Entries kept because the review did not cover them can outweigh what
+                        // was removed; the item is then reported as partial, not as failed.
+                        if removal.kept_unreviewed == 0 && before > 0 && after >= before {
                             result.failed += 1;
                             let msg = format!(
                                 "cleanup returned success but {} remains in path",
@@ -208,10 +236,17 @@ impl Cleaner {
                         "estimated_from_target_size"
                     };
 
+                    let partial = removal.kept_unreviewed > 0;
+                    let partial_note = partial.then(|| kept_message(&removal));
+                    if let Some(note) = &partial_note {
+                        result.partial += 1;
+                        result.kept_unreviewed += removal.kept_unreviewed;
+                        result.details.push(format!("{}: {note}", item.label));
+                    }
                     if let Err(error) = self.logger.log_item(
                         item,
-                        "success",
-                        None,
+                        if partial { "partial" } else { "success" },
+                        partial_note.as_deref(),
                         &operation_id,
                         trash_destination.as_deref(),
                         item.estimated_bytes,
@@ -226,7 +261,12 @@ impl Cleaner {
                             item.label
                         ));
                     }
-                    progress(index, items.len(), item, "success");
+                    progress(
+                        index,
+                        items.len(),
+                        item,
+                        if partial { "partial" } else { "success" },
+                    );
                 }
                 Err(err_msg) => {
                     result.failed += 1;
@@ -279,15 +319,19 @@ impl Cleaner {
         &self,
         item: &CleanupItem,
         allow_manual_fallback: bool,
-    ) -> Result<Option<PathBuf>, String> {
+    ) -> Result<ItemOutcome, String> {
         require_normal_user()?;
         let expected = item.reviewed_identity.as_deref();
+        let tree = item.reviewed_tree.as_deref();
         match item.action.kind {
             ActionType::RemovePath => {
                 let path = item.path.as_ref().ok_or("missing path")?;
-                self.remove_path(path, expected)
+                let removal = self
+                    .remove_path(path, expected, tree)
                     .map_err(|e| e.to_string())?;
-                if item.category == CleanupCategory::Trash {
+                // A Trash folder that kept entries added after the review is still in the Trash, so
+                // its `.trashinfo` stays with it.
+                if item.category == CleanupCategory::Trash && removal.kept_unreviewed == 0 {
                     // A permanently deleted Trash item takes its `.trashinfo` with it, so the
                     // Trash never lists an entry whose file is gone.
                     // If that fails the item is gone anyway: say so instead of a bare error.
@@ -297,21 +341,31 @@ impl Cleaner {
                         )
                     })?;
                 }
-                Ok(None)
+                Ok(ItemOutcome {
+                    trash_destination: None,
+                    removal,
+                })
             }
             ActionType::RemoveChildren => {
                 let path = item.path.as_ref().ok_or("missing path")?;
                 require_reviewed_root(path, expected).map_err(|e| e.to_string())?;
-                self.remove_children_reviewed(path, expected)
+                let removal = self
+                    .remove_children_reviewed(path, expected, tree)
                     .map_err(|e| e.to_string())?;
-                Ok(None)
+                Ok(ItemOutcome {
+                    trash_destination: None,
+                    removal,
+                })
             }
             ActionType::MoveToTrash => {
                 let path = item.path.as_ref().ok_or("missing path")?;
                 let dest = self
                     .move_to_trash(path, expected)
                     .map_err(|e| e.to_string())?;
-                Ok(Some(dest))
+                Ok(ItemOutcome {
+                    trash_destination: Some(dest),
+                    removal: RemovalOutcome::default(),
+                })
             }
             ActionType::Command => {
                 // Smart Clean runs no external commands on Linux. Package-manager work goes
@@ -333,14 +387,23 @@ impl Cleaner {
                     return Err("manual cache fallback path rejected by strict allowlist".into());
                 }
                 require_reviewed_root(path, expected).map_err(|e| e.to_string())?;
-                self.remove_manual_children(path, expected)
+                let removal = self
+                    .remove_manual_children(path, expected, tree)
                     .map_err(|e| e.to_string())?;
-                Ok(None)
+                Ok(ItemOutcome {
+                    trash_destination: None,
+                    removal,
+                })
             }
         }
     }
 
-    fn remove_path(&self, raw: &Path, expected: Option<&str>) -> io::Result<()> {
+    fn remove_path(
+        &self,
+        raw: &Path,
+        expected: Option<&str>,
+        tree: Option<&ReviewedTree>,
+    ) -> io::Result<RemovalOutcome> {
         let authorize = || -> Result<(), PathSafetyError> {
             let validated = self.safety.validate_deletion_path(raw)?;
             if self.safety.allowed_roots.contains(&validated) {
@@ -354,7 +417,7 @@ impl Cleaner {
         // tree is checked before the recursive removal starts. A file target has no descendants
         // and the check returns without walking it.
         self.require_no_protected_descendant(raw)?;
-        remove_reviewed_path(raw, expected, authorize)
+        remove_reviewed_path(raw, expected, tree, authorize)
     }
 
     fn require_no_protected_descendant(&self, root: &Path) -> io::Result<()> {
@@ -364,11 +427,17 @@ impl Cleaner {
     }
 
     pub fn remove_children(&self, raw: &Path) -> io::Result<()> {
-        self.remove_children_reviewed(raw, None)
+        self.remove_children_reviewed(raw, None, None).map(|_| ())
     }
 
-    /// [`Self::remove_children`] bound to the identity the review recorded for the root.
-    pub fn remove_children_reviewed(&self, raw: &Path, expected: Option<&str>) -> io::Result<()> {
+    /// [`Self::remove_children`] bound to the identity the review recorded for the root and to
+    /// the entries it recorded below it.
+    pub fn remove_children_reviewed(
+        &self,
+        raw: &Path,
+        expected: Option<&str>,
+        tree: Option<&ReviewedTree>,
+    ) -> io::Result<RemovalOutcome> {
         let root = self
             .safety
             .validate_deletion_path(raw)
@@ -389,13 +458,18 @@ impl Cleaner {
             .map_err(|e| io::Error::new(io::ErrorKind::PermissionDenied, e.to_string()))?;
 
         if !root.exists() {
-            return Ok(());
+            return Ok(RemovalOutcome::default());
         }
 
-        self.remove_children_from_root(&self.safety, &root, expected)
+        self.remove_children_from_root(&self.safety, &root, expected, tree)
     }
 
-    fn remove_manual_children(&self, raw: &Path, expected: Option<&str>) -> io::Result<()> {
+    fn remove_manual_children(
+        &self,
+        raw: &Path,
+        expected: Option<&str>,
+        tree: Option<&ReviewedTree>,
+    ) -> io::Result<RemovalOutcome> {
         let custom_safety = PathSafety::new(vec![raw.to_path_buf()]);
         let root = custom_safety
             .validate_deletion_path(raw)
@@ -405,7 +479,7 @@ impl Cleaner {
             .require_unprotected(&root)
             .map_err(|e| io::Error::new(io::ErrorKind::PermissionDenied, e.to_string()))?;
 
-        self.remove_children_from_root(&custom_safety, &root, expected)
+        self.remove_children_from_root(&custom_safety, &root, expected, tree)
     }
 
     fn remove_children_from_root(
@@ -413,7 +487,8 @@ impl Cleaner {
         safety: &PathSafety,
         root: &Path,
         expected: Option<&str>,
-    ) -> io::Result<()> {
+        tree: Option<&ReviewedTree>,
+    ) -> io::Result<RemovalOutcome> {
         // Fail before the first removal when a live rule protects any descendant. Per-child
         // checks alone miss a glob that matches only a nested path, and deleting the direct child
         // would then remove the protected data inside it.
@@ -421,17 +496,18 @@ impl Cleaner {
         // The root is opened once and bound to its reviewed identity; the whole-tree check (a
         // mount, bind mount or foreign entry anywhere below refuses it whole), the listing and
         // every removal then go through that descriptor, never through the path again.
-        let failures = crate::fs_ops::remove_children_reviewed(root, expected, |child| {
-            safety
-                .validate_deletion_path(child)
-                .map(|_| ())
-                .map_err(|e| e.to_string())?;
-            self.config
-                .require_unprotected(child)
-                .map_err(|e| e.to_string())
-        })?;
+        let (failures, removal) =
+            crate::fs_ops::remove_children_reviewed(root, expected, tree, |child| {
+                safety
+                    .validate_deletion_path(child)
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())?;
+                self.config
+                    .require_unprotected(child)
+                    .map_err(|e| e.to_string())
+            })?;
         if failures.is_empty() {
-            Ok(())
+            Ok(removal)
         } else {
             Err(io::Error::other(format!(
                 "{} cache item(s) could not be removed: {}",

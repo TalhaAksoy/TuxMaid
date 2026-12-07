@@ -318,7 +318,8 @@ impl TuxMaidGuiApp {
     }
 
     fn set_error(&mut self, message: impl Into<String>) {
-        self.global_status = Some((format!("{}: {}", self.t("Error"), message.into()), true));
+        let message = crate::localize::localized(&message.into(), self.language);
+        self.global_status = Some((format!("{}: {message}", self.t("Error")), true));
     }
 
     /// A new scan replaces the items an open review was built from, so the review of that scope
@@ -1463,11 +1464,19 @@ impl TuxMaidGuiApp {
                                     self.t("Skipped")
                                 ));
                             }
+                            if report.partial > 0 {
+                                message.push_str(&format!(
+                                    " · {} {}",
+                                    report.kept_unreviewed,
+                                    self.t("kept (added or changed after the review)")
+                                ));
+                            }
                             // Every reason an item was skipped or failed is shown, not only the
                             // counts, so a run that changed nothing never reads as a success.
                             for detail in report.details.iter().take(MAX_STATUS_DETAILS) {
                                 message.push('\n');
-                                message.push_str(detail);
+                                message
+                                    .push_str(&crate::localize::localized(detail, self.language));
                             }
                             if report.details.len() > MAX_STATUS_DETAILS {
                                 message.push_str(&format!(
@@ -1476,8 +1485,10 @@ impl TuxMaidGuiApp {
                                     self.t("more in History")
                                 ));
                             }
-                            self.global_status =
-                                Some((message, report.failed > 0 || report.skipped > 0));
+                            self.global_status = Some((
+                                message,
+                                report.failed > 0 || report.skipped > 0 || report.partial > 0,
+                            ));
                             if !(report.scope == "analyzer" && treemap_patched) {
                                 self.refresh_after_operation(&report.scope, ctx);
                             }
@@ -1940,8 +1951,11 @@ fn operation_headline(report: &OperationReport) -> &'static str {
         || report.scope == "services"
         || report.scope == "startup"
         || report.scope == "restore";
-    if report.failed == 0 && report.skipped == 0 {
+    if report.failed == 0 && report.skipped == 0 && report.partial == 0 {
         "Operation completed."
+    } else if report.failed == 0 && report.skipped == 0 {
+        // Everything reviewed was done; entries added after the review were kept.
+        "Operation partially completed."
     } else if changed {
         "Operation finished with problems."
     } else {

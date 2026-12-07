@@ -316,6 +316,52 @@ fn identity_components_and_reuse_per_filesystem() {
     }
 }
 
+/// S6 on each probed filesystem: a folder's tree is recorded where the filesystem reports birth
+/// times, and an entry added after the recording is kept by the removal. Where it does not (ramfs),
+/// recording fails closed and nothing is removed.
+#[test]
+#[ignore = "needs real mounts; run scripts/test-filesystems.sh"]
+fn reviewed_trees_per_filesystem() {
+    let dirs =
+        std::env::var("TUXMAID_FS_PROBE_DIRS").expect("run through scripts/test-filesystems.sh");
+    let weak = std::env::var("TUXMAID_FS_WEAK_DIR").unwrap_or_default();
+    for dir in dirs.split(':').filter(|d| !d.is_empty()) {
+        let root = Path::new(dir).join("tree-probe");
+        fs::create_dir_all(root.join("sub")).unwrap();
+        fs::write(root.join("sub/reviewed"), b"reviewed").unwrap();
+        fs::write(root.join("top"), b"reviewed").unwrap();
+        match tuxmaid_core::fs_ops::ReviewedTree::measure(&root) {
+            Ok(tree) => {
+                fs::write(root.join("sub/added"), b"added").unwrap();
+                let outcome =
+                    tuxmaid_core::fs_ops::remove_reviewed_path(&root, None, Some(&tree), || Ok(()))
+                        .unwrap();
+                println!(
+                    "PROBE-TREE {dir} recorded={} kept={}",
+                    tree.len(),
+                    outcome.kept_unreviewed
+                );
+                assert_eq!(fs::read(root.join("sub/added")).unwrap(), b"added");
+                assert!(!root.join("sub/reviewed").exists() && !root.join("top").exists());
+                assert_eq!(outcome.kept_unreviewed, 1);
+                fs::remove_dir_all(&root).unwrap();
+            }
+            Err(error) => {
+                println!("PROBE-TREE {dir} refused: {error}");
+                assert!(
+                    error
+                        .to_string()
+                        .contains("does not record when files were created"),
+                    "{dir}: {error}"
+                );
+                assert_eq!(dir, weak, "only the weak-identity probe may refuse");
+                assert!(root.join("sub/reviewed").exists() && root.join("top").exists());
+                fs::remove_dir_all(&root).unwrap();
+            }
+        }
+    }
+}
+
 #[test]
 #[ignore = "needs real mounts; run scripts/test-filesystems.sh"]
 fn permanent_deletion_is_refused_where_identity_is_weak() {

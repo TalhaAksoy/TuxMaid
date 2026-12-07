@@ -10,7 +10,7 @@ members = [
 exclude = ["MacMaid"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.0-beta.1"
 edition = "2021"
 rust-version = "1.95"
 authors = ["DevOpen.io <contact@devopen.io>"]
@@ -18,8 +18,8 @@ license = "MIT"
 repository = "https://github.com/TalhaAksoy/TuxMaid"
 
 [workspace.dependencies]
-tuxmaid-core = { path = "crates/tuxmaid-core", version = "0.1.0" }
-tuxmaid-linux = { path = "crates/tuxmaid-linux", version = "0.1.0" }
+tuxmaid-core = { path = "crates/tuxmaid-core", version = "0.1.0-beta.1" }
+tuxmaid-linux = { path = "crates/tuxmaid-linux", version = "0.1.0-beta.1" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 libc = "0.2"

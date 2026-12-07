@@ -5,6 +5,22 @@ All notable changes to TuxMaid are documented here. The format follows
 
 ## [Unreleased]
 
+### Phase 5 (0.1.0-beta.1 candidate)
+
+- **S6 fixed**: a permanent folder removal (cache contents, a cache folder, a developer cache,
+  a Trash item that is a folder) now removes only the entries that existed when the operation was
+  reviewed. Every entry below the folder is recorded at staging (inode and birth time under the
+  reviewed parent folder and name); a file or folder added afterwards, a reviewed entry replaced by
+  another object, and a new name for a reviewed object are kept with the folders that hold them.
+  Each removal moves the name to a private name, checks it there and only then removes it. The
+  result is reported as "partially completed" with the number of entries kept. A filesystem that
+  reports no birth times (ramfs) is refused for permanent folder removal. Reproduced on the
+  previous code first: 5 of 5 scenarios lost the added or replaced file.
+- Result and error messages written by TuxMaid are explained in Turkish, with the original
+  message kept as a technical detail (U6, partly).
+- Version 0.1.0-beta.1 (Debian and RPM `0.1.0~beta.1`, Arch `0.1.0beta1`, AppStream
+  `0.1.0~beta.1`), so the stable 0.1.0 upgrades it.
+
 ### Added (Phases 3 and 4)
 
 - Desktop VM checks through GNOME's polkit agent of DNF repository enable/disable and the refusal

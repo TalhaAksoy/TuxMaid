@@ -1,0 +1,222 @@
+//! Plain-language explanations for messages the core, the root helper and native tools return.
+//!
+//! Those messages carry names, paths and numbers, so they are not catalogue keys and reach the
+//! interface in English (U6). For the messages TuxMaid itself writes, the first matching fragment
+//! below selects a translated explanation of what happened and what to do. The original message is
+//! never dropped: it follows as a technical detail, because it names the file, the package or the
+//! system's own diagnostic. A message no fragment matches is shown unchanged.
+
+use tuxmaid_core::i18n::{translate, Language};
+
+/// A fragment of an application-owned message, and the catalogue key that explains it. More
+/// specific fragments come first.
+pub const EXPLANATIONS: &[(&str, &str)] = &[
+    (
+        "partially completed: everything the review listed was removed",
+        "Partly done: everything in the review was removed. Files added or changed after the review were kept, with the folders that hold them.",
+    ),
+    (
+        "it was kept as .tuxmaid-removing-",
+        "The item changed while it was being removed and was kept, unchanged, under a temporary name next to it. Rename it back if you need it.",
+    ),
+    (
+        "already gone before this operation",
+        "The item was already gone; nothing was done.",
+    ),
+    (
+        "rescan and review again",
+        "The item changed since the scan. Scan again and review it again.",
+    ),
+    (
+        "authorization was cancelled or the password was not accepted",
+        "Authorization was cancelled or the password was not accepted; nothing was changed.",
+    ),
+    (
+        "not authorized (denied by the system's policy",
+        "The system did not authorize this action (its policy refused it, or no authentication agent is running); nothing was changed.",
+    ),
+    (
+        "is running (its database is locked)",
+        "The package manager is busy; nothing was removed. Try again when it has finished.",
+    ),
+    (
+        "changed since it was reviewed",
+        "It changed after the review, so it was left untouched. Review it again.",
+    ),
+    (
+        "changed since they were reviewed",
+        "It changed after the review, so it was left untouched. Review it again.",
+    ),
+    (
+        "changed since review",
+        "It changed after the review, so it was left untouched. Review it again.",
+    ),
+    (
+        "that was reviewed; nothing was",
+        "It changed after the review, so it was left untouched. Review it again.",
+    ),
+    (
+        "the one that was reviewed; nothing was removed",
+        "It changed after the review, so it was left untouched. Review it again.",
+    ),
+    (
+        "changed while it was checked; nothing was removed",
+        "It changed after the review, so it was left untouched. Review it again.",
+    ),
+    (
+        "it was put back and nothing was removed",
+        "It changed while it was being removed; it was put back and nothing was removed.",
+    ),
+    (
+        "was not part of the review",
+        "This item was not part of the review; nothing was changed.",
+    ),
+    (
+        "mount boundary",
+        "Another filesystem is mounted inside this folder, so nothing was removed.",
+    ),
+    (
+        "not owned by the current user",
+        "Part of this item belongs to another user, so nothing was removed.",
+    ),
+    (
+        "does not record when files were created",
+        "This filesystem cannot prove that files are unchanged since the review, so permanent deletion is refused here. Moving to the Trash is still possible.",
+    ),
+    (
+        "cannot tell a replaced file from the reviewed one",
+        "This filesystem cannot prove that files are unchanged since the review, so permanent deletion is refused here. Moving to the Trash is still possible.",
+    ),
+    (
+        "levels deep",
+        "The folder is nested too deeply to remove safely; nothing was removed.",
+    ),
+    (
+        "too many to review one by one",
+        "The folder holds too many entries to review one by one; nothing was removed.",
+    ),
+    (
+        "History record could not be written",
+        "Done, but its History record could not be written. Restore it from the file manager if needed.",
+    ),
+    (
+        "Trash information file could not be removed",
+        "The item was deleted, but its Trash information file remains; the file manager may show a stale entry.",
+    ),
+    (
+        "the backup could not be written, so nothing was changed",
+        "The backup could not be written, so nothing was changed.",
+    ),
+    (
+        "cache item(s) could not be removed",
+        "Some items could not be removed; the others were removed.",
+    ),
+    (
+        "not the reviewed",
+        "The package version changed after the review; nothing was removed.",
+    ),
+];
+
+/// The explanation key for an application-owned message, if TuxMaid wrote it.
+pub fn explanation_for(message: &str) -> Option<&'static str> {
+    if let Some((_, key)) = EXPLANATIONS
+        .iter()
+        .find(|(fragment, _)| message.contains(fragment))
+    {
+        return Some(key);
+    }
+    // "<item>: Close <application> first"
+    if message.contains(": Close ") && message.trim_end().ends_with(" first") {
+        return Some("Close the application first, then try again.");
+    }
+    None
+}
+
+/// `message` as the interface shows it: in English unchanged; in another language, the translated
+/// explanation followed by the original message as a technical detail.
+pub fn localized(message: &str, language: Language) -> String {
+    if language == Language::English {
+        return message.to_string();
+    }
+    match explanation_for(message) {
+        Some(key) => format!(
+            "{}\n{}: {message}",
+            translate(key, language),
+            translate("Technical details", language)
+        ),
+        None => message.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tuxmaid_core::i18n::has_turkish_entry;
+
+    #[test]
+    fn every_explanation_has_a_turkish_entry() {
+        for (_, key) in EXPLANATIONS {
+            assert!(has_turkish_entry(key), "missing Turkish entry: {key}");
+        }
+        assert!(has_turkish_entry(
+            "Close the application first, then try again."
+        ));
+        assert!(has_turkish_entry("Technical details"));
+    }
+
+    #[test]
+    fn the_original_message_is_kept_as_a_technical_detail() {
+        let raw = "Disposable cache: already gone before this operation; nothing was done";
+        let shown = localized(raw, Language::Turkish);
+        assert!(shown.ends_with(raw), "{shown}");
+        assert!(shown.starts_with(translate(
+            "The item was already gone; nothing was done.",
+            Language::Turkish
+        )));
+        assert_eq!(localized(raw, Language::English), raw);
+    }
+
+    #[test]
+    fn an_unknown_message_is_shown_unchanged() {
+        let raw = "dpkg: error processing package foo (--remove)";
+        assert_eq!(localized(raw, Language::Turkish), raw);
+    }
+
+    #[test]
+    fn the_partial_removal_note_is_explained() {
+        let raw = "Cache: partially completed: everything the review listed was removed, but 2 entries added or replaced after the review were kept, with the folders holding them (a, b)";
+        assert!(explanation_for(raw).is_some_and(|key| key.starts_with("Partly done")));
+    }
+
+    #[test]
+    fn the_explained_fragments_are_still_written_by_the_core() {
+        // Each fragment must still occur in the source that writes it, or its explanation would
+        // silently stop applying.
+        let mut sources = String::new();
+        for dir in [
+            "../tuxmaid-core/src",
+            "../tuxmaid-helper/src",
+            "../tuxmaid-linux/src",
+        ] {
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(dir);
+            let mut pending = vec![root];
+            while let Some(dir) = pending.pop() {
+                for entry in std::fs::read_dir(&dir).expect("source dir").flatten() {
+                    let path = entry.path();
+                    if path.is_dir() {
+                        pending.push(path);
+                    } else if path.extension().is_some_and(|ext| ext == "rs") {
+                        sources.push_str(&std::fs::read_to_string(&path).expect("source"));
+                    }
+                }
+            }
+        }
+        for (fragment, _) in EXPLANATIONS {
+            let probe = fragment.replace(".tuxmaid-removing-", "");
+            assert!(
+                sources.contains(probe.trim()),
+                "no longer written: {fragment}"
+            );
+        }
+    }
+}

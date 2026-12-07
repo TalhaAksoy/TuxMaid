@@ -36,15 +36,17 @@ fn a_root_exchanged_mid_clean_never_redirects_the_removal() {
         }
     }
     let reviewed = tuxmaid_core::fs_ops::reviewed_identity_of(&root).unwrap();
+    let tree = tuxmaid_core::fs_ops::ReviewedTree::measure(&root).unwrap();
     let swapped = AtomicBool::new(false);
-    let failures = tuxmaid_core::fs_ops::remove_children_reviewed(&root, Some(&reviewed), |_| {
-        // After the first child is authorized, the root's name now points at the decoy.
-        if !swapped.swap(true, Ordering::SeqCst) {
-            exchange(&root, &decoy);
-        }
-        Ok(())
-    })
-    .unwrap();
+    let (failures, _) =
+        tuxmaid_core::fs_ops::remove_children_reviewed(&root, Some(&reviewed), Some(&tree), |_| {
+            // After the first child is authorized, the root's name now points at the decoy.
+            if !swapped.swap(true, Ordering::SeqCst) {
+                exchange(&root, &decoy);
+            }
+            Ok(())
+        })
+        .unwrap();
     assert!(failures.is_empty(), "{failures:?}");
     // The directory now named "decoy" is the reviewed one: emptied. The one now named
     // "thumbnails" is the decoy: untouched.
@@ -63,10 +65,15 @@ fn a_root_that_is_not_the_reviewed_one_is_refused_before_anything_is_removed() {
     std::fs::create_dir_all(root.join("a")).unwrap();
     std::fs::create_dir_all(other.join("a")).unwrap();
     let reviewed = tuxmaid_core::fs_ops::reviewed_identity_of(&root).unwrap();
+    let tree = tuxmaid_core::fs_ops::ReviewedTree::measure(&root).unwrap();
     exchange(&root, &other);
-    assert!(
-        tuxmaid_core::fs_ops::remove_children_reviewed(&root, Some(&reviewed), |_| Ok(())).is_err()
-    );
+    assert!(tuxmaid_core::fs_ops::remove_children_reviewed(
+        &root,
+        Some(&reviewed),
+        Some(&tree),
+        |_| Ok(())
+    )
+    .is_err());
     assert!(root.join("a").is_dir() && other.join("a").is_dir());
 }
 

@@ -1369,6 +1369,101 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
         }
         // END catalogue block: snapshots
 
+        // Explanations of application-owned result and error messages (U6). The original message
+        // follows each explanation as a technical detail.
+        for (en, tr) in [
+            ("Technical details", "Teknik ayrıntı"),
+            ("Operation partially completed.", "İşlem kısmen tamamlandı."),
+            ("kept (added or changed after the review)", "korundu (incelemeden sonra eklendi ya da değişti)"),
+            (
+                "Partly done: everything in the review was removed. Files added or changed after the review were kept, with the folders that hold them.",
+                "Kısmen yapıldı: incelemedeki her şey silindi. İncelemeden sonra eklenen ya da değişen dosyalar, onları içeren klasörlerle birlikte korundu.",
+            ),
+            (
+                "The item changed while it was being removed and was kept, unchanged, under a temporary name next to it. Rename it back if you need it.",
+                "Öğe silinirken değişti ve hemen yanında geçici bir adla, değişmeden korundu. Gerekirse eski adına geri çevirin.",
+            ),
+            (
+                "The item was already gone; nothing was done.",
+                "Öğe zaten yoktu; hiçbir şey yapılmadı.",
+            ),
+            (
+                "The item changed since the scan. Scan again and review it again.",
+                "Öğe taramadan sonra değişti. Yeniden tarayın ve yeniden inceleyin.",
+            ),
+            (
+                "Authorization was cancelled or the password was not accepted; nothing was changed.",
+                "Yetkilendirme iptal edildi ya da parola kabul edilmedi; hiçbir şey değiştirilmedi.",
+            ),
+            (
+                "The system did not authorize this action (its policy refused it, or no authentication agent is running); nothing was changed.",
+                "Sistem bu işleme izin vermedi (ilkesi reddetti ya da çalışan bir kimlik doğrulama aracı yok); hiçbir şey değiştirilmedi.",
+            ),
+            (
+                "The package manager is busy; nothing was removed. Try again when it has finished.",
+                "Paket yöneticisi meşgul; hiçbir şey kaldırılmadı. İşi bittiğinde yeniden deneyin.",
+            ),
+            (
+                "It changed after the review, so it was left untouched. Review it again.",
+                "İncelemeden sonra değiştiği için dokunulmadı. Yeniden inceleyin.",
+            ),
+            (
+                "It changed while it was being removed; it was put back and nothing was removed.",
+                "Silinirken değişti; yerine geri kondu ve hiçbir şey silinmedi.",
+            ),
+            (
+                "This item was not part of the review; nothing was changed.",
+                "Bu öğe incelemede yoktu; hiçbir şey değiştirilmedi.",
+            ),
+            (
+                "Another filesystem is mounted inside this folder, so nothing was removed.",
+                "Bu klasörün içine başka bir dosya sistemi bağlı olduğu için hiçbir şey silinmedi.",
+            ),
+            (
+                "Part of this item belongs to another user, so nothing was removed.",
+                "Bu öğenin bir kısmı başka bir kullanıcıya ait olduğu için hiçbir şey silinmedi.",
+            ),
+            (
+                "This filesystem cannot prove that files are unchanged since the review, so permanent deletion is refused here. Moving to the Trash is still possible.",
+                "Bu dosya sistemi dosyaların incelemeden beri değişmediğini kanıtlayamıyor; bu yüzden burada kalıcı silme reddedilir. Çöp Kutusuna taşımak yine de mümkün.",
+            ),
+            (
+                "The folder is nested too deeply to remove safely; nothing was removed.",
+                "Klasör güvenle silinemeyecek kadar derin; hiçbir şey silinmedi.",
+            ),
+            (
+                "The folder holds too many entries to review one by one; nothing was removed.",
+                "Klasörde tek tek incelenemeyecek kadar çok öğe var; hiçbir şey silinmedi.",
+            ),
+            (
+                "Done, but its History record could not be written. Restore it from the file manager if needed.",
+                "Yapıldı, ancak Geçmiş kaydı yazılamadı. Gerekirse dosya yöneticisinden geri yükleyin.",
+            ),
+            (
+                "The item was deleted, but its Trash information file remains; the file manager may show a stale entry.",
+                "Öğe silindi, ancak Çöp Kutusu bilgi dosyası kaldı; dosya yöneticisi eski bir kayıt gösterebilir.",
+            ),
+            (
+                "The backup could not be written, so nothing was changed.",
+                "Yedek yazılamadığı için hiçbir şey değiştirilmedi.",
+            ),
+            (
+                "Some items could not be removed; the others were removed.",
+                "Bazı öğeler silinemedi; diğerleri silindi.",
+            ),
+            (
+                "The package version changed after the review; nothing was removed.",
+                "Paket sürümü incelemeden sonra değişti; hiçbir şey kaldırılmadı.",
+            ),
+            (
+                "Close the application first, then try again.",
+                "Önce uygulamayı kapatın, sonra yeniden deneyin.",
+            ),
+        ] {
+            m.insert(en, tr);
+        }
+        // END catalogue block: message explanations
+
         m
     });
 

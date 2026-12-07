@@ -25,6 +25,7 @@ fn make_test_item(id: &str, bytes: u64) -> CleanupItem {
         },
         requires_app_closed: None,
         reviewed_identity: None,
+        reviewed_tree: None,
     }
 }
 

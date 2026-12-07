@@ -182,6 +182,11 @@ pub struct CleanupItem {
     /// that object.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviewed_identity: Option<String>,
+    /// Every entry below a folder `path` when it was reviewed, set by `OperationService` at
+    /// staging for a permanent removal. Only those entries are removed; anything added or
+    /// replaced since is kept.
+    #[serde(skip)]
+    pub reviewed_tree: Option<std::sync::Arc<crate::fs_ops::ReviewedTree>>,
 }
 
 impl CleanupItem {
@@ -205,6 +210,7 @@ impl CleanupItem {
             action,
             requires_app_closed: None,
             reviewed_identity: None,
+            reviewed_tree: None,
         }
     }
 
@@ -239,6 +245,13 @@ pub struct OperationResult {
     pub freed: u64,
     pub failed: usize,
     pub skipped: usize,
+    /// Items done only in part: what the review covered was removed, and entries added or
+    /// replaced after the review were kept.
+    #[serde(default)]
+    pub partial: usize,
+    /// Entries kept because the review did not cover them.
+    #[serde(default)]
+    pub kept_unreviewed: usize,
     pub details: Vec<String>,
     pub scanned_estimated_bytes: u64,
     pub processed_estimated_bytes: u64,

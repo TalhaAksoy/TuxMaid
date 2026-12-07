@@ -48,9 +48,9 @@
     <category>Utility</category>
   </categories>
   <releases>
-    <release version="0.1.0" date="2026-12-06" type="development">
+    <release version="0.1.0~beta.1" date="2026-12-07" type="development">
       <description>
-        <p>First Linux development build. Not a stable release.</p>
+        <p>First beta candidate. Not a stable release.</p>
       </description>
     </release>
   </releases>

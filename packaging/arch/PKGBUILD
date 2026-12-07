@@ -5,7 +5,10 @@
 # disposable Arch Linux container. No release has been published, so there is no upstream URL
 # to download from yet; when there is, `source` becomes that URL and the checksum its own.
 pkgname=tuxmaid
-pkgver=0.1.0
+# The upstream (Cargo) version is 0.1.0-beta.1. pacman's version may not contain "-", and vercmp
+# orders 0.1.0beta1 before 0.1.0, so the stable release upgrades it.
+_upstream=0.1.0-beta.1
+pkgver=0.1.0beta1
 pkgrel=1
 pkgdesc="Native Linux system manager: reviewed cleanup, monitoring and system administration"
 arch=('x86_64')
@@ -39,31 +42,31 @@ optdepends=(
     'docker: container disk use in Developer Storage'
     'xdg-utils: Show in Folder'
 )
-source=("$pkgname-$pkgver.tar.gz")
+source=("$pkgname-$_upstream.tar.gz")
 sha256sums=('SKIP')
 
 prepare() {
-    cd "$pkgname-$pkgver"
+    cd "$pkgname-$_upstream"
     export RUSTUP_TOOLCHAIN=stable
     cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
 
 build() {
-    cd "$pkgname-$pkgver"
+    cd "$pkgname-$_upstream"
     export RUSTUP_TOOLCHAIN=stable
     export CARGO_TARGET_DIR=target
     cargo build --frozen --release -p tuxmaid-gui -p tuxmaid-helper
 }
 
 check() {
-    cd "$pkgname-$pkgver"
+    cd "$pkgname-$_upstream"
     export RUSTUP_TOOLCHAIN=stable
     export CARGO_TARGET_DIR=target
     cargo test --frozen --workspace
 }
 
 package() {
-    cd "$pkgname-$pkgver"
+    cd "$pkgname-$_upstream"
     install -Dm755 target/release/tuxmaid "$pkgdir/usr/bin/tuxmaid"
     install -Dm755 target/release/tuxmaid-helper "$pkgdir/usr/lib/tuxmaid/tuxmaid-helper"
     install -Dm644 packaging/linux/io.devopen.tuxmaid.policy \

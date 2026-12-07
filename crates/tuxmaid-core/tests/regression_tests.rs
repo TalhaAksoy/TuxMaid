@@ -228,7 +228,7 @@ fn developer_clean_rejects_unrecognized_directory() {
         "the fixture must be a valid developer path so only cache recognition can reject the section",
     );
 
-    let error = DeveloperStorageCenter::clean_section(&section, None, &Cleaner::default())
+    let error = DeveloperStorageCenter::clean_section(&section, None, None, &Cleaner::default())
         .expect_err("unrecognized paths must fail closed");
     assert!(
         error.contains("no longer recognized"),

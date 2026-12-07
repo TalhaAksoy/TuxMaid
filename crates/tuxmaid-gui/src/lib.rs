@@ -3,6 +3,7 @@ pub mod app_icons;
 pub mod branding;
 pub mod fonts;
 pub mod icons;
+pub mod localize;
 pub mod modals;
 pub mod monitoring;
 pub mod renderer;
