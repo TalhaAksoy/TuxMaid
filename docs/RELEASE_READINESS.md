@@ -1,7 +1,7 @@
 # Release readiness — Phase 5 (2026-12-07)
 
 **Overall verdict: BETA CANDIDATE — not BETA READY.** Every automated criterion is met on the
-final code commit **d1ef7ae** (0.1.0-beta.1) for Ubuntu 24.04 GNOME (Wayland and X11), Fedora 45
+final code commit **ae36fce** (0.1.0-beta.1) for Ubuntu 24.04 GNOME (Wayland and X11), Fedora 45
 GNOME (Wayland, SELinux enforcing) and Arch Linux + KDE Plasma 6.8.4 (Wayland). No environment is
 BETA READY: **the only remaining blocker is human acceptance** — a person completing the
 [manual acceptance checklist](MANUAL_ACCEPTANCE_CHECKLIST.md) in the prepared acceptance VM. One
@@ -18,7 +18,7 @@ been published.
 | Privileged operations verified | ✅ | root helper in a VM with every polkit outcome; GNOME's agent (Ubuntu, Fedora) and KDE's agent (Arch + Plasma) in VMs; DNF and Zypper repository changes against the real tools |
 | Package installation, upgrade and uninstallation | ✅ | 8/8 container lifecycles, Arch upgrade/uninstall in the KDE VM, beta.1 → 0.1.0 upgrade order with apt, dnf and pacman ([PACKAGING_VERIFICATION](PACKAGING_VERIFICATION.md)) |
 | AppImage through FUSE, no privileged helper from it | ✅ | GNOME and KDE VMs |
-| Dependency audit and final CI | ✅ | `cargo deny check` and both gates green, CI run 47783918086 on d1ef7ae |
+| Dependency audit and final CI | ✅ | `cargo deny check` and both gates green, CI run 47809226848 on ae36fce |
 | GUI on real desktops | ⚠️ partly | runs in all four desktop VMs; Turkish/light at 125 %/150 % with Tab focus on X11 (screenshots); **no person-driven pass**; fractional scaling on Wayland and Orca not run |
 | Acceptable performance | ✅ | [PERFORMANCE](PERFORMANCE.md) |
 | Accurate documentation and explicit limitations | ✅ | this update; [KNOWN_LIMITATIONS](KNOWN_LIMITATIONS.md) |

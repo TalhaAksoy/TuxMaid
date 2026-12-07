@@ -2,8 +2,8 @@
 
 ## Güncel durum — 7 Aralık 2026 (Faz 5, ilk beta adayı 0.1.0-beta.1)
 
-Repo: `github.com/TalhaAksoy/TuxMaid` (**public**, dal `main`). Son kod adayı: `d1ef7ae` (CI
-47783918086 yeşil). Hiçbir sürüm, etiket ya da paket yayımlanmadı. Ayrıntılı rapor:
+Repo: `github.com/TalhaAksoy/TuxMaid` (**public**, dal `main`). Son kod adayı: `ae36fce` (CI
+47809226848 yeşil). Hiçbir sürüm, etiket ya da paket yayımlanmadı. Ayrıntılı rapor:
 [PHASE5_FINAL_REPORT](PHASE5_FINAL_REPORT.md).
 
 - **Karar: BETA ADAYI, henüz BETA READY değil.** Dört ortamda bütün otomatik kriterler sağlandı:
@@ -28,6 +28,9 @@ Repo: `github.com/TalhaAksoy/TuxMaid` (**public**, dal `main`). Son kod adayı: 
   - Çöp Kutusu meta verisi silinemeyince işlem "başarısız" sayılıyordu; artık "kısmen
     tamamlandı" olarak bildiriliyor.
   - İşlem Geçmişi kısmi sonucu "atlandı" gösteriyordu.
+  - Silme sırasında başka bir program bir dosyayı kaldırınca bütün öğe "başarısız"
+    sayılıyordu; artık o dosya ağaçtan çıkmış kabul ediliyor.
+  - `serde_json` için aynı gün iki güvenlik bildirimi yayımlandı; 1.0.157'ye yükseltildi.
   - Kabul listesi ve test verilerinde hatalar vardı.
 - **Doğrulanamayanlar:**
   - SMART öz testi çalıştırılmadı (onay gerekiyor);

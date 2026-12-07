@@ -9,8 +9,8 @@ Summary of the phase: [PHASE5_FINAL_REPORT](PHASE5_FINAL_REPORT.md).
 | | Commit | Content |
 |---|---|---|
 | Phase 5 baseline | dae5a77 | end of Phase 4 (code of 358300b) |
-| **Final code candidate** | **d1ef7ae** | every run below used this commit's code and packages |
-| Documentation after it | the commit adding PHASE5_FINAL_REPORT | documents and one guest-side VM script (`scripts/vm/vm-zypper-check.sh`, the concurrency expectation); no application, helper, packaging or test code |
+| **Final code candidate** | **ae36fce** | every run below used this commit's code and packages |
+| Documentation after it | the commit recording these results | documents only; no change to crates, packaging, scripts or Cargo files |
 
 ## Host protection (P0)
 
@@ -20,13 +20,13 @@ desktop tests ran only in disposable QEMU VMs (overlay per run, cleanup by PID a
 package tests and the distribution matrix in unprivileged, per-run named containers. No host
 package, service, mount or loop device was touched; processes were stopped only by their own PID.
 
-## What was run on d1ef7ae
+## What was run on ae36fce
 
 | Area | Check | Result | Details |
 |---|---|---|---|
-| Gates | fmt, clippy `-D warnings`, test, release build | pass; 521 / 0 / 36 | [TEST_REPORT](TEST_REPORT.md) |
-| Isolation | `scripts/test-isolated.sh` | 521 / 0 / 36 | TEST_REPORT |
-| CI | GitHub Actions run 47783918086 | green (two Ubuntu gates, `cargo deny`) | — |
+| Gates | fmt, clippy `-D warnings`, test, release build | pass; 524 / 0 / 36 | [TEST_REPORT](TEST_REPORT.md) |
+| Isolation | `scripts/test-isolated.sh` | 524 / 0 / 36 | TEST_REPORT |
+| CI | GitHub Actions run 47809226848 | green (two Ubuntu gates, `cargo deny`) | — |
 | Ignored tests | 35 of 36 run, all pass; SMART self-test not run | pass | TEST_REPORT |
 | Filesystems | Arch VM: ext4, Btrfs; XFS, vfat, tmpfs, ramfs probes | ext4 9/9, Btrfs 11/11, reviewed trees on every probe (ramfs refused) | TEST_REPORT |
 | S6 | reviewed-tree regression tests, kill -9 mid-walk, concurrent writers | pass | PHASE5_FINAL_REPORT |
@@ -35,7 +35,7 @@ package, service, mount or loop device was touched; processes were stopped only 
 | Desktops | Ubuntu 24.04 GNOME Wayland and X11, Fedora 45 GNOME Wayland, Arch + KDE Plasma 6.8.4 Wayland, with the desktop's own polkit agent | every scenario passes | [SUPPORTED_PLATFORMS](SUPPORTED_PLATFORMS.md) |
 | Zypper | openSUSE Tumbleweed VM, real Zypper | every scenario passes | SUPPORTED_PLATFORMS |
 | Packages | 5 formats built, linted, checksummed; 8 lifecycles; upgrade order to 0.1.0 | 8/8; upgrades | [PACKAGING_VERIFICATION](PACKAGING_VERIFICATION.md) |
-| Distributions | 7 containers | 6 pass (521 / 0 / 36 each); Leap 15.6 could not run (its repositories did not answer) | [COMPATIBILITY](COMPATIBILITY.md) |
+| Distributions | 7 containers | 6 pass (524 / 0 / 36 each); Leap 15.6 could not run (its repositories did not answer) | [COMPATIBILITY](COMPATIBILITY.md) |
 | Acceptance environment | `scripts/acceptance-vm.sh selfcheck` on Ubuntu GNOME and Arch + Plasma; discovery test of the test data | pass | [KABUL_REHBERI](KABUL_REHBERI.md) |
 
 ## Automated versus human verification
@@ -50,5 +50,5 @@ and a read-only state check; its result columns are empty.
 ## Feature freeze
 
 No feature was added in Phase 5. Changes were fixes (S6, F7b reporting, Zypper signature rule,
-RPM dependency, helper backup names), translations of existing messages (U6), test and VM
+RPM dependency, helper backup names, entries vanishing mid-walk, serde_json advisories), translations of existing messages (U6), test and VM
 infrastructure, packaging version, and documentation.

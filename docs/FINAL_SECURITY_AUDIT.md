@@ -188,7 +188,7 @@ S5, S7 and U6 above (S6 was fixed in Phase 5). In addition:
   verified 30/30), not by a lock;
 - backups in `/var/lib/tuxmaid/backups` are not removed when the package is uninstalled.
 
-## Phase 5 addendum (2026-12-07, candidate d1ef7ae)
+## Phase 5 addendum (2026-12-07, candidate ae36fce)
 
 | ID | Severity | Finding | Status |
 |---|---|---|---|
@@ -197,6 +197,8 @@ S5, S7 and U6 above (S6 was fixed in Phase 5). In addition:
 | P5-2 | medium (supply-chain safety) | Zypper repositories were judged by `gpgcheck` only; a repository with package signature checks off could be enabled | **Fixed**: refused when the effective or the file's own `gpgcheck`/`pkg_gpgcheck` is off |
 | P5-3 | low | Two helpers in the same second chose the same backup name; the second refused its change (fail-closed) | **Fixed** (name claimed by the exclusive write) |
 | P5-4 | low | Identical repository requests sent at once can both pass their check; both succeed with the end state both reviewed | Documented (no data or safety impact) |
+| P5-5 | medium (dependency) | `serde_json` 1.0.154: RUSTSEC-2026-0649 (RawValue from a Map skipped validation) and RUSTSEC-2026-0650 (stack overflow parsing a Value), published 2026-12-07 | **Fixed**: 1.0.157; `cargo deny` green |
+| P5-6 | low (availability) | A folder removal failed whole when another program removed an entry between listing and measuring it | **Fixed**: a vanished entry is no longer part of the tree (regression tests through a test-only seam) |
 | F7b | low | Metadata cleanup failure counted as failed deletion | **Fixed** (partial result) |
 | U6 | medium (wording) | English messages for Turkish users | Partly fixed (TuxMaid's own result messages explained, original kept) |
 

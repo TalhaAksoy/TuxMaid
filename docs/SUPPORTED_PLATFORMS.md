@@ -1,6 +1,6 @@
 # Supported platforms — Phase 5 beta candidate (0.1.0-beta.1)
 
-Every result below is from commit **d1ef7ae** (2026-12-07) unless a row says otherwise. Results
+Every result below is from commit **ae36fce** (2026-12-07) unless a row says otherwise. Results
 from older commits are not counted for this candidate. "Verified" means the check was run; what
 was not run is listed as not verified. **No person has tested this candidate.**
 
@@ -15,7 +15,7 @@ was not run is listed as not verified. **No person has tested this candidate.**
 
 ## Per environment
 
-| Environment (exact versions in the VM) | Build + 521 tests | Package install → upgrade → uninstall | Desktop session | Polkit with the desktop's agent | Label |
+| Environment (exact versions in the VM) | Build + 524 tests | Package install → upgrade → uninstall | Desktop session | Polkit with the desktop's agent | Label |
 |---|---|---|---|---|---|
 | **Ubuntu 24.04.5, GNOME Shell 46.0, Wayland** | ✅ container | ✅ deb | ✅ VM | ✅ every scenario | **BETA CANDIDATE** |
 | **Ubuntu 24.04.5, GNOME Shell 46.0, X11** | ✅ container | ✅ deb | ✅ VM | ✅ every scenario | **BETA CANDIDATE** |
@@ -32,7 +32,7 @@ The VM desktops are cloud images with the desktop added, not the distributions' 
 The real-filesystem suite (ext4, Btrfs, XFS, vfat, tmpfs, ramfs), Snapper and helper-verb suites
 run in an Arch guest.
 
-## Desktop VM scenarios (scripts/test-vm-desktop.sh, packages of d1ef7ae)
+## Desktop VM scenarios (scripts/test-vm-desktop.sh, packages of ae36fce)
 
 The VM user's password is throwaway and typed only into the desktop's own agent.
 

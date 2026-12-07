@@ -88,18 +88,18 @@ The packages and the archive install a small root helper
 
 ## Artifacts
 
-Built from commit `d1ef7ae`. The `SHA256SUMS` file holds exactly these lines:
+Built from commit `ae36fce`. The `SHA256SUMS` file holds exactly these lines:
 
 ```
-a0b0591b1204537829928206b7c47b8c6480823ac7abc2468f6e40c38e1af44d  tuxmaid-0.1.0beta1-1-x86_64.pkg.tar.zst
-78eb0cb5b9f7a1ff7290b3206da4bc0e6a355ebcafe159dbeca45360d054a49f  tuxmaid_0.1.0-beta.1_amd64.deb
-99a088f83ebf0cfd29261846f4744b6ffbd36db2f68f809e625479aee82a4574  tuxmaid-0.1.0~beta.1-1.fc45.x86_64.rpm
-9c7b76127f84876191fb044ffefb4cc6bf8c67add2da1be17fed051241a68cc3  TuxMaid-0.1.0-beta.1-x86_64.AppImage
-5fa30d8927344e3bc555f6fed3790110c0fe7b68be5928b2981af35dc395a6fe  tuxmaid-0.1.0-beta.1-x86_64.tar.gz
-74236a70568ee2a07f618e2e508c313db1a95f6d26c914fb93b23dcaaa143008  tuxmaid-0.1.0-beta.1.tar.gz
+ce706e6a9d1e7bb07b741600e54b5cf27ce09e3a416f06ab2b1f6ab75ba4774e  tuxmaid-0.1.0beta1-1-x86_64.pkg.tar.zst
+31e1b12fc4e582fb9a282c0c40dbb822aedb47278caa37f36974fdd757164af3  tuxmaid_0.1.0-beta.1_amd64.deb
+01da861673eb5fd96991920d3b6fbe6b700572071f384d6be9e39cf8e183914b  tuxmaid-0.1.0~beta.1-1.fc45.x86_64.rpm
+14c2d87bcb305dfc917335a61f208e43b1d9aa80fb5b2eef0ddccbeeb3679d90  TuxMaid-0.1.0-beta.1-x86_64.AppImage
+ca438cf321b980fd425ed922f992a390724ff0eab6dea21daf530623f664d897  tuxmaid-0.1.0-beta.1-x86_64.tar.gz
+b63153b6d41996f42b900dee56ea362237c643038ce1ca72e2583dae0644af49  tuxmaid-0.1.0-beta.1.tar.gz
 ```
 
-The last file is the source: `git archive --prefix=tuxmaid-0.1.0-beta.1/` of `d1ef7ae`, which
+The last file is the source: `git archive --prefix=tuxmaid-0.1.0-beta.1/` of `ae36fce`, which
 reproduces this checksum. The packages are not signed; verify the checksum before installing. The
 package maintainer field is still the placeholder `DevOpen.io <maintainer@devopen.invalid>` and
 must be replaced with a real contact before publishing.

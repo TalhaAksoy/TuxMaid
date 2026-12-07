@@ -1,20 +1,20 @@
 # Packaging verification — Phase 5 beta candidate (0.1.0-beta.1)
 
-Every package below was built from commit **d1ef7ae** (version 0.1.0-beta.1) by
+Every package below was built from commit **ae36fce** (version 0.1.0-beta.1) by
 `scripts/build-packages.sh`, in unprivileged disposable containers, from a `git archive` of that
 commit (source tarball `tuxmaid-0.1.0-beta.1.tar.gz`, sha256
-`74236a70568ee2a07f618e2e508c313db1a95f6d26c914fb93b23dcaaa143008`).
+`b63153b6d41996f42b900dee56ea362237c643038ce1ca72e2583dae0644af49`).
 **Nothing was published**: no release, no tag, no upload to any repository.
 
 ## Artifacts and checksums (2026-12-07)
 
 | Format | File | Built in | SHA-256 |
 |---|---|---|---|
-| Arch | `tuxmaid-0.1.0beta1-1-x86_64.pkg.tar.zst` | `archlinux:latest`, makepkg with `check()` (whole suite) | `a0b0591b1204537829928206b7c47b8c6480823ac7abc2468f6e40c38e1af44d` |
-| Debian/Ubuntu | `tuxmaid_0.1.0-beta.1_amd64.deb` (package version `0.1.0~beta.1-1`) | `ubuntu:22.04`, dpkg-deb | `78eb0cb5b9f7a1ff7290b3206da4bc0e6a355ebcafe159dbeca45360d054a49f` |
-| Fedora | `tuxmaid-0.1.0~beta.1-1.fc45.x86_64.rpm` | `fedora:latest` (45), rpmbuild with `%check` (whole suite) | `99a088f83ebf0cfd29261846f4744b6ffbd36db2f68f809e625479aee82a4574` |
-| AppImage | `TuxMaid-0.1.0-beta.1-x86_64.AppImage` | `ubuntu:22.04`, appimagetool 1.9.0, type2 runtime 20251108 | `9c7b76127f84876191fb044ffefb4cc6bf8c67add2da1be17fed051241a68cc3` |
-| Archive | `tuxmaid-0.1.0-beta.1-x86_64.tar.gz` | `ubuntu:22.04` | `5fa30d8927344e3bc555f6fed3790110c0fe7b68be5928b2981af35dc395a6fe` |
+| Arch | `tuxmaid-0.1.0beta1-1-x86_64.pkg.tar.zst` | `archlinux:latest`, makepkg with `check()` (whole suite) | `ce706e6a9d1e7bb07b741600e54b5cf27ce09e3a416f06ab2b1f6ab75ba4774e` |
+| Debian/Ubuntu | `tuxmaid_0.1.0-beta.1_amd64.deb` (package version `0.1.0~beta.1-1`) | `ubuntu:22.04`, dpkg-deb | `31e1b12fc4e582fb9a282c0c40dbb822aedb47278caa37f36974fdd757164af3` |
+| Fedora | `tuxmaid-0.1.0~beta.1-1.fc45.x86_64.rpm` | `fedora:latest` (45), rpmbuild with `%check` (whole suite) | `01da861673eb5fd96991920d3b6fbe6b700572071f384d6be9e39cf8e183914b` |
+| AppImage | `TuxMaid-0.1.0-beta.1-x86_64.AppImage` | `ubuntu:22.04`, appimagetool 1.9.0, type2 runtime 20251108 | `14c2d87bcb305dfc917335a61f208e43b1d9aa80fb5b2eef0ddccbeeb3679d90` |
+| Archive | `tuxmaid-0.1.0-beta.1-x86_64.tar.gz` | `ubuntu:22.04` | `ca438cf321b980fd425ed922f992a390724ff0eab6dea21daf530623f664d897` |
 
 (The rpm build also leaves `-debuginfo` and `-debugsource` packages; they are not part of the
 candidate.) The Phase 4 packages of 358300b (version 0.1.0) are kept in `build/packages-358300b`
@@ -47,7 +47,7 @@ and were used only for the upgrade-order check below.
 - AppImage runtime: release `20251108`, sha256 `2fca8b44…260d`, the digest GitHub publishes; the
   moving "continuous" runtime is never fetched.
 - Rust dependencies: `cargo build --locked`; `cargo deny check` (advisories, licences, sources) is
-  green on d1ef7ae in CI (run 47783918086). `Cargo.lock` is used with `--locked` in every build.
+  green on ae36fce in CI (run 47809226848). `Cargo.lock` is used with `--locked` in every build.
 
 ## Privileged helper per format
 

@@ -8,7 +8,7 @@ dosyasındadır.
 
 ## 1. Test ortamını başlatma
 
-Bu adayın VM imajları ve `d1ef7ae` paketleri `build/` altında hazır. Depo klasöründe tek komut
+Bu adayın VM imajları ve `ae36fce` paketleri `build/` altında hazır. Depo klasöründe tek komut
 yeterli:
 
 ```sh

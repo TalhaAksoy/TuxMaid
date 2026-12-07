@@ -68,24 +68,24 @@ window for roughly 0.7 s; the scan that found the folder has just read the same 
 4 000 000 entries is refused at review. Scans, monitoring and start-up are unchanged (no code on
 those paths changed); they were not measured again.
 
-## Phase 5 re-run on d1ef7ae (2026-12-07, idle machine)
+## Phase 5 re-run on ae36fce (2026-12-07, idle machine)
 
-| Metric | Phase 4 | Phase 5 |
+| Metric | Phase 4 | Phase 5 (ae36fce) |
 |---|---|---|
-| Analyzer, synthetic tree (200 000 files) | 763 000 files/s | 709 000 files/s (282 ms) |
-| Analyzer cancellation latency (7 runs) | median 9.1 ms, max 9.7 ms | median 10.1 ms, max 11.7 ms |
-| Treemap of the real home | 18.1 s (484 GB); cancel 190 ms | 22.4 s (497 GB); cancel 192 ms |
+| Analyzer, synthetic tree (200 000 files) | 763 000 files/s | 702 000 files/s (285 ms) |
+| Analyzer cancellation latency (7 runs) | median 9.1 ms, max 9.7 ms | median 10.1 ms, max 10.5 ms |
+| Treemap of the real home | 18.1 s (484 GB); cancel 190 ms | 24.3 s (505 GB); cancel 188 ms |
 | Large & old files / Smart Clean scan of the real home | 0.5 s / 0.4 s | 0.4 s / 0.4 s (53 items) |
-| Duplicates, 2 000 files, 500 MiB | 0.31–0.32 s | 0.31 s |
+| Duplicates, 2 000 files, 500 MiB | 0.31–0.32 s | 0.30 s |
 | Memory after 20 repeated scans | +1.2 MiB | +1.2 MiB |
 | Packages table, 20 000 rows | 0.28 ms per frame | 0.29 ms per frame |
-| Slowest first frame of a view | 1.33 ms (Settings) | 1.64 ms (Settings) |
-| Navigation through every view, 60 rounds | 26 984 → 30 664 KiB, flat over the last 10 rounds | 23 632 → 33 268 KiB; 30 680 KiB at round 50, then a step of 2.6 MiB in the last 10 rounds |
+| Slowest first frame of a view | 1.33 ms (Settings) | 1.47 ms (Settings) |
+| Navigation through every view, 60 rounds | 26 984 → 30 664 KiB, flat over the last 10 rounds | 23 760 → 29 792 KiB; 29 240 KiB from round 10 to 40 |
 
-No code on the scan, monitoring, rendering or start-up paths changed in Phase 5 except the
-status banner's text; the differences are within run-to-run variation of this machine (the home
-folder also grew by 13 GB). The navigation step in the last rounds is recorded as measured; the
-long monitoring runs were not repeated (no monitoring code changed). Start-up was not re-measured.
+No code on the scan, monitoring, rendering or start-up paths changed in Phase 5 except the status
+banner's text; the differences are within run-to-run variation of this machine (the home folder
+also grew by 21 GB). An intermediate run on d1ef7ae showed a 2.6 MiB step in the last navigation
+rounds that did not recur. The long monitoring runs and start-up were not repeated.
 
 ## eframe/egui 0.31 → 0.38 upgrade (same machine, same script, minutes apart)
 

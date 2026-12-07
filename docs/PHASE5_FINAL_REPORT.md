@@ -8,12 +8,23 @@ Date: 2026-12-07. Every result below is from an actual run; nothing marked as pa
 | | Commit | Content |
 |---|---|---|
 | Phase 5 baseline | `dae5a77` | Phase 4 final HEAD (code of 358300b) |
-| **Final code candidate** | **`d1ef7ae`** | every crate, packaging file and test of the candidate; CI run 47783918086 green |
-| Documentation after it | the commit adding this report | documents and one guest-side VM script (`scripts/vm/vm-zypper-check.sh`: the concurrency expectation) — no change to `crates/`, `packaging/`, `Cargo.toml` or `Cargo.lock` |
+| **Final code candidate** | **`ae36fce`** | every crate, packaging file and test of the candidate; CI run 47809226848 green |
+| Documentation after it | the commit recording these results | documents only — no change to `crates/`, `packaging/`, `scripts/`, `Cargo.toml` or `Cargo.lock` |
 
-Intermediate Phase 5 commits: `fe97445` (S6, U6, version), `c898328` (VMs, F7b, docs), `4065f29`
-(Zypper signature, RPM pkexec), `c02d85a` (helper backup names), `d1ef7ae` (partial results in
-History and Developer Storage, Zypper fail-closed, test fixes).
+Intermediate Phase 5 commits:
+
+| Commit | Content |
+|---|---|
+| `fe97445` | S6, U6, version |
+| `c898328` | VMs, F7b, docs |
+| `4065f29` | Zypper signature check, RPM requires pkexec |
+| `c02d85a` | helper backup names |
+| `d1ef7ae` | partial results in History and Developer Storage, Zypper fail-closed, test fixes; fully verified, then superseded |
+| `2486889`, `829544a` | records and acceptance-VM display/keyboard |
+| `9b8cb5d` | serde_json 1.0.157 for two advisories published that day; superseded during its matrix |
+| `ae36fce` | an entry vanishing mid-walk no longer fails a removal |
+
+Every result below is from `ae36fce`.
 
 ## Confirmed defects and fixes
 
@@ -29,6 +40,8 @@ History and Developer Storage, Zypper fail-closed, test fixes).
 | 8 | Acceptance checklist wrong: Smart Clean caches are deleted permanently, not moved to the Trash; an `.AppImage` is not a Smart Downloads installer; the large test file was below the default 500 MiB | review and a discovery test | checklist and test data corrected | `acceptance_fixture_tests.rs` |
 | 9 | Documentation claimed more than verified: the dGPU "does not stay awake", "only SIGTERM", per-user install with system changes | review | corrected | — |
 | 10 | U6 (partly): TuxMaid's own result messages reached Turkish users in English | Phase 4 limitation | explained in Turkish, original kept as "Teknik ayrıntı" | `localize.rs` tests, Turkish GUI workflow test |
+| 11 | `serde_json` 1.0.154 affected by RUSTSEC-2026-0649 and RUSTSEC-2026-0650 (published on 2026-12-07, after the d1ef7ae audit passed); the root helper parses requests from an unprivileged user | `cargo deny` in CI | updated to 1.0.157; the audit is not weakened | `cargo deny check` in CI |
+| 12 | A folder removal failed whole when another program removed or renamed an entry between listing and measuring it (pre-existing in the precheck, since Phase 3) | the concurrent-writer test failed once in the Ubuntu 24.04 container under load | a vanished entry or sub-folder is no longer part of the tree; the root vanishing is still an error | three tests through a test-only seam; the precheck test fails without the fix; 36 of 36 stress runs pass |
 
 ## S6 resolution
 
@@ -88,7 +101,7 @@ There are no open critical, high or medium safety findings
 Environment: **Arch Linux with KDE Plasma 6.8.4 (Wayland, kernel 7.3.7, pkexec 128)** in a
 disposable VM, not CachyOS (CachyOS publishes no cloud image).
 
-On `d1ef7ae` the following were verified with KDE's real polkit agent:
+On `ae36fce` the following were verified with KDE's real polkit agent:
 
 - native Wayland window (libwayland-client loaded);
 - KDE taskbar icon;
@@ -114,7 +127,7 @@ test VMs disable the lockout, and the cause was not determined.
 openSUSE Tumbleweed (zypper 1.14.102, libzypp 17.38.17, SELinux enforcing) in a disposable VM. The
 requests came from a real login session (`unconfined_t`) with polkit rules instead of an agent.
 
-The following were verified on `d1ef7ae`:
+The following were verified on `ae36fce`:
 
 - listing (the helper's before/after check);
 - enabling exactly one repository, with a byte-identical backup;
@@ -132,27 +145,28 @@ TuxMaid result.
 **Zypper repository mutations stay enabled**, verified as above. openSUSE has no package, so its
 environment label stays ALPHA READY.
 
-## Test results and skips (d1ef7ae)
+## Test results and skips (ae36fce)
 
 | Check | Result |
 |---|---|
-| Distribution containers | Ubuntu 24.04, 22.04, Debian 12, Fedora, Tumbleweed, Arch: 521 / 0 / 36 each. **Leap 15.6 not run** (its repositories did not answer, twice) |
+| Distribution containers | Ubuntu 24.04, 22.04, Debian 12, Fedora, Tumbleweed, Arch: 524 / 0 / 36 each. **Leap 15.6 not run** (its repositories did not answer, twice) |
 | fmt, clippy `-D warnings`, release build | pass |
-| `cargo test --workspace` | **521 passed, 0 failed, 36 ignored** |
-| `scripts/test-isolated.sh` | 521 / 0 / 36 |
-| CI run 47783918086 (two Ubuntu gates, `cargo deny`) | green |
+| `cargo test --workspace` | **524 passed, 0 failed, 36 ignored** |
+| `scripts/test-isolated.sh` | 524 / 0 / 36 |
+| CI run 47809226848 (two Ubuntu gates, `cargo deny`) | green |
 | Ignored tests run | 35 of 36. Filesystem tests: ext4 9/9 (Btrfs-only skipped) and Btrfs 11/11 in the VM. Helper, services and user-manager tests in the VM. Host read-only tests: 8. Race: 9 000 and 30 000 runs, the decoy never lost. Performance tests: see below. **SMART self-test not run** (real drive; owner approval needed) |
 | VM suites | filesystems ext4/Btrfs pass; snapshots 0 failures; system services every phase |
 
 ## Package verification
 
-The five formats were built from `d1ef7ae` in unprivileged containers, with linters and checksums
+The five formats were built from `ae36fce` in unprivileged containers, with linters and checksums
 ([PACKAGING_VERIFICATION](PACKAGING_VERIFICATION.md)):
 
 - RPM `%check` and Arch `check()` ran the whole suite.
 - Install → launch → refuse root → upgrade → uninstall: see PACKAGING_VERIFICATION.
 - Real upgrade from beta.1 to the Phase 4 `0.1.0` packages: apt, dnf and pacman each report an
   upgrade.
+- `SHA256SUMS` and the source tarball: the source reproduces from `git archive` of `ae36fce`.
 - AppImage through FUSE on GNOME (Fedora, Ubuntu) and KDE.
 
 ## Performance
@@ -162,15 +176,16 @@ The S6 cost is as above. The performance tests were run again on the idle machin
 
 | Measurement | Result |
 |---|---|
-| Analyzer | 709k files/s |
+| Analyzer | 702k files/s |
 | Cancellation | 10.1 ms median |
-| Duplicates | 0.31 s |
+| Duplicates | 0.30 s |
 | Memory after repeated scans | +1.2 MiB |
 | Packages table, 20k rows | 0.29 ms per frame |
+| Navigation memory | flat (29 240 KiB from round 10 to 40, 29 792 KiB at round 60) |
 
-The navigation memory grew 2.6 MiB in the last 10 of 60 rounds; Phase 4 was flat there. This is
-recorded and not explained. Start-up and the long monitoring runs were not repeated; no code on
-those paths changed.
+A run on d1ef7ae had shown a 2.6 MiB step in the last rounds; on ae36fce, with no change on that
+path, it was flat, so the step is attributed to run-to-run variation. Start-up and the long
+monitoring runs were not repeated; no code on those paths changed.
 
 **Usability finding:** at 150 % scaling on a 1280×800 screen the minimum window (960×640 logical)
 is larger than the screen. It is documented in KNOWN_LIMITATIONS and planned after the beta.

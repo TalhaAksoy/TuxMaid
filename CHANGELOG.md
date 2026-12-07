@@ -25,6 +25,9 @@ All notable changes to TuxMaid are documented here. The format follows
 - Zypper: a repository whose package signature checks are off (effective or in its file) is never
   enabled. The RPM requires `/usr/bin/pkexec` (a separate package on openSUSE). Two helpers in the
   same second no longer collide on a backup name.
+- A folder removal no longer fails when another program removes or renames an entry while it is
+  checked or removed (a vanished entry is no longer part of the tree).
+- `serde_json` 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650).
 - Verification: KDE Plasma desktop VM (Arch Linux), openSUSE Tumbleweed Zypper VM, AppImage through
   FUSE, a disposable acceptance VM with test data for the owner's manual checklist
   (`scripts/acceptance-vm.sh`, docs/KABUL_REHBERI.md), GitHub issue templates, draft release notes.

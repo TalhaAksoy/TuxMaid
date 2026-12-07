@@ -10,7 +10,7 @@ system and checked the listed behaviour; everything else is **unverified**, not 
 |---|---|---|---|
 | CachyOS (Arch-based), kernel 7.3.7-2-cachyos, KDE Plasma, **Wayland**, Btrfs root, Intel UHD (Raptor Lake) + NVIDIA RTX 4060 Max-Q, x86_64 | 2026-12-06 | 0.1.0-dev | Build; launch; Smart Clean scan with real data; Settings capability detection; process sampler; renderer opens no `/dev/nvidia*`; automated test suites |
 
-## Distribution matrix (2026-12-07, commit d1ef7ae — the Phase 5 final candidate)
+## Distribution matrix (2026-12-07, commit ae36fce — the Phase 5 final candidate)
 
 `scripts/test-distros.sh` ran every row in a clean, unprivileged container of that distribution's
 image, with rustup's stable Rust 1.100.1: `cargo build --release`, `cargo test --workspace`, the
@@ -21,17 +21,17 @@ graphical sessions and polkit are covered by the VMs in [SUPPORTED_PLATFORMS](SU
 
 | Distribution (image) | glibc | Build | Tests | Package inventory (real DB) | Host checks |
 |---|---|---|---|---|---|
-| Ubuntu 24.04 | 2.39 | ✅ | ✅ 521 passed, 0 failed, 36 ignored | ✅ dpkg: 164 packages, 33 essential | 4 passed; Flatpak and Snap skipped (not installed) |
-| Ubuntu 22.04 | 2.35 | ✅ | ✅ 521 / 0 / 36 | ✅ dpkg: 160, 33 essential | 4 passed, 2 skipped |
-| Debian 12 | 2.36 | ✅ | ✅ 521 / 0 / 36 | ✅ dpkg: 159, 32 essential | 4 passed, 2 skipped |
-| Fedora (latest, fc45) | 2.44 | ✅ | ✅ 521 / 0 / 36 | ✅ rpm: 168, 8 essential; libdnf5 cache found | 4 passed, 2 skipped |
-| openSUSE Tumbleweed | 2.44 | ✅ | ✅ 521 / 0 / 36 | ✅ rpm: 153, 7 essential | 4 passed, 2 skipped |
-| openSUSE Leap 15.6 | — | **not run on d1ef7ae**: twice, the container stopped at 0 % CPU in `zypper refresh`/install of its build tools (the image's repository mirrors did not answer); removed after 47 and 12 minutes. Passed on 358300b (Phase 4) | — | — | — |
-| Arch Linux (latest) | 2.44 | ✅ | ✅ 521 / 0 / 36 | ✅ pacman: 140, 28 essential | 4 passed, 2 skipped |
-| CachyOS (reference machine, host) | 2.44 | ✅ | ✅ 521 / 0 / 36 (host and bubblewrap) | ✅ pacman, plus the repository and Docker/journal read-only tests | — |
+| Ubuntu 24.04 | 2.39 | ✅ | ✅ 524 passed, 0 failed, 36 ignored | ✅ dpkg: 164 packages, 33 essential | 4 passed; Flatpak and Snap skipped (not installed) |
+| Ubuntu 22.04 | 2.35 | ✅ | ✅ 524 / 0 / 36 | ✅ dpkg: 160, 33 essential | 4 passed, 2 skipped |
+| Debian 12 | 2.36 | ✅ | ✅ 524 / 0 / 36 | ✅ dpkg: 159, 32 essential | 4 passed, 2 skipped |
+| Fedora (latest, fc45) | 2.44 | ✅ | ✅ 524 / 0 / 36 | ✅ rpm: 168, 8 essential; libdnf5 cache found | 4 passed, 2 skipped |
+| openSUSE Tumbleweed | 2.44 | ✅ | ✅ 524 / 0 / 36 | ✅ rpm: 153, 7 essential | 4 passed, 2 skipped |
+| openSUSE Leap 15.6 | — | **not run on ae36fce**: on three attempts (two on d1ef7ae, one on ae36fce) the container stopped at 0 % CPU in `zypper refresh`/install of its build tools (the image's repository mirrors did not answer) and was removed by its own name. Passed on 358300b (Phase 4), which does not count for this candidate | — | — | — |
+| Arch Linux (latest) | 2.44 | ✅ | ✅ 524 / 0 / 36 | ✅ pacman: 140, 28 essential | 4 passed, 2 skipped |
+| CachyOS (reference machine, host) | 2.44 | ✅ | ✅ 524 / 0 / 36 (host and bubblewrap) | ✅ pacman, plus the repository and Docker/journal read-only tests | — |
 
 CI builds and tests every push on GitHub's ubuntu-24.04 and ubuntu-22.04 runners (green on
-d1ef7ae, run 47783918086).
+ae36fce, run 47809226848).
 
 ## Target matrix (superseded by SUPPORTED_PLATFORMS)
 
