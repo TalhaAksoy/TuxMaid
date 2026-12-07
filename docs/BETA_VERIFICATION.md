@@ -35,7 +35,7 @@ package, service, mount or loop device was touched; processes were stopped only 
 | Desktops | Ubuntu 24.04 GNOME Wayland and X11, Fedora 45 GNOME Wayland, Arch + KDE Plasma 6.8.4 Wayland, with the desktop's own polkit agent | every scenario passes | [SUPPORTED_PLATFORMS](SUPPORTED_PLATFORMS.md) |
 | Zypper | openSUSE Tumbleweed VM, real Zypper | every scenario passes | SUPPORTED_PLATFORMS |
 | Packages | 5 formats built, linted, checksummed; 8 lifecycles; upgrade order to 0.1.0 | 8/8; upgrades | [PACKAGING_VERIFICATION](PACKAGING_VERIFICATION.md) |
-| Distributions | 7 containers | see [COMPATIBILITY](COMPATIBILITY.md) | COMPATIBILITY |
+| Distributions | 7 containers | 6 pass (521 / 0 / 36 each); Leap 15.6 could not run (its repositories did not answer) | [COMPATIBILITY](COMPATIBILITY.md) |
 | Acceptance environment | `scripts/acceptance-vm.sh selfcheck` on Ubuntu GNOME and Arch + Plasma; discovery test of the test data | pass | [KABUL_REHBERI](KABUL_REHBERI.md) |
 
 ## Automated versus human verification

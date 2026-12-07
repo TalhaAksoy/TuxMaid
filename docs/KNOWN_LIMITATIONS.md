@@ -48,7 +48,10 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
 
 - A permanent folder removal deletes only what the review recorded. Files added or replaced after
   the review, and the folders holding them, are kept; the item is reported as "partially
-  completed" with the number of entries kept. (S6, fixed in Phase 5)
+  completed" with the number of entries kept. The record is of objects, not contents: a reviewed
+  file that a program rewrote in place (same file, new data) is still removed. A folder **moved to
+  the Trash** goes whole, including files added after the review; it stays restorable.
+  (S6, fixed in Phase 5)
 
 - A permanently deleted Trash item whose `.trashinfo` could not be removed afterwards is reported
   as partially completed: the item is gone, the information file stays and the message says so.
@@ -67,9 +70,12 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
   tool, a D-Bus or polkit error) and the less common TuxMaid messages are shown as they come,
   usually in English. (U6, partly fixed in Phase 5)
 - The window needs at least 960×640 logical pixels. With display scaling that is more physical
-  space: at 150 % on a 1280×800 screen (seen in the Ubuntu X11 VM) and at 125 % on a 1366×768
-  screen the window is larger than the screen and its edges fall outside it. A smaller minimum is
-  planned after the beta.
+  space: on a 1280×800 screen at 125 % and 150 % (seen in the Ubuntu X11 VM) the window is larger
+  than the usable screen area, so its edges fall under the dock or outside the screen; a 1366×768
+  screen at 125 % is too low for it as well. A smaller minimum is planned after the beta.
+- After a cleanup that only failed to remove a `.trashinfo` (partially completed), the result
+  banner also reads "0 kept (added or changed after the review)"; the explanation line under it is
+  correct. Cosmetic; to be fixed in the next candidate.
 - Some very long lists (thousands of processes or files) are drawn in full rather than
   virtualised; they stay responsive at the sizes measured in [PERFORMANCE](PERFORMANCE.md). (U8)
 

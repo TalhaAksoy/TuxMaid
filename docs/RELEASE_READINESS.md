@@ -33,7 +33,8 @@ been published.
 | Arch Linux + KDE Plasma 6.8.4 Wayland | **BETA CANDIDATE** (manual acceptance outstanding) |
 | CachyOS KDE Plasma Wayland | ALPHA READY (the Arch + Plasma VM stands in; CachyOS itself not run on this commit) |
 | Ubuntu 22.04, Debian 12 | ALPHA READY (no desktop session tested) |
-| openSUSE Tumbleweed, Leap 15.6 | ALPHA READY (no openSUSE package; Zypper verbs verified on Tumbleweed) |
+| openSUSE Tumbleweed | ALPHA READY (no openSUSE package; Zypper verbs verified) |
+| openSUSE Leap 15.6 | NOT TESTED on this candidate (its repositories did not answer) |
 | Other desktops, ARM64 | NOT TESTED |
 
 ## What turns a candidate into BETA READY

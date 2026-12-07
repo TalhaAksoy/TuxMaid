@@ -8,27 +8,33 @@ dosyasındadır.
 
 ## 1. Test ortamını başlatma
 
-Depo klasöründe (ilk kez yapılıyorsa önce paketleri ve VM imajını hazırlayın):
+Bu adayın VM imajları ve `d1ef7ae` paketleri `build/` altında hazır. Depo klasöründe tek komut
+yeterli:
 
 ```sh
-scripts/build-packages.sh                          # paketler build/packages altına
-scripts/test-vm-desktop.sh ubuntu-24.04 wayland    # GNOME imajını bir kez hazırlar
-scripts/acceptance-vm.sh start ubuntu-24.04        # GNOME (Wayland) penceresi açılır
+scripts/acceptance-vm.sh start ubuntu-24.04        # GNOME (Wayland)
+scripts/acceptance-vm.sh start archlinux-kde       # KDE Plasma (Wayland)
 ```
 
-KDE için `archlinux-kde`, X11 oturumu için sona `x11` yazın:
+X11 oturumu için komutun sonuna `x11` ekleyin. Paketleri ya da imajları sıfırdan hazırlamak
+gerekirse önce `scripts/build-packages.sh`, sonra `scripts/test-vm-desktop.sh <dağıtım> wayland`
+çalıştırılır.
 
-```sh
-scripts/test-vm-desktop.sh archlinux-kde wayland
-scripts/acceptance-vm.sh start archlinux-kde
-```
-
-- Sanal makine kendi kendine `tester` kullanıcısıyla oturum açar. Yönetici parolası
-  **`tuxmaidvm`**'dir. Bu parola yalnızca bu sanal makineye aittir; kendi parolanızı asla girmeyin.
-- Klavye düzeni Türkçe Q'dur, ikinci düzen ABD'dir.
-- İlk oturumda test verileri kendiliğinden oluşturulur ve başlangıç durumu
+- **Ekran:**
+  - QEMU'da pencere desteği varsa bir pencere açılır.
+  - Bu bilgisayardaki QEMU'da yok. VM ekranı yalnızca bu makinede `127.0.0.1:5905` adresinden VNC
+    ile açılır; KRDC ya da TigerVNC gibi bir görüntüleyiciyle bağlanın.
+  - Pencere isterseniz QEMU'nun GTK ekranını kurun (Arch: `qemu-ui-gtk`). Ne kuracağınız sizin
+    kararınız; betik bilgisayarınıza hiçbir şey kurmaz.
+- **Kullanıcı ve parola:** Sanal makine kendi kendine `tester` kullanıcısıyla oturum açar.
+  Yönetici parolası **`tuxmaidvm`**'dir. Bu parola yalnızca bu sanal makineye aittir; kendi
+  parolanızı asla girmeyin.
+- **Klavye:** Birinci düzen ABD, ikincisi Türkçe (sizin makinenizdeki sırayla aynı). Parolayı ABD
+  düzeninde yazın.
+- **Test verileri:** İlk oturumda kendiliğinden oluşturulur. Başlangıç durumu
   `~/tuxmaid-acceptance/initial-state.txt` dosyasına yazılır.
-- Pencereyi kapatmak sanal makineyi durdurur. Bir sonraki `start` kaldığınız yerden devam eder.
+- **Durdurma:** Sanal makineyi kendi menüsünden kapatın; GNOME bir onay sorabilir. Bir sonraki
+  `start` kaldığınız yerden devam eder.
 
 ## 2. Hangi paket?
 

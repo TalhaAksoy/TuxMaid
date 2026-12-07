@@ -46,10 +46,28 @@ Exact reviewed-operation contract is now enforced for permanent folder removal:
 - **Filesystems without birth times** (ramfs) refuse permanent folder removal. ext4, Btrfs, XFS,
   vfat and tmpfs were verified in the VM.
 - **No atomicity claim.** A folder removal is a sequence of single checked removals.
+- **Scope of the guarantee.** It covers object identity, not contents: a reviewed file that a
+  program rewrote in place (same inode) is still removed. A folder moved to the Trash goes whole,
+  including later additions; it stays restorable.
 - **Interrupted removal.** `kill -9` mid-walk was tested. No unreviewed file is lost, and an entry
   caught under its private name is intact (S7 guidance updated).
 - **Cost.** Removal takes about 1.8–1.9× as long. Recording takes about 0.7 µs per entry, on the
   interface thread when the review opens ([PERFORMANCE](PERFORMANCE.md)).
+
+## Partial-operation reporting (section 3)
+
+The six outcomes the brief lists are not all distinct yet. What exists:
+
+| Outcome | Status |
+|---|---|
+| Completed | its own state |
+| Partially completed | new in Phase 5: entries kept by S6, or metadata cleanup failed after the change (F7b) |
+| Cancelled | a cancelled review or a cancelled polkit dialog changes nothing and is reported as refused |
+| Refused | still shares the "failed" count with failures before any mutation; the message says which |
+| Failed before mutation | as above |
+
+Separating "refused" from "failed before mutation" is left for after the beta. S5 (an orphan
+`.trashinfo`) is documented, not detected.
 
 ## Remaining security limitations
 
@@ -167,16 +185,41 @@ empty.
 
 ## Supported distribution matrix
 
-See [SUPPORTED_PLATFORMS](SUPPORTED_PLATFORMS.md). No environment is BETA READY.
+| Environment | Verdict |
+|---|---|
+| Ubuntu 24.04 GNOME Wayland | **BETA CANDIDATE** |
+| Ubuntu 24.04 GNOME X11 | **BETA CANDIDATE** |
+| Fedora 45 GNOME Wayland (SELinux enforcing) | **BETA CANDIDATE** |
+| Arch Linux + KDE Plasma 6.8.4 Wayland | **BETA CANDIDATE** |
+| CachyOS KDE Plasma | ALPHA READY (Arch + Plasma stands in) |
+| Ubuntu 22.04, Debian 12 | ALPHA READY |
+| openSUSE Tumbleweed | ALPHA READY (Zypper verbs verified; no openSUSE package) |
+| openSUSE Leap 15.6 | NOT TESTED on this candidate (its repositories did not answer) |
+| Other desktops, ARM64 | NOT TESTED |
+| **BETA READY** | **none**: needs the manual checklist completed by a person |
+
+Evidence: [SUPPORTED_PLATFORMS](SUPPORTED_PLATFORMS.md).
 
 ## Exact remaining beta blockers
 
 1. The owner completes [MANUAL_ACCEPTANCE_CHECKLIST](MANUAL_ACCEPTANCE_CHECKLIST.md) in the
    acceptance VM of each environment to be called BETA READY, including D2 (fractional scaling on
    GNOME Wayland, not automated) and D6 (Orca, not run).
-2. The owner enables GitHub's private vulnerability reporting (Settings → Code security). SECURITY
-   and the issue templates point there, and it is off today. This is a repository setting, which
-   this work does not change.
+2. Before publishing, two settings that this work does not change:
+   - enable GitHub's private vulnerability reporting (Settings → Code security), where SECURITY.md
+     and the issue templates send security reports; it is off today;
+   - replace the packages' placeholder maintainer, `DevOpen.io <maintainer@devopen.invalid>`.
+
+## Decisions for the owner
+
+- **Minimum window on small scaled screens.** At 125 %/150 % on a 1280×800 screen the window is
+  larger than the screen. It was deferred because the brief names 960×640 as the minimum. A fix
+  means a new candidate and a full re-run of the matrix.
+- **Two identical Zypper requests at once both succeed.** The VM check first expected at most one
+  to apply. It was relaxed to the observed behaviour: the final state is the one both reviewed,
+  nothing else changed, and both backups exist. Serialising the helper would make the second one
+  refuse; that is a code change for a later candidate.
+- **Cosmetic:** for a metadata-only partial result the banner also says "0 kept".
 
 ## Release artifact readiness
 

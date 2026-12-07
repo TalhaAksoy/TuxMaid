@@ -70,7 +70,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 
 | Distribution | Command |
 |---|---|
-| Arch Linux, CachyOS and derivatives | `sudo pacman -U tuxmaid-0.1.0beta1-1-x86_64.pkg.tar.zst` |
+| Arch Linux (verified); Arch-based distributions such as CachyOS (not verified) | `sudo pacman -U tuxmaid-0.1.0beta1-1-x86_64.pkg.tar.zst` |
 | Ubuntu 22.04/24.04, Debian 12 | `sudo apt install ./tuxmaid_0.1.0-beta.1_amd64.deb` |
 | Fedora | `sudo dnf install ./tuxmaid-0.1.0~beta.1-1.fc45.x86_64.rpm` |
 | Other x86_64 distributions | `chmod +x TuxMaid-0.1.0-beta.1-x86_64.AppImage && ./TuxMaid-0.1.0-beta.1-x86_64.AppImage` |
@@ -88,18 +88,21 @@ The packages and the archive install a small root helper
 
 ## Artifacts
 
-The checksums are filled in from the final build in
-[PACKAGING_VERIFICATION](PACKAGING_VERIFICATION.md):
+Built from commit `d1ef7ae`. The `SHA256SUMS` file holds exactly these lines:
 
-- `tuxmaid-0.1.0beta1-1-x86_64.pkg.tar.zst`
-- `tuxmaid_0.1.0-beta.1_amd64.deb`
-- `tuxmaid-0.1.0~beta.1-1.fc45.x86_64.rpm`
-- `TuxMaid-0.1.0-beta.1-x86_64.AppImage`
-- `tuxmaid-0.1.0-beta.1-x86_64.tar.gz`
-- `tuxmaid-0.1.0-beta.1.tar.gz` (source, `git archive` of the release commit)
-- `SHA256SUMS`
+```
+a0b0591b1204537829928206b7c47b8c6480823ac7abc2468f6e40c38e1af44d  tuxmaid-0.1.0beta1-1-x86_64.pkg.tar.zst
+78eb0cb5b9f7a1ff7290b3206da4bc0e6a355ebcafe159dbeca45360d054a49f  tuxmaid_0.1.0-beta.1_amd64.deb
+99a088f83ebf0cfd29261846f4744b6ffbd36db2f68f809e625479aee82a4574  tuxmaid-0.1.0~beta.1-1.fc45.x86_64.rpm
+9c7b76127f84876191fb044ffefb4cc6bf8c67add2da1be17fed051241a68cc3  TuxMaid-0.1.0-beta.1-x86_64.AppImage
+5fa30d8927344e3bc555f6fed3790110c0fe7b68be5928b2981af35dc395a6fe  tuxmaid-0.1.0-beta.1-x86_64.tar.gz
+74236a70568ee2a07f618e2e508c313db1a95f6d26c914fb93b23dcaaa143008  tuxmaid-0.1.0-beta.1.tar.gz
+```
 
-The Arch, Debian, RPM and AppImage files are not signed. Verify the checksum before installing.
+The last file is the source: `git archive --prefix=tuxmaid-0.1.0-beta.1/` of `d1ef7ae`, which
+reproduces this checksum. The packages are not signed; verify the checksum before installing. The
+package maintainer field is still the placeholder `DevOpen.io <maintainer@devopen.invalid>` and
+must be replaced with a real contact before publishing.
 
 ## Known limitations
 

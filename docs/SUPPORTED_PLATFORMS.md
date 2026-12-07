@@ -25,7 +25,7 @@ was not run is listed as not verified. **No person has tested this candidate.**
 | Ubuntu 22.04 | ✅ container + CI | ✅ deb (container) | ❌ | ❌ | ALPHA READY |
 | Debian 12 | ✅ container | ✅ deb, archive (container) | ❌ | ❌ | ALPHA READY |
 | openSUSE Tumbleweed | ✅ container | no openSUSE package (Fedora RPM used only for the Zypper test) | ❌ | Zypper verbs verified with polkit rules, no agent | ALPHA READY |
-| openSUSE Leap 15.6 | ❌ not run on this commit (its repositories did not answer; passed on 358300b) | no package | ❌ | ❌ | ALPHA READY (previous commit only) |
+| openSUSE Leap 15.6 | ❌ not run on this commit (its repositories did not answer, twice) | no package | ❌ | ❌ | **NOT TESTED** on this candidate (passed on 358300b, which does not count) |
 | Cinnamon, XFCE, MATE, other compositors; ARM64 | — | — | — | — | NOT TESTED |
 
 The VM desktops are cloud images with the desktop added, not the distributions' installer images.

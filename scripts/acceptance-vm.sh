@@ -35,8 +35,8 @@ overlay="$dir/$distro-$session.qcow2"
 seed="$dir/$distro-$session-seed.img"
 
 if [ "$action" = dispose ]; then
-    rm -f "$overlay" "$seed"
-    echo "removed $overlay and its seed disk"
+    rm -f "$overlay" "$seed" "$dir/$distro-$session-monitor.sock" "$dir/$distro-$session-serial.log"
+    echo "removed $overlay, its seed disk and its log"
     exit 0
 fi
 [ -f "$golden" ] || { echo "missing $golden: run scripts/test-vm-desktop.sh $distro $session once first" >&2; exit 2; }
@@ -56,12 +56,24 @@ case "$action" in
 start)
     [ -f "$overlay" ] || qemu-img create -q -f qcow2 -b "$golden" -F qcow2 "$overlay"
     make_seed "$seed"
+    # A window when this QEMU has its GTK display (Arch: package qemu-ui-gtk); otherwise the
+    # screen is offered over VNC on this machine's loopback address only.
+    if qemu-system-x86_64 -display help 2>/dev/null | grep -qx gtk; then
+        display="-display gtk,zoom-to-fit=on"
+        how="a QEMU window opens"
+    else
+        display="-display none -vnc 127.0.0.1:5"
+        how="no QEMU window support here: connect a VNC viewer to 127.0.0.1:5905 (for example KRDC or TigerVNC), or install the QEMU GTK display (Arch: qemu-ui-gtk) and start again"
+    fi
     echo "TuxMaid acceptance VM: $distro $session ($(basename "$package"))"
-    echo "  user: tester   password (throwaway, VM only): $password"
-    echo "  Close the VM window or shut the VM down from its menu to stop. State is kept until:"
+    echo "  display: $how"
+    echo "  user: tester   password (throwaway, VM only): $password   keyboard: US, then Turkish"
+    echo "  Shut the VM down from its own menu to stop. State is kept until:"
     echo "  scripts/acceptance-vm.sh dispose $distro $session"
     # shellcheck disable=SC2086
-    exec qemu-system-x86_64 $qemu_common -display gtk,zoom-to-fit=on \
+    exec qemu-system-x86_64 $qemu_common $display \
+        -monitor "unix:$dir/$distro-$session-monitor.sock,server,nowait" \
+        -serial "file:$dir/$distro-$session-serial.log" \
         -drive "file=$overlay,if=virtio" -drive "file=$seed,if=virtio,format=raw" \
         -smbios "type=11,value=tuxmaid.session=$session" -smbios "type=11,value=tuxmaid.mode=acceptance"
     ;;

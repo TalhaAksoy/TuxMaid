@@ -13,8 +13,11 @@ Repo: `github.com/TalhaAksoy/TuxMaid` (**public**, dal `main`). Son kod adayı: 
 - **Kalan tek engel insan kabulü.** Hazırlanmış kabul VM'inde
   [elle kabul listesi](MANUAL_ACCEPTANCE_CHECKLIST.md) uygulanmalı; rehber
   [KABUL_REHBERI](KABUL_REHBERI.md).
-- **Diğer ortamlar:** CachyOS (yalnızca Arch + Plasma VM'i ile temsil edildi), Ubuntu 22.04,
-  Debian 12 ve openSUSE **ALPHA READY**.
+- **Diğer ortamlar:**
+  - CachyOS (yalnızca Arch + Plasma VM'i ile temsil edildi), Ubuntu 22.04, Debian 12 ve openSUSE
+    Tumbleweed **ALPHA READY**.
+  - openSUSE Leap 15.6 bu adayda çalıştırılamadı, çünkü paket depoları yanıt vermedi. Bu yüzden
+    **TEST EDİLMEDİ**.
 - **S6 düzeltildi:** Kalıcı klasör silme artık yalnızca incelemede kaydedilen girdileri siliyor.
   Sonradan eklenen ya da değişen dosyalar korunuyor ve sonuç "kısmen tamamlandı" olarak
   bildiriliyor. Düzeltmeden önce sorun yeniden üretildi: 5 senaryonun 5'inde veri kaybı vardı.

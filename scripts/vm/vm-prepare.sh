@@ -33,14 +33,14 @@ if [ "$mode" = acceptance ]; then
     rm -f /etc/tuxmaid-acceptance-selfcheck
     dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=acceptance-selfcheck" \
         && echo "headless self-check" > /etc/tuxmaid-acceptance-selfcheck
-    # A Turkish keyboard first (US second), and fractional scaling offered in GNOME's display
-    # settings (125 % and 150 % are checklist steps).
+    # A US keyboard first, as the reference machine's own first layout, and Turkish second;
+    # fractional scaling offered in GNOME's display settings (125 % and 150 % are checklist steps).
     if [ -d /etc/dconf/db/local.d ]; then
-        printf "[org/gnome/desktop/input-sources]\nsources=[('xkb', 'tr'), ('xkb', 'us')]\n[org/gnome/mutter]\nexperimental-features=['scale-monitor-framebuffer']\n" \
+        printf "[org/gnome/desktop/input-sources]\nsources=[('xkb', 'us'), ('xkb', 'tr')]\n[org/gnome/mutter]\nexperimental-features=['scale-monitor-framebuffer']\n" \
             > /etc/dconf/db/local.d/01-tuxmaid-acceptance
         dconf update 2>/dev/null || true
     fi
-    printf '[Layout]\nLayoutList=tr,us\nUse=true\n' > /etc/xdg/kxkbrc
+    printf '[Layout]\nLayoutList=us,tr\nUse=true\n' > /etc/xdg/kxkbrc
 else
     install -m 755 "$seed/vm-check.sh" /usr/local/bin/tuxmaid-vm-check
 fi
