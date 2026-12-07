@@ -36,6 +36,10 @@ dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=layout" && mode=layout
 # how users enable them: the first on Wayland, the second (Ubuntu's own) on X11. The acceptance
 # and layout runs need them.
 if [ "$mode" != check ] && [ -d /etc/dconf/db/local.d ]; then
+    # GNOME's welcome dialog and Fedora's tour would take the keyboard from the window under test.
+    printf "[org/gnome/shell]\nwelcome-dialog-last-shown-version='999'\n" \
+        > /etc/dconf/db/local.d/03-tuxmaid-no-welcome
+    rm -f /etc/xdg/autostart/org.gnome.Tour.desktop /etc/xdg/autostart/gnome-initial-setup-first-login.desktop
     printf "[org/gnome/mutter]\nexperimental-features=['scale-monitor-framebuffer', 'x11-randr-fractional-scaling']\n" \
         > /etc/dconf/db/local.d/02-tuxmaid-fractional
     dconf update 2>/dev/null || true

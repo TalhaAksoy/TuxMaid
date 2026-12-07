@@ -47,6 +47,10 @@ machines and data you can afford to lose, and report what you find.
   technical detail.
 - Version 0.1.0-beta.1. Distribution package versions sort before 0.1.0, so the stable release
   upgrades them.
+- Small and scaled screens: the window fits laptop screens at 125–200 % scaling (it opens fitted,
+  or maximised on very small screens), can shrink to 560×290, pages scroll instead of clipping,
+  the sidebar collapses to icons, and the review dialog keeps its warnings and buttons in view.
+- Preparing a review of large folders no longer freezes the window; it can be cancelled.
 
 ## Supported environments
 
@@ -121,8 +125,8 @@ The complete list is in [KNOWN_LIMITATIONS](KNOWN_LIMITATIONS.md). The most impo
   hardware.
 - The SMART self-test was not run on the final candidate.
 - Messages from system tools are shown as they come, usually in English.
-- The window needs 960×640 logical pixels; on a small screen with 125–150 % scaling it can be
-  larger than the screen.
+- On Wayland a window learns neither its position nor the desktop's work area; with an unusual
+  panel layout a free window can reach under a panel (moving or maximising it fixes that).
 
 ## Security model
 

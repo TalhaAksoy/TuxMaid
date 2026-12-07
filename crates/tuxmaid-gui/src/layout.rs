@@ -14,9 +14,28 @@ pub const DEFAULT_WINDOW: egui::Vec2 = egui::vec2(1180.0, 790.0);
 /// The smallest window the user can resize to. Every page and the review dialog stay usable at
 /// this size: they scroll, and the review's Cancel and Authorize buttons stay pinned.
 pub const MIN_WINDOW: egui::Vec2 = egui::vec2(560.0, 290.0);
-/// The smallest page the views lay out for: the content area of the former 960×640 minimum
-/// window. A smaller content area scrolls in both directions instead.
-pub const MIN_PAGE: egui::Vec2 = egui::vec2(684.0, 532.0);
+/// The smallest page the views lay out for. Narrower, the page scrolls sideways; lower, it
+/// scrolls down. The width is the narrowest at which every view was checked (all 19 modules in
+/// Turkish); the height is the content area of the former 960×640 minimum window.
+pub const MIN_PAGE: egui::Vec2 = egui::vec2(MIN_PAGE_WIDTH, 532.0);
+const MIN_PAGE_WIDTH: f32 = 540.0;
+
+/// The page's padding: the reference 36×28 points, tighter on a narrow or short window so the
+/// content keeps the room.
+pub fn content_padding(window: egui::Vec2) -> egui::Vec2 {
+    egui::vec2(
+        if window.x < COMPACT_SIDEBAR_BELOW {
+            16.0
+        } else {
+            crate::theme::metrics::CONTENT_PADDING_X
+        },
+        if window.y < 500.0 {
+            16.0
+        } else {
+            crate::theme::metrics::CONTENT_PADDING_Y
+        },
+    )
+}
 /// Below this window width the sidebar shows icons only, unless the user expanded it.
 pub const COMPACT_SIDEBAR_BELOW: f32 = 960.0;
 /// Room kept free around a window fitted to the monitor: panels, docks, the title bar and the

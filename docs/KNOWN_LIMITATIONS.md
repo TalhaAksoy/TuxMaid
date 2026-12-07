@@ -69,13 +69,18 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
   message kept below as a technical detail. Messages that come from the system (error text from a
   tool, a D-Bus or polkit error) and the less common TuxMaid messages are shown as they come,
   usually in English. (U6, partly fixed in Phase 5)
-- The window needs at least 960×640 logical pixels. With display scaling that is more physical
-  space: on a 1280×800 screen at 125 % and 150 % (seen in the Ubuntu X11 VM) the window is larger
-  than the usable screen area, so its edges fall under the dock or outside the screen; a 1366×768
-  screen at 125 % is too low for it as well. A smaller minimum is planned after the beta.
-- After a cleanup that only failed to remove a `.trashinfo` (partially completed), the result
-  banner also reads "0 kept (added or changed after the review)"; the explanation line under it is
-  correct. Cosmetic; to be fixed in the next candidate.
+- Small and scaled screens (fixed in the pre-beta polish; see
+  [SMALL_SCREEN_VERIFICATION](SMALL_SCREEN_VERIFICATION.md)): the window opens fitted to its
+  monitor, can shrink to 560×290 logical pixels, and pages scroll below the former 960×640 layout.
+  What remains:
+  - winit reports neither the desktop's work area nor, on Wayland, the window's position. The
+    window therefore keeps 160 points free vertically and opens maximised when less than 760×400
+    points of room remain; on an unusual panel layout (a tall panel on the side, several panels)
+    a free window can still reach under a panel, and moving or maximising it fixes that.
+  - Very small logical screens (1366×768 at 200 %, 683×384 logical) leave the review dialog only a
+    few lines for its list; it scrolls.
+  - GNOME on X11 offers fractional scales only with Ubuntu's `x11-randr-fractional-scaling`
+    feature; that is how they were tested.
 - Some very long lists (thousands of processes or files) are drawn in full rather than
   virtualised; they stay responsive at the sizes measured in [PERFORMANCE](PERFORMANCE.md). (U8)
 

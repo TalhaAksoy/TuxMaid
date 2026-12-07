@@ -26,9 +26,9 @@ gerekirse önce `scripts/build-packages.sh`, sonra `scripts/test-vm-desktop.sh <
     ile açılır; KRDC ya da TigerVNC gibi bir görüntüleyiciyle bağlanın.
   - Pencere isterseniz QEMU'nun GTK ekranını kurun (Arch: `qemu-ui-gtk`). Ne kuracağınız sizin
     kararınız; betik bilgisayarınıza hiçbir şey kurmaz.
-- **Ekran boyutu:** VM ekranı 1366×768'dir (yaygın bir dizüstü ekranı), böylece küçük ekran
-  adımları ek ayar gerektirmez. Başka bir boyut için komutun önüne örneğin
-  `RESOLUTION=1920x1080` yazın.
+- **Ekran boyutu:** VM ekranı 1280×800'dür (küçük bir dizüstü ekranı). GNOME bu boyutta %125 ve
+  %150'yi, KDE her ölçeği sunar; küçük ekran adımları ek ayar gerektirmez. Başka bir boyut için
+  komutun önüne örneğin `RESOLUTION=1920x1080` yazın (GNOME 1366×768'de yalnızca %100 sunar).
 - **Hangi derleme:** Başlatırken ekrana yazılan `commit=` satırı ve VM'de
   `tuxmaid-accept-verify` çıktısının ilk `build:` satırı, kurulan paketin hangi commit'ten
   derlendiğini ve sağlama toplamını gösterir. İkisi de `FINALCOMMIT` ile başlamalıdır.
@@ -83,7 +83,8 @@ Her silme işleminde sıra hep aynıdır:
 ## 3a. Küçük ekran ve ölçekleme (D1–D2c)
 
 1. VM'in **Ayarlar → Ekranlar** (KDE: **Sistem Ayarları → Ekran**) bölümünden ölçeği önce
-   %125, sonra %150, sonra %175 yapın. GNOME her ölçekte değişikliği onaylamanızı ister.
+   %125, sonra %150 yapın; KDE'de %175'i de deneyin. GNOME her ölçekte değişikliği onaylamanızı
+   ister.
 2. Her ölçekte TuxMaid'i kapatıp yeniden açın. Pencere ekranın içinde açılmalı, başlık çubuğu
    görünmeli.
 3. %150'de Akıllı Temizlik → **Seçilenleri incele**: inceleme penceresi ekrana sığmalı, liste kendi

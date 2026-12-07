@@ -80,6 +80,10 @@ for scale in 1 1.25 1.5 1.75 2 $extra; do
         ;;
     esac
     sleep 5
+    # GNOME opens the session in its Activities overview; Escape leaves it so the keys below
+    # reach the window.
+    say "KEYS esc"
+    sleep 2
     TUXMAID_LOG_GEOMETRY=1 tuxmaid >/tmp/tuxmaid-layout.log 2>&1 &
     pid=$!
     sleep 14

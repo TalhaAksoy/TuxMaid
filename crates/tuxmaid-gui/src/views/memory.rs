@@ -105,8 +105,28 @@ pub fn render_memory_view(
     // there is no group header to carry it, so the toolbar always shows the remaining time.
     let measurement = measurement_status(&state.processes, language);
 
+    let total_rss: u64 = state.processes.iter().map(|p| p.rss_bytes).sum();
+    let ready = state.processes.iter().filter(|p| p.history_ready).count();
+    let summary = RichText::new(format!(
+        "{} {} · {} {} · {} {}/{}",
+        state.processes.len(),
+        if state.processes.len() == 1 {
+            t("process")
+        } else {
+            t("processes")
+        },
+        t("Total"),
+        human_bytes(total_rss),
+        t("Watching"),
+        ready,
+        state.processes.len()
+    ))
+    .strong()
+    .color(accent);
+
     ui.add_space(space::SM);
     card_frame(theme, 10).show(ui, |ui| {
+        let mut summary_below = false;
         ui.horizontal_wrapped(|ui| {
             icon(ui, Icon::Search, theme.text_secondary(), 15.0);
             ui.add(
@@ -128,30 +148,29 @@ pub fn render_memory_view(
             if state.is_refreshing {
                 ui.spinner();
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let total_rss: u64 = state.processes.iter().map(|p| p.rss_bytes).sum();
-                let ready = state.processes.iter().filter(|p| p.history_ready).count();
-                trailing_label(
+            // The totals sit at the right end of this row when they fit there; on a narrow
+            // window they move to their own line instead of overlapping the controls.
+            let summary_width = egui::WidgetText::from(summary.clone())
+                .into_galley(
                     ui,
-                    RichText::new(format!(
-                        "{} {} · {} {} · {} {}/{}",
-                        state.processes.len(),
-                        if state.processes.len() == 1 {
-                            t("process")
-                        } else {
-                            t("processes")
-                        },
-                        t("Total"),
-                        human_bytes(total_rss),
-                        t("Watching"),
-                        ready,
-                        state.processes.len()
-                    ))
-                    .strong()
-                    .color(accent),
-                );
-            });
+                    Some(egui::TextWrapMode::Extend),
+                    f32::INFINITY,
+                    egui::TextStyle::Body,
+                )
+                .size()
+                .x;
+            if ui.available_size_before_wrap().x > summary_width + space::LG {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    trailing_label(ui, summary.clone());
+                });
+            } else {
+                summary_below = true;
+            }
         });
+        if summary_below {
+            ui.add_space(space::XS);
+            ui.label(summary);
+        }
         ui.add_space(space::XS);
         ui.add(
             egui::Label::new(

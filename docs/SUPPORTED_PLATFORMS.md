@@ -82,8 +82,9 @@ ordinary user, polkit rules allow one user and refuse another.
 ## Not verified in Phase 5
 
 - By a person: the whole [manual acceptance checklist](MANUAL_ACCEPTANCE_CHECKLIST.md).
-- Fractional scaling on GNOME Wayland and KDE (no scale control in the automated VM runs);
-  window resizing to 960×640 and maximised on a real desktop (headless layout tests only).
+- Fractional scaling and small screens: verified after Phase 5 in the pre-beta polish (GNOME
+  Wayland and X11, KDE Wayland; see [SMALL_SCREEN_VERIFICATION](SMALL_SCREEN_VERIFICATION.md)).
+  Interactive resizing by a person is a checklist step (D1).
 - A screen reader (Orca): not run; accessibility verified through the AccessKit tree.
 - CachyOS itself (only Arch + Plasma).
 - An authorized journal vacuum outside the Arch VM.

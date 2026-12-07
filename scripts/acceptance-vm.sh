@@ -7,8 +7,9 @@
 #   scripts/acceptance-vm.sh selfcheck ubuntu-24.04 [wayland|x11]   # headless check of the setup
 #   scripts/acceptance-vm.sh dispose   ubuntu-24.04 [wayland|x11]   # delete this VM's disk
 #
-# The VM's screen is 1366x768, a common laptop panel, so the small-screen and scaling steps of the
-# checklist need no other setup; RESOLUTION=1920x1080 (or any WxH) starts it at another size.
+# The VM's screen is 1280x800, a small laptop panel at which GNOME offers 125 % and 150 % and KDE
+# any scale, so the small-screen and scaling steps of the checklist need no other setup.
+# RESOLUTION=1920x1080 (or any WxH) starts it at another size; GNOME offers only 100 % at 1366x768.
 #
 # The VM is a copy-on-write overlay of the golden image that scripts/test-vm-desktop.sh
 # provisions (run that once for the distribution first). On every boot the VM installs this
@@ -57,8 +58,8 @@ make_seed() { # image
     return 0
 }
 
-resolution=${RESOLUTION:-1366x768}
-case "$resolution" in [0-9]*x[0-9]*) ;; *) echo "RESOLUTION must look like 1366x768" >&2; exit 2 ;; esac
+resolution=${RESOLUTION:-1280x800}
+case "$resolution" in [0-9]*x[0-9]*) ;; *) echo "RESOLUTION must look like 1280x800" >&2; exit 2 ;; esac
 qemu_common="-enable-kvm -cpu host -m 6144 -smp 4 -nic user,model=virtio-net-pci -vga none -device VGA,edid=on,xres=${resolution%x*},yres=${resolution#*x},vgamem_mb=64"
 case "$action" in
 start)

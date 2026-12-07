@@ -5,6 +5,31 @@ All notable changes to TuxMaid are documented here. The format follows
 
 ## [Unreleased]
 
+### Pre-beta polish (0.1.0-beta.1 candidate, unchanged version)
+
+- **Small and scaled screens**: the window opens fitted to its monitor (on Wayland eframe sized it
+  from the output's integer scale, e.g. 960×600 on a 1536×960 logical screen) and opens maximised
+  when less than 760×400 points of room remain; the minimum window is 560×290 instead of 960×640.
+  Pages lay out down to 540 points wide (narrow windows get tighter padding; Processes moves its
+  totals to their own line) and scroll below that or below the former 960×640 content height,
+  with a thin scroll bar always visible. Below 960 px the sidebar shows icons only (names as tooltips and
+  accessible labels); a top-bar button hides or shows the names. The review dialog sizes its
+  scrolling list from its measured title and footer, so the title, the warnings, the opt-in and
+  Cancel/Authorize stay inside the window, with tighter margins below 420 px. Verified in desktop
+  VMs at 1280×720, 1280×800, 1366×768, 1920×1080 and 2560×1440 at every scale from 100 % to 200 %
+  the desktop offers (GNOME Wayland and X11, KDE Wayland), with window geometry and screenshots
+  ([SMALL_SCREEN_VERIFICATION](docs/SMALL_SCREEN_VERIFICATION.md)).
+- **Review preparation off the interface thread**: staging Smart Clean, Developer Storage and
+  Browser Privacy (which records every entry of the selected folders) runs on a cancellable worker.
+  A "Preparing the review…" dialog with Cancel appears after 150 ms; a cancelled preparation, or
+  one whose list is rescanned meanwhile, opens no review and issues no token. Before, 500 000
+  entries froze the window for about 0.35 s with a warm cache.
+- A partial result whose only problem was Trash metadata no longer reads "0 kept".
+- Packages record the commit they were built from (`build/packages/BUILD-INFO`); the test and
+  acceptance VMs record it with the installed package's checksum. The acceptance VM's screen is
+  1280×800 (`RESOLUTION=` changes it); the checklist and the Turkish guide gain small-screen and
+  scaling steps.
+
 ### Phase 5 (0.1.0-beta.1 candidate)
 
 - **S6 fixed**: a permanent folder removal (cache contents, a cache folder, a developer cache,

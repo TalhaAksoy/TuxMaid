@@ -2112,6 +2112,7 @@ impl TuxMaidGuiApp {
         );
 
         let mut toggle_sidebar = false;
+        let content_padding = crate::layout::content_padding(ctx.content_rect().size());
 
         // The shared Pure shell: one top bar, a flat monochrome sidebar and the content column.
         egui::Panel::top("tuxmaid_topbar")
@@ -2119,7 +2120,7 @@ impl TuxMaidGuiApp {
             .frame(
                 egui::Frame::NONE
                     .fill(self.theme_mode.bg())
-                    .inner_margin(egui::Margin::symmetric(metrics::CONTENT_PADDING_X as i8, 0)),
+                    .inner_margin(egui::Margin::symmetric(content_padding.x as i8, 0)),
             )
             .show(root, |ui| {
                 ui.horizontal_centered(|ui| {
@@ -2209,8 +2210,8 @@ impl TuxMaidGuiApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(self.theme_mode.bg()).inner_margin(
                 egui::Margin::symmetric(
-                    metrics::CONTENT_PADDING_X as i8,
-                    metrics::CONTENT_PADDING_Y as i8,
+                    content_padding.x as i8,
+                    content_padding.y as i8,
                 ),
             ))
             .show(root, |ui| {

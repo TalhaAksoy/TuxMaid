@@ -637,3 +637,53 @@ fn an_opt_in_review_fits_the_minimum_window_in_turkish() {
         );
     }
 }
+
+/// A narrow scaled screen (1280×720 at 200 %, a maximised 640-point window): every module's page
+/// keeps its header action inside the window instead of pushing it off to the right, so the page
+/// needs no sideways scrolling to reach it.
+#[test]
+fn page_actions_stay_inside_a_narrow_window() {
+    const TEST_NAME: &str = "page_actions_stay_inside_a_narrow_window";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    use tuxmaid_core::i18n::{translate, Language};
+    let home = isolated_home::home();
+    for dir in [
+        ".local/share",
+        ".local/state",
+        ".config",
+        ".cache",
+        "Downloads",
+    ] {
+        fs::create_dir_all(home.join(dir)).unwrap();
+    }
+    for (tab, action) in [
+        (NavTab::SmartClean, "Scan again"),
+        (NavTab::Dashboard, "Open System Monitor"),
+        (NavTab::LargeFiles, "Scan Large Files"),
+        (NavTab::SmartDownloads, "Scan Downloads"),
+    ] {
+        let mut driver = Driver::new(tab);
+        driver.app.language = Language::Turkish;
+        driver.size = egui::vec2(640.0, 314.0);
+        if tab == NavTab::SmartClean {
+            // Its scan starts on opening; the action reads "Scan again" once it finished.
+            driver.wait_until("the Smart Clean scan", |app| {
+                app.smart_clean_state.has_scanned && !app.smart_clean_state.is_scanning
+            });
+        }
+        for _ in 0..4 {
+            driver.frame(Vec::new());
+        }
+        let window = Rect::from_min_size(Pos2::ZERO, driver.size);
+        let label = translate(action, Language::Turkish);
+        let rect = driver
+            .find(label)
+            .unwrap_or_else(|| panic!("{tab:?}: {label:?} is painted"));
+        assert!(
+            rect.right() <= window.right() && rect.left() >= window.left(),
+            "{tab:?}: {label:?} leaves the {window:?} window: {rect:?}"
+        );
+    }
+}
