@@ -144,12 +144,26 @@ impl Driver {
         }
     }
 
+    /// Wait for a review that is prepared on a worker (Smart Clean, Developer Storage, Browser
+    /// Privacy record the selected folders before the review opens).
+    fn wait_for_review(&mut self) {
+        self.wait_until("the review to be prepared", |app| {
+            app.preparing_review.is_none()
+        });
+        self.frame(Vec::new());
+    }
+
     /// Wait past the review modal's arming delay, then click "Authorize & Execute".
     fn authorize(&mut self) {
+        self.authorize_label("Authorize & Execute");
+    }
+
+    /// [`Self::authorize`] with the button's caption in the window's language.
+    fn authorize_label(&mut self, caption: &str) {
         std::thread::sleep(
             tuxmaid_gui::modals::review_modal::CONFIRM_ARM_DELAY + Duration::from_millis(100),
         );
-        self.click("Authorize & Execute");
+        self.click(caption);
         self.wait_until("the operation to finish", |app| {
             app.review_modal.staged.is_none() && !app.review_modal.is_executing
         });
@@ -228,6 +242,7 @@ fn smart_clean_scan_review_cancel_then_execute_changes_only_the_reviewed_cache()
 
     // 3. Review, 4. cancel, 5. nothing changed.
     driver.click("Review selected");
+    driver.wait_for_review();
     assert!(
         driver.app.review_modal.staged.is_some(),
         "the review opened"
@@ -251,6 +266,7 @@ fn smart_clean_scan_review_cancel_then_execute_changes_only_the_reviewed_cache()
 
     // 7. Review and authorize, 8. execute.
     driver.click("Review selected");
+    driver.wait_for_review();
     assert!(driver.app.review_modal.staged.is_some());
     driver.authorize();
 
@@ -295,6 +311,7 @@ fn a_partial_cleanup_is_reported_in_turkish_at_the_minimum_window() {
         app.smart_clean_state.has_scanned && !app.smart_clean_state.is_scanning
     });
     driver.click(translate("Review selected", Language::Turkish));
+    driver.wait_for_review();
     assert!(
         driver.app.review_modal.staged.is_some(),
         "the review opened"
@@ -445,4 +462,178 @@ fn downloads_trash_and_history_restore_round_trip_through_the_gui() {
     assert!(!home
         .join(".local/share/Trash/info/old-tool.deb.trashinfo")
         .exists());
+}
+
+/// A small or scaled screen: at the minimum window, in Turkish, the sidebar shows icons only, the
+/// review of many folders scrolls inside its dialog while the title, the Enter warning and both
+/// Cancel and Authorize stay inside the window, and Authorize still works there.
+#[test]
+fn the_review_dialog_fits_the_minimum_window_in_turkish() {
+    const TEST_NAME: &str = "the_review_dialog_fits_the_minimum_window_in_turkish";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    use tuxmaid_core::i18n::{translate, Language};
+    let tr = |key| translate(key, Language::Turkish);
+    let home = isolated_home::home();
+    let caches: Vec<PathBuf> = (0..10)
+        .map(|n| home.join(format!(".cache/fixture-app-{n}")))
+        .collect();
+    for cache in &caches {
+        fs::create_dir_all(cache.join("part")).unwrap();
+        fs::write(cache.join("part/blob.bin"), vec![5u8; 32 * 1024]).unwrap();
+    }
+    for dir in [".local/share", ".local/state", ".config"] {
+        fs::create_dir_all(home.join(dir)).unwrap();
+    }
+
+    let mut driver = Driver::new(NavTab::SmartClean);
+    driver.app.language = Language::Turkish;
+    driver.wait_until("the Smart Clean scan", |app| {
+        app.smart_clean_state.has_scanned && !app.smart_clean_state.is_scanning
+    });
+    let dashboard = NavTab::Dashboard.title(Language::Turkish);
+    assert!(
+        driver.find(dashboard).is_some(),
+        "a wide window names the modules"
+    );
+
+    driver.click(tr("Review selected"));
+    driver.wait_for_review();
+    let staged_targets = driver
+        .app
+        .review_modal
+        .staged
+        .as_ref()
+        .expect("the review opened")
+        .plan()
+        .items
+        .len();
+    assert!(staged_targets >= caches.len(), "{staged_targets} targets");
+
+    driver.size = tuxmaid_gui::layout::MIN_WINDOW;
+    for _ in 0..3 {
+        driver.frame(Vec::new());
+    }
+    let window = Rect::from_min_size(Pos2::ZERO, driver.size);
+    assert!(
+        driver.find(dashboard).is_none(),
+        "the narrow window's sidebar shows icons only"
+    );
+    for label in [tr("Safety Review"), tr("Cancel"), tr("Authorize & Execute")] {
+        let rect = driver
+            .find(label)
+            .unwrap_or_else(|| panic!("{label:?} is painted"));
+        assert!(
+            window.contains_rect(rect),
+            "{label:?} leaves the {window:?} window: {rect:?}"
+        );
+    }
+    let warning =
+        tr("Pressing Enter will not authorize deletion. Click Authorize & Execute explicitly.");
+    let painted = texts(driver.last.as_ref().unwrap());
+    let warning_rects: Vec<Rect> = painted
+        .iter()
+        .filter(|(text, _)| text.as_str() == warning)
+        .map(|(_, rect)| *rect)
+        .collect();
+    assert!(!warning_rects.is_empty(), "the Enter warning is painted");
+    for rect in warning_rects {
+        assert!(
+            window.contains_rect(rect),
+            "the Enter warning leaves the window: {rect:?}"
+        );
+    }
+
+    std::thread::sleep(
+        tuxmaid_gui::modals::review_modal::CONFIRM_ARM_DELAY + Duration::from_millis(100),
+    );
+    driver.click(tr("Authorize & Execute"));
+    driver.wait_until("the operation to finish", |app| {
+        app.review_modal.staged.is_none() && !app.review_modal.is_executing
+    });
+    for cache in &caches {
+        assert!(!cache.exists(), "{} was removed", cache.display());
+    }
+}
+
+/// The tallest review dialog (an opt-in box above the buttons) at the minimum window, in Turkish:
+/// the opt-in, the Enter warning, Cancel and Authorize all stay inside the window, and the opt-in
+/// can be ticked and the move authorized there.
+#[test]
+fn an_opt_in_review_fits_the_minimum_window_in_turkish() {
+    const TEST_NAME: &str = "an_opt_in_review_fits_the_minimum_window_in_turkish";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    use tuxmaid_core::i18n::{translate, Language};
+    let tr = |key| translate(key, Language::Turkish);
+    let home = isolated_home::home();
+    for dir in [
+        "Downloads",
+        ".local/share",
+        ".local/state",
+        ".config",
+        ".cache",
+    ] {
+        fs::create_dir_all(home.join(dir)).unwrap();
+    }
+    let installers: Vec<PathBuf> = (0..6)
+        .map(|n| home.join(format!("Downloads/old-tool-{n}.deb")))
+        .collect();
+    for installer in &installers {
+        fs::write(installer, vec![1u8; 20_000]).unwrap();
+        make_old(installer, 60);
+    }
+
+    let mut driver = Driver::new(NavTab::SmartDownloads);
+    driver.app.language = Language::Turkish;
+    driver.click(tr("Scan Downloads"));
+    driver.wait_until("the downloads scan", |app| {
+        app.downloads_state.report.is_some() && !app.downloads_state.is_scanning
+    });
+    driver.click(tr("Select Safe Cleanable"));
+    assert_eq!(
+        driver.app.downloads_state.selected_paths.len(),
+        installers.len()
+    );
+    driver.click(tr("Move to Trash"));
+    assert!(
+        driver.app.review_modal.staged.is_some(),
+        "the review opened"
+    );
+
+    driver.size = tuxmaid_gui::layout::MIN_WINDOW;
+    for _ in 0..3 {
+        driver.frame(Vec::new());
+    }
+    let window = Rect::from_min_size(Pos2::ZERO, driver.size);
+    let opt_in = tr(tuxmaid_core::review::OPT_IN_USER_FILES_TO_TRASH);
+    for label in [
+        tr("Safety Review"),
+        opt_in,
+        tr("Cancel"),
+        tr("Authorize & Execute"),
+    ] {
+        let rect = driver
+            .find(label)
+            .unwrap_or_else(|| panic!("{label:?} is painted"));
+        assert!(
+            window.contains_rect(rect),
+            "{label:?} leaves the {window:?} window: {rect:?}"
+        );
+    }
+    driver.click_checkbox_before(opt_in);
+    assert!(
+        driver.app.review_modal.allow_extra_opt_in,
+        "the opt-in was ticked"
+    );
+    driver.authorize_label(tr("Authorize & Execute"));
+    for installer in &installers {
+        assert!(
+            !installer.exists(),
+            "{} left Downloads",
+            installer.display()
+        );
+    }
 }

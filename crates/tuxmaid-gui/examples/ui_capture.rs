@@ -131,6 +131,8 @@ fn main() -> eframe::Result<()> {
 
     let mut inner = TuxMaidGuiApp::new();
     inner.current_tab = tab;
+    // The capture opens at exactly the requested size.
+    inner.window_fit = tuxmaid_gui::layout::WindowFit::disabled();
     inner.theme_mode = if env_or("TUXMAID_CAPTURE_THEME", "dark") == "light" {
         ThemeMode::Light
     } else {
@@ -197,7 +199,8 @@ fn main() -> eframe::Result<()> {
     };
 
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
+        // The application's own viewport (minimum size included), at the requested size.
+        viewport: tuxmaid_gui::layout::viewport_builder()
             .with_inner_size([width, height])
             .with_app_id("io.devopen.tuxmaid.capture")
             .with_title("TuxMaid capture"),

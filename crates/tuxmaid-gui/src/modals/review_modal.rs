@@ -17,6 +17,13 @@ use tuxmaid_core::system::human_bytes;
 /// button that opened the review can never land on "Authorize & Execute".
 pub const CONFIRM_ARM_DELAY: Duration = Duration::from_millis(1000);
 
+/// Space kept between the dialog and the window edge.
+const MODAL_SCREEN_MARGIN: f32 = 12.0;
+/// The dialog's inner padding.
+const MODAL_PADDING: f32 = 24.0;
+/// The review body never shrinks below this; at least one target stays readable.
+const MODAL_MIN_BODY: f32 = 60.0;
+
 #[derive(Default)]
 pub struct ReviewModalState {
     pub staged: Option<StagedOperation>,
@@ -62,19 +69,34 @@ pub fn render_review_modal(
         ctx.request_repaint_after(Duration::from_millis(100));
     }
 
-    let modal_width = (ctx.content_rect().width() - 48.0).clamp(400.0, metrics::MODAL_MAX_WIDTH);
+    let screen = ctx.content_rect();
+    // The dialog never gets wider or taller than the window: on a small or scaled screen its body
+    // scrolls while the title, the warnings and the Cancel/Authorize row stay in view.
+    let modal_width = (screen.width() - 2.0 * (MODAL_SCREEN_MARGIN + MODAL_PADDING))
+        .clamp(160.0, metrics::MODAL_MAX_WIDTH);
+    let chrome_id = egui::Id::unique("tuxmaid_safety_review_chrome");
+    // Heights of the fixed parts, measured on the previous frame (a first guess before that).
+    let (header_height, footer_height): (f32, f32) = ctx
+        .data(|data| data.get_temp(chrome_id))
+        .unwrap_or((60.0, 150.0));
+    let body_max = (screen.height()
+        - 2.0 * (MODAL_SCREEN_MARGIN + MODAL_PADDING)
+        - header_height
+        - footer_height)
+        .clamp(MODAL_MIN_BODY, 620.0);
     let modal = egui::Modal::new(egui::Id::unique("tuxmaid_safety_review")).frame(
         egui::Frame::popup(&ctx.global_style())
             .fill(theme.popup_bg())
             .stroke(theme.hairline())
             .corner_radius(theme.corner_radius_lg())
-            .inner_margin(24.0),
+            .inner_margin(MODAL_PADDING),
     );
 
     let response = modal.show(ctx, |ui| {
         ui.set_width(modal_width);
         ui.visuals_mut().override_text_color = Some(theme.text_primary());
 
+        let header_top = ui.cursor().top();
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
                 let (token_color, token_label) = if expired {
@@ -110,9 +132,10 @@ pub fn render_review_modal(
             });
         });
 
+        let measured_header = ui.cursor().top() - header_top;
         // The title and the action footer stay fixed; the review body scrolls inside the window
-        // so the modal always fits at the minimum window size.
-        let body_max = (ctx.content_rect().height() - 300.0).clamp(140.0, 620.0);
+        // so the modal always fits, down to the minimum window size.
+        crate::layout::show_scroll_handles(ui);
         egui::ScrollArea::vertical()
             .id_salt("safety_review_body")
             .max_height(body_max)
@@ -322,6 +345,7 @@ pub fn render_review_modal(
         }
         });
 
+        let footer_top = ui.cursor().top();
         if plan.requires_extra_opt_in {
             ui.add_space(space::SM);
             egui::Frame::NONE
@@ -417,6 +441,8 @@ pub fn render_review_modal(
                 }
             });
         });
+        let measured_footer = ui.cursor().top() - footer_top;
+        ctx.data_mut(|data| data.insert_temp(chrome_id, (measured_header, measured_footer)));
     });
 
     if response.should_close() && !state.is_executing {
@@ -559,4 +585,62 @@ fn localized_action(action: &str, language: Language) -> &str {
         // An action without a catalog entry is shown as written, never relabelled as harmless.
         other => translate(other, language),
     }
+}
+
+/// Shown while a review is being prepared on a worker. Returns true when the user cancels it
+/// (Cancel or Escape). Nothing behind the dialog can be clicked meanwhile.
+pub fn render_preparing_modal(ctx: &egui::Context, theme: &ThemeMode, language: Language) -> bool {
+    let t = |key| translate(key, language);
+    let screen = ctx.content_rect();
+    let width = (screen.width() - 2.0 * (MODAL_SCREEN_MARGIN + MODAL_PADDING)).clamp(160.0, 420.0);
+    let mut cancelled = false;
+    let response = egui::Modal::new(egui::Id::unique("tuxmaid_preparing_review"))
+        .frame(
+            egui::Frame::popup(&ctx.global_style())
+                .fill(theme.popup_bg())
+                .stroke(theme.hairline())
+                .corner_radius(theme.corner_radius_lg())
+                .inner_margin(MODAL_PADDING),
+        )
+        .show(ctx, |ui| {
+            ui.set_width(width);
+            ui.visuals_mut().override_text_color = Some(theme.text_primary());
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.add_space(space::SM);
+                ui.label(
+                    RichText::new(t("Preparing the review…"))
+                        .size(text::SECTION)
+                        .color(theme.text_primary()),
+                );
+            });
+            ui.add_space(space::SM);
+            ui.add(
+                egui::Label::new(
+                    RichText::new(t(
+                        "TuxMaid records every file in the selected folders, so that only what you review can be removed. Large folders take a moment.",
+                    ))
+                    .size(text::DESCRIPTION)
+                    .color(theme.text_secondary()),
+                )
+                .wrap(),
+            );
+            ui.add_space(space::MD);
+            if ui
+                .add(
+                    egui::Button::new(
+                        RichText::new(t("Cancel"))
+                            .size(text::NAV)
+                            .color(theme.text_primary()),
+                    )
+                    .fill(theme.bg())
+                    .stroke(theme.hairline())
+                    .corner_radius(theme.corner_radius_sm()),
+                )
+                .clicked()
+            {
+                cancelled = true;
+            }
+        });
+    cancelled || response.should_close()
 }

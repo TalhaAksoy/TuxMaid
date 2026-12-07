@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 use crate::browser_storage::BrowserStorageInspector;
+use crate::cancellation::CancellationToken;
 use crate::cleaner::{reject_trash_emptying_with_trash_moves, require_normal_user, Cleaner};
 use crate::developer::{DeveloperSection, DeveloperStorageCenter};
 use crate::duplicates::{verify_duplicate_selection, DuplicateCheck, DuplicateGroup};
@@ -119,6 +120,9 @@ struct ReviewedIdentities(
 );
 
 /// The targets of `kind` that are removed permanently rather than moved to the Trash.
+/// The error of a staging the user cancelled while it was being prepared.
+pub const REVIEW_PREPARATION_CANCELLED: &str = "The review preparation was cancelled.";
+
 fn permanent_targets(kind: &OperationKind) -> Vec<PathBuf> {
     match kind {
         OperationKind::Cleanup(items) => items
@@ -176,14 +180,25 @@ impl ReviewedIdentities {
     /// S6: record every entry below each folder that a permanent removal will walk. The folder is
     /// later removed entry by entry, and only the entries recorded here, so nothing added or
     /// replaced after the review is removed with it.
-    fn record_trees(&mut self, kind: &OperationKind) -> Result<(), String> {
+    fn record_trees(
+        &mut self,
+        kind: &OperationKind,
+        cancel: Option<&CancellationToken>,
+    ) -> Result<(), String> {
         for target in permanent_targets(kind) {
             let is_folder = std::fs::symlink_metadata(&target).is_ok_and(|meta| meta.is_dir());
             if !is_folder || self.1.contains_key(&target) {
                 continue;
             }
-            let tree = crate::fs_ops::ReviewedTree::measure(&target)
-                .map_err(|error| format!("{} cannot be reviewed: {error}", target.display()))?;
+            let tree = crate::fs_ops::ReviewedTree::measure_cancellable(&target, cancel).map_err(
+                |error| {
+                    if error.kind() == std::io::ErrorKind::Interrupted {
+                        REVIEW_PREPARATION_CANCELLED.to_string()
+                    } else {
+                        format!("{} cannot be reviewed: {error}", target.display())
+                    }
+                },
+            )?;
             self.1.insert(target, std::sync::Arc::new(tree));
         }
         Ok(())
@@ -278,6 +293,9 @@ impl OperationReport {
 #[derive(Default)]
 pub struct OperationService {
     cleaner: Cleaner,
+    /// Stops a staging that walks large folders (recording a reviewed tree, measuring browser
+    /// caches) when the user cancels it. A cancelled staging issues no token and returns an error.
+    cancel: Option<CancellationToken>,
 }
 
 impl OperationService {
@@ -285,8 +303,17 @@ impl OperationService {
         Self::default()
     }
 
+    /// Staging through this service stops when `cancel` is cancelled.
+    pub fn with_cancellation(mut self, cancel: CancellationToken) -> Self {
+        self.cancel = Some(cancel);
+        self
+    }
+
     pub fn with_cleaner(cleaner: Cleaner) -> Self {
-        Self { cleaner }
+        Self {
+            cleaner,
+            cancel: None,
+        }
     }
 
     pub fn audit_history(&self, limit: usize) -> Vec<crate::reporting::OperationRecord> {
@@ -530,7 +557,7 @@ impl OperationService {
             .map_err(|error| error.to_string())?;
         let mut items = Vec::with_capacity(verified_paths.len());
         for path in verified_paths {
-            let bytes = size_of(&path, None);
+            let bytes = size_of(&path, self.cancel.as_ref());
             let mut item = CleanupItem::new(
                 CleanupCategory::BrowserCaches,
                 path.file_name()
@@ -744,7 +771,14 @@ impl OperationService {
         }
         let mut identities = ReviewedIdentities::measure(&kind)?;
         identities.require_strong_for_permanent(&kind)?;
-        identities.record_trees(&kind)?;
+        identities.record_trees(&kind, self.cancel.as_ref())?;
+        if self
+            .cancel
+            .as_ref()
+            .is_some_and(|cancel| cancel.is_cancelled())
+        {
+            return Err(REVIEW_PREPARATION_CANCELLED.into());
+        }
         // The identities are part of the plan, so they are part of what the token authorizes.
         for item in &mut plan.items {
             item.identity = identities.0.get(&PathBuf::from(&item.target)).cloned();

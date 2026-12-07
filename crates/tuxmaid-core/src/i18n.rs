@@ -1375,6 +1375,17 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("Technical details", "Teknik ayrıntı"),
             ("Operation partially completed.", "İşlem kısmen tamamlandı."),
             ("Partially completed", "Kısmen tamamlandı"),
+            ("Show module names", "Modül adlarını göster"),
+            ("Hide module names", "Modül adlarını gizle"),
+            ("Preparing the review…", "İnceleme hazırlanıyor…"),
+            (
+                "TuxMaid records every file in the selected folders, so that only what you review can be removed. Large folders take a moment.",
+                "TuxMaid, yalnızca incelediğiniz şeyin kaldırılabilmesi için seçili klasörlerdeki her dosyayı kaydediyor. Büyük klasörler biraz zaman alır.",
+            ),
+            (
+                "The review preparation was cancelled.",
+                "İnceleme hazırlığı iptal edildi.",
+            ),
             ("kept (added or changed after the review)", "korundu (incelemeden sonra eklendi ya da değişti)"),
             (
                 "Partly done: everything in the review was removed. Files added or changed after the review were kept, with the folders that hold them.",

@@ -15,6 +15,12 @@ elif command -v pacman >/dev/null; then
 else
     dnf install -y "$seed"/tuxmaid-*.rpm > /var/log/tuxmaid-package.log 2>&1
 fi
+# Which build this is: the commit and version the packages were built from (scripts/build-packages.sh
+# writes BUILD-INFO) and the checksum of the package file installed here.
+package_file=$(ls "$seed"/tuxmaid_*.deb "$seed"/tuxmaid-*.pkg.tar.zst "$seed"/tuxmaid-*.rpm 2>/dev/null | head -n 1)
+printf '%s package=%s sha256=%s\n' "$(cat "$seed/BUILD-INFO" 2>/dev/null || echo 'commit=unknown')" \
+    "$(basename "$package_file")" "$(sha256sum "$package_file" | cut -d' ' -f1)" > /etc/tuxmaid-build
+say "BUILD $(cat /etc/tuxmaid-build)"
 if [ -x /usr/lib/tuxmaid/tuxmaid-helper ] && [ -x /usr/bin/tuxmaid ]; then
     say "PACKAGE installed $(stat -c '%U:%G %a' /usr/lib/tuxmaid/tuxmaid-helper) policy=$(stat -c '%U:%G %a' /usr/share/polkit-1/actions/io.devopen.tuxmaid.policy)"
 else
@@ -25,7 +31,29 @@ fi
 # of running the automated check, and there is no denial rule to surprise them.
 mode=check
 dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=acceptance" && mode=acceptance
-if [ "$mode" = acceptance ]; then
+dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=layout" && mode=layout
+# GNOME offers fractional scales (125 %, 150 %, 175 %) on Wayland only with this Mutter feature,
+# which is how users enable them; the acceptance and layout runs need them.
+if [ "$mode" != check ] && [ -d /etc/dconf/db/local.d ]; then
+    printf "[org/gnome/mutter]\nexperimental-features=['scale-monitor-framebuffer']\n" \
+        > /etc/dconf/db/local.d/02-tuxmaid-fractional
+    dconf update 2>/dev/null || true
+fi
+if [ "$mode" = layout ]; then
+    # Small-screen and scaling check (scripts/vm/vm-layout.sh) at the resolution this VM's
+    # screen was started with.
+    install -m 755 "$seed/vm-layout.sh" /usr/local/bin/tuxmaid-vm-check
+    install -d -m 755 /usr/local/lib/tuxmaid-vm
+    install -m 755 "$seed/vm-display.py" "$seed/accept-fixtures.sh" /usr/local/lib/tuxmaid-vm/
+    dmidecode -t 11 2>/dev/null | sed -n 's/.*tuxmaid.resolution=\([0-9x]*\).*/\1/p' \
+        > /etc/tuxmaid-layout-resolution
+    # Mutter's D-Bus interface from Python, and the X11 window tools.
+    if command -v apt-get >/dev/null; then
+        apt-get install -y python3-gi x11-utils > /var/log/tuxmaid-layout-tools.log 2>&1
+    elif command -v dnf >/dev/null; then
+        dnf install -y python3-gobject > /var/log/tuxmaid-layout-tools.log 2>&1
+    fi
+elif [ "$mode" = acceptance ]; then
     install -m 755 "$seed/vm-accept.sh" /usr/local/bin/tuxmaid-vm-check
     install -m 755 "$seed/vm-accept-verify.sh" /usr/local/bin/tuxmaid-accept-verify
     install -d -m 755 /usr/local/lib/tuxmaid-vm

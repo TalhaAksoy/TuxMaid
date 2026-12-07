@@ -806,6 +806,7 @@ fn redesigned_views_stay_inside_center_column_bounds() {
                                             &mut mode,
                                             logo.texture(),
                                             Some(&disk_summary),
+                                            false,
                                         );
                                     });
                                 egui::CentralPanel::default()

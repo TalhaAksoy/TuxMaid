@@ -128,6 +128,11 @@ enum WorkerMessage {
     ),
     ServiceJournalLoaded(String, Result<String, String>),
     ReviewStaged(Box<Result<StagedOperation, String>>),
+    /// A staging that records large folders, prepared on a worker; `id` names the preparation.
+    ReviewPrepared {
+        id: u64,
+        staged: Box<Result<StagedOperation, String>>,
+    },
     StartupLoaded(Vec<tuxmaid_linux::autostart::AutostartEntry>),
     HostsLoaded(Result<String, String>, Vec<(String, String)>),
     SnapshotsLoaded(Result<tuxmaid_core::snapshots::SnapshotInventory, String>),
@@ -189,6 +194,14 @@ pub struct TuxMaidGuiApp {
 
     pub review_modal: ReviewModalState,
     pub global_status: Option<(String, bool)>,
+    /// A review being prepared on a worker (see [`PreparingReview`]).
+    pub preparing_review: Option<PreparingReview>,
+    next_preparation: u64,
+    /// Fits the window to a small or scaled monitor once it opens.
+    pub window_fit: crate::layout::WindowFit,
+    /// The user's sidebar choice: `Some(true)` icons only, `Some(false)` names shown, `None`
+    /// follows the window width.
+    pub sidebar_compact_choice: Option<bool>,
     /// Live progress of the scan each tab is running. Updates carry the generation of the scan
     /// that produced them, so a superseded scan can neither repaint nor clear the indicator.
     scan_progress: ScanProgressRegistry,
@@ -221,6 +234,25 @@ pub struct TuxMaidGuiApp {
     treemap_scans_started: u64,
     system_monitor: Arc<std::sync::Mutex<tuxmaid_linux::monitor::SystemMonitor>>,
 }
+
+/// A staging that walks the selected folders to record every entry the review will cover (S6) or
+/// to measure them. It runs on a worker so a large folder never freezes the window; the user can
+/// cancel it, and a cancelled or superseded preparation is dropped without a review or a token.
+pub struct PreparingReview {
+    id: u64,
+    cancel: CancellationToken,
+    started: Instant,
+    scope: &'static str,
+}
+
+impl PreparingReview {
+    pub fn scope(&self) -> &'static str {
+        self.scope
+    }
+}
+
+/// A preparation shorter than this shows no dialog, so a small review opens without a flash.
+const PREPARING_NOTICE_DELAY: Duration = Duration::from_millis(150);
 
 impl Default for TuxMaidGuiApp {
     fn default() -> Self {
@@ -257,6 +289,10 @@ impl TuxMaidGuiApp {
             history_state: HistoryViewState::default(),
             settings_state: SettingsViewState::default(),
             review_modal: ReviewModalState::default(),
+            preparing_review: None,
+            next_preparation: 0,
+            window_fit: crate::layout::WindowFit::default(),
+            sidebar_compact_choice: None,
             global_status: None,
             scan_progress: ScanProgressRegistry::default(),
             treemap_cache: TreemapSessionCache::default(),
@@ -326,6 +362,13 @@ impl TuxMaidGuiApp {
     /// is closed and every token already issued for the scope becomes stale.
     fn invalidate_reviews_for(&mut self, scope: &str) {
         tuxmaid_core::review::AUTHORIZATION_MANAGER.bump_generation(scope);
+        if self
+            .preparing_review
+            .as_ref()
+            .is_some_and(|preparing| preparing.scope == scope)
+        {
+            self.cancel_review_preparation();
+        }
         if !self.review_modal.is_executing
             && self
                 .review_modal
@@ -359,6 +402,77 @@ impl TuxMaidGuiApp {
             self.set_error(self.t("Wait for the scan to finish before reviewing."));
         }
         scanning
+    }
+
+    /// Stage on a worker. Used for the stagings that walk the selected folders: recording a large
+    /// folder's entries takes long enough to freeze the window if it ran here.
+    fn prepare_review<F>(&mut self, ctx: &egui::Context, scope: &'static str, stage: F)
+    where
+        F: FnOnce(&OperationService) -> Result<StagedOperation, String> + Send + 'static,
+    {
+        if self.preparing_review.is_some() {
+            // A second click while the first review is still being prepared changes nothing.
+            return;
+        }
+        if self.review_modal.staged.is_some() || self.review_modal.is_executing {
+            self.set_error(self.t(ANOTHER_REVIEW_OPEN));
+            return;
+        }
+        self.next_preparation += 1;
+        let id = self.next_preparation;
+        let cancel = CancellationToken::new();
+        self.preparing_review = Some(PreparingReview {
+            id,
+            cancel: cancel.clone(),
+            started: Instant::now(),
+            scope,
+        });
+        self.spawn(ctx, move |tx| {
+            let staged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+                stage(&OperationService::default().with_cancellation(cancel))
+            }))
+            .unwrap_or_else(|_| Err("review preparation panicked".into()));
+            let _ = tx.send(WorkerMessage::ReviewPrepared {
+                id,
+                staged: Box::new(staged),
+            });
+        });
+    }
+
+    /// Stop the review being prepared. Its result, whenever it arrives, is dropped.
+    fn cancel_review_preparation(&mut self) {
+        if let Some(preparing) = self.preparing_review.take() {
+            preparing.cancel.cancel();
+        }
+    }
+
+    /// A prepared review arrived from its worker.
+    fn review_prepared(&mut self, id: u64, staged: Result<StagedOperation, String>) {
+        let Some(preparing) = self
+            .preparing_review
+            .take_if(|preparing| preparing.id == id)
+        else {
+            // Cancelled or superseded: the staged operation is dropped with its token unused.
+            return;
+        };
+        if preparing.cancel.is_cancelled() {
+            return;
+        }
+        // A rescan that started meanwhile replaces the items this review was built from.
+        if self.scope_is_scanning(preparing.scope) {
+            self.set_error(self.t("Wait for the scan to finish before reviewing."));
+            return;
+        }
+        self.open_review(staged, false);
+    }
+
+    fn scope_is_scanning(&self, scope: &str) -> bool {
+        match scope {
+            "clean" => self.smart_clean_state.is_scanning,
+            "developer" => self.developer_state.is_scanning,
+            "browser" => self.browser_state.is_scanning,
+            _ => false,
+        }
     }
 
     fn open_review(&mut self, staged: Result<StagedOperation, String>, allow_extra_default: bool) {
@@ -1360,6 +1474,7 @@ impl TuxMaidGuiApp {
                     }
                 }
                 WorkerMessage::ReviewStaged(staged) => self.open_review(*staged, false),
+                WorkerMessage::ReviewPrepared { id, staged } => self.review_prepared(id, *staged),
                 WorkerMessage::StartupLoaded(entries) => {
                     self.startup_state.loading = false;
                     self.startup_state.loaded = true;
@@ -1436,55 +1551,7 @@ impl TuxMaidGuiApp {
                                 self.auto_started.remove(&NavTab::History);
                             }
                             self.clear_selection_for_scope(&report.scope);
-                            let headline = operation_headline(&report);
-                            let mut message = format!(
-                                "{} · {} {}",
-                                self.t(headline),
-                                human_bytes(report.reclaimed_bytes),
-                                self.t("reclaimed")
-                            );
-                            if report.trashed_bytes > 0 {
-                                message.push_str(&format!(
-                                    " · {} {}",
-                                    human_bytes(report.trashed_bytes),
-                                    self.t("moved to Trash")
-                                ));
-                            }
-                            if report.failed > 0 {
-                                message.push_str(&format!(
-                                    " · {} {}",
-                                    report.failed,
-                                    self.t("Failed")
-                                ));
-                            }
-                            if report.skipped > 0 {
-                                message.push_str(&format!(
-                                    " · {} {}",
-                                    report.skipped,
-                                    self.t("Skipped")
-                                ));
-                            }
-                            if report.partial > 0 {
-                                message.push_str(&format!(
-                                    " · {} {}",
-                                    report.kept_unreviewed,
-                                    self.t("kept (added or changed after the review)")
-                                ));
-                            }
-                            // Every reason an item was skipped or failed is shown, not only the
-                            // counts, so a run that changed nothing never reads as a success.
-                            for detail in report.details.iter().take(MAX_STATUS_DETAILS) {
-                                message.push('\n');
-                                message
-                                    .push_str(&crate::localize::localized(detail, self.language));
-                            }
-                            if report.details.len() > MAX_STATUS_DETAILS {
-                                message.push_str(&format!(
-                                    "\n… {} {}",
-                                    report.details.len() - MAX_STATUS_DETAILS,
-                                    self.t("more in History")
-                                ));
-                            }
+                            let message = operation_result_message(&report, self.language);
                             self.global_status = Some((
                                 message,
                                 report.failed > 0 || report.skipped > 0 || report.partial > 0,
@@ -1519,7 +1586,7 @@ impl TuxMaidGuiApp {
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         // While a review is open nothing behind it may change: no tab switch and no rescan that
         // would replace the items the review was built from.
-        if self.review_modal.staged.is_some() {
+        if self.review_modal.staged.is_some() || self.preparing_review.is_some() {
             return;
         }
         let shortcut_tabs = [
@@ -1684,7 +1751,7 @@ impl TuxMaidGuiApp {
             SmartCleanAction::TriggerScan { .. } => self.start_clean_scan(ctx),
             SmartCleanAction::StageClean(items) => {
                 if !self.refuse_while_scanning(self.smart_clean_state.is_scanning) {
-                    self.open_review(OperationService::default().stage_clean(items), false)
+                    self.prepare_review(ctx, "clean", move |service| service.stage_clean(items))
                 }
             }
         }
@@ -1706,10 +1773,11 @@ impl TuxMaidGuiApp {
         match action {
             DeveloperStorageAction::None => {}
             DeveloperStorageAction::TriggerScan => self.start_developer_scan(ctx),
-            DeveloperStorageAction::StageClean(section) => self.open_review(
-                OperationService::default().stage_developer_clean(section),
-                false,
-            ),
+            DeveloperStorageAction::StageClean(section) => {
+                self.prepare_review(ctx, "developer", move |service| {
+                    service.stage_developer_clean(section)
+                })
+            }
             // Both ask a tool for its current state first, so they stage on a worker.
             DeveloperStorageAction::StageJournalVacuum(max_bytes) => {
                 self.spawn(ctx, move |tx| {
@@ -1861,10 +1929,9 @@ impl TuxMaidGuiApp {
             BrowserPrivacyAction::Refresh => self.start_browser_scan(ctx),
             BrowserPrivacyAction::StageClean(paths) => {
                 if !self.refuse_while_scanning(self.browser_state.is_scanning) {
-                    self.open_review(
-                        OperationService::default().stage_browser_caches(paths),
-                        false,
-                    )
+                    self.prepare_review(ctx, "browser", move |service| {
+                        service.stage_browser_caches(paths)
+                    })
                 }
             }
         }
@@ -1940,6 +2007,54 @@ const ANOTHER_REVIEW_OPEN: &str =
 /// How many skip or failure reasons the status banner lists before pointing to History.
 const MAX_STATUS_DETAILS: usize = 4;
 
+/// The result banner of a finished operation: headline, sizes, counts and the reasons.
+/// Entries kept because they were added after the review are named only when there were some; a
+/// partial result whose only problem was metadata cleanup does not mention kept entries.
+fn operation_result_message(report: &OperationReport, language: Language) -> String {
+    let t = |key| translate(key, language);
+    let headline = operation_headline(report);
+    let mut message = format!(
+        "{} · {} {}",
+        t(headline),
+        human_bytes(report.reclaimed_bytes),
+        t("reclaimed")
+    );
+    if report.trashed_bytes > 0 {
+        message.push_str(&format!(
+            " · {} {}",
+            human_bytes(report.trashed_bytes),
+            t("moved to Trash")
+        ));
+    }
+    if report.failed > 0 {
+        message.push_str(&format!(" · {} {}", report.failed, t("Failed")));
+    }
+    if report.skipped > 0 {
+        message.push_str(&format!(" · {} {}", report.skipped, t("Skipped")));
+    }
+    if report.kept_unreviewed > 0 {
+        message.push_str(&format!(
+            " · {} {}",
+            report.kept_unreviewed,
+            t("kept (added or changed after the review)")
+        ));
+    }
+    // Every reason an item was skipped or failed is shown, not only the
+    // counts, so a run that changed nothing never reads as a success.
+    for detail in report.details.iter().take(MAX_STATUS_DETAILS) {
+        message.push('\n');
+        message.push_str(&crate::localize::localized(detail, language));
+    }
+    if report.details.len() > MAX_STATUS_DETAILS {
+        message.push_str(&format!(
+            "\n… {} {}",
+            report.details.len() - MAX_STATUS_DETAILS,
+            t("more in History")
+        ));
+    }
+    message
+}
+
 /// The headline of a finished operation. A run that changed nothing because every item was
 /// skipped or failed must not be announced as completed.
 fn operation_headline(report: &OperationReport) -> &'static str {
@@ -1975,6 +2090,7 @@ impl TuxMaidGuiApp {
     /// exactly the code a user's clicks go through.
     pub fn run_frame(&mut self, root: &mut egui::Ui) {
         let ctx = &root.ctx().clone();
+        self.window_fit.tick(ctx);
         self.poll_workers(ctx);
         // Progress is a latest-value slot, not a message queue: the visible tab takes whatever
         // its worker published most recently on this tick. A worker therefore never wakes or
@@ -1989,6 +2105,13 @@ impl TuxMaidGuiApp {
         let previous_language = self.language;
         let previous_theme = self.theme_mode;
         let logo = self.logo.texture();
+
+        let sidebar_compact = crate::layout::sidebar_is_compact(
+            self.sidebar_compact_choice,
+            ctx.content_rect().width(),
+        );
+
+        let mut toggle_sidebar = false;
 
         // The shared Pure shell: one top bar, a flat monochrome sidebar and the content column.
         egui::Panel::top("tuxmaid_topbar")
@@ -2009,6 +2132,15 @@ impl TuxMaidGuiApp {
                                 .color(self.theme_mode.text_secondary()),
                         );
                         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            if crate::views::sidebar::sidebar_toggle(
+                                ui,
+                                &self.theme_mode,
+                                sidebar_compact,
+                                self.language,
+                            ) {
+                                toggle_sidebar = true;
+                            }
+                            ui.add_space(6.0);
                             ui.label(
                                 RichText::new("TuxMaid")
                                     .size(text::META)
@@ -2038,13 +2170,24 @@ impl TuxMaidGuiApp {
                 );
             });
 
+        if toggle_sidebar {
+            self.sidebar_compact_choice = Some(!sidebar_compact);
+        }
+
         egui::Panel::left("tuxmaid_sidebar")
             .resizable(false)
-            .exact_size(SIDEBAR_WIDTH)
+            .exact_size(if sidebar_compact {
+                crate::views::sidebar::SIDEBAR_COMPACT_WIDTH
+            } else {
+                SIDEBAR_WIDTH
+            })
             .frame(
                 egui::Frame::NONE
                     .fill(self.theme_mode.sidebar_bg())
-                    .inner_margin(egui::Margin::symmetric(14, 0)),
+                    .inner_margin(egui::Margin::symmetric(
+                        if sidebar_compact { 8 } else { 14 },
+                        0,
+                    )),
             )
             .show(root, |ui| {
                 render_sidebar_with_status(
@@ -2054,6 +2197,7 @@ impl TuxMaidGuiApp {
                     &mut self.theme_mode,
                     logo,
                     self.sidebar_disk.as_ref(),
+                    sidebar_compact,
                 );
             });
 
@@ -2077,7 +2221,9 @@ impl TuxMaidGuiApp {
                     ui.add_space(8.0);
                 }
 
-                match self.current_tab {
+                // The status banner above stays in view; the page below scrolls when the window
+                // is smaller than the layout needs.
+                crate::layout::scrollable_page(ui, |ui| match self.current_tab {
                     NavTab::Dashboard => {
                         let reclaimable = ReclaimableSummary {
                             scanned: self.smart_clean_state.has_scanned
@@ -2410,7 +2556,7 @@ impl TuxMaidGuiApp {
                         );
                         self.handle_settings_action(action);
                     }
-                }
+                });
             });
 
         if self.language != previous_language || self.theme_mode != previous_theme {
@@ -2420,6 +2566,18 @@ impl TuxMaidGuiApp {
         let modal_action =
             render_review_modal(ctx, &self.theme_mode, &mut self.review_modal, self.language);
         self.handle_modal_action(modal_action, ctx);
+        if let Some(preparing) = &self.preparing_review {
+            ctx.request_repaint_after(Duration::from_millis(50));
+            if preparing.started.elapsed() >= PREPARING_NOTICE_DELAY
+                && crate::modals::review_modal::render_preparing_modal(
+                    ctx,
+                    &self.theme_mode,
+                    self.language,
+                )
+            {
+                self.cancel_review_preparation();
+            }
+        }
 
         self.maybe_start_initial_scan(ctx);
 
@@ -2465,6 +2623,60 @@ mod tests {
                 exec: "/usr/bin/true".into(),
             })
             .expect("stage")
+    }
+
+    /// A partial result whose only problem was the Trash metadata names no kept entries; one that
+    /// kept entries names how many; refused and failed results keep their own wording.
+    #[test]
+    fn the_result_banner_mentions_kept_entries_only_when_some_were_kept() {
+        let kept = "kept (added or changed after the review)";
+        let metadata_only = OperationReport {
+            scope: "clean".into(),
+            reclaimed_bytes: 4096,
+            partial: 1,
+            kept_unreviewed: 0,
+            details: vec!["partially completed: the item was removed, but its Trash metadata could not be cleaned".into()],
+            ..OperationReport::default()
+        };
+        let message = operation_result_message(&metadata_only, Language::English);
+        assert!(
+            message.starts_with("Operation partially completed."),
+            "{message}"
+        );
+        assert!(!message.contains(kept), "{message}");
+        assert!(!message.contains(" 0 "), "{message}");
+        let turkish = operation_result_message(&metadata_only, Language::Turkish);
+        assert!(
+            !turkish.contains(translate(kept, Language::Turkish)),
+            "{turkish}"
+        );
+
+        let with_kept = OperationReport {
+            kept_unreviewed: 2,
+            ..metadata_only.clone()
+        };
+        let message = operation_result_message(&with_kept, Language::English);
+        assert!(message.contains(&format!("2 {kept}")), "{message}");
+
+        let failed = OperationReport {
+            scope: "clean".into(),
+            failed: 1,
+            details: vec!["refused: the item changed since the review".into()],
+            ..OperationReport::default()
+        };
+        let message = operation_result_message(&failed, Language::English);
+        assert!(message.starts_with("Nothing was changed."), "{message}");
+        assert!(message.contains("1 Failed"), "{message}");
+        assert!(!message.contains(kept), "{message}");
+
+        let completed = OperationReport {
+            scope: "clean".into(),
+            reclaimed_bytes: 4096,
+            ..OperationReport::default()
+        };
+        let message = operation_result_message(&completed, Language::English);
+        assert!(message.starts_with("Operation completed."), "{message}");
+        assert!(!message.contains(kept), "{message}");
     }
 
     #[test]
@@ -3181,6 +3393,132 @@ mod tests {
             operation_headline(&report(1, 0, 10)),
             "Operation finished with problems."
         );
+    }
+
+    /// Process worker messages until `done` holds (or fail after a while).
+    fn pump_until(
+        app: &mut TuxMaidGuiApp,
+        ctx: &egui::Context,
+        done: impl Fn(&TuxMaidGuiApp) -> bool,
+    ) {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !done(app) {
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for the worker"
+            );
+            app.poll_workers(ctx);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// A staging held on its worker until the test releases it, so the test controls when the
+    /// prepared review arrives.
+    fn held_preparation(
+        app: &mut TuxMaidGuiApp,
+        ctx: &egui::Context,
+    ) -> (
+        std::sync::mpsc::Sender<()>,
+        Arc<std::sync::atomic::AtomicBool>,
+    ) {
+        let (release, wait) = std::sync::mpsc::channel::<()>();
+        let finished = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let worker_finished = Arc::clone(&finished);
+        app.prepare_review(ctx, "clean", move |_service| {
+            let _ = wait.recv();
+            let staged = staged_startup_add("tuxmaid-preparation-test");
+            worker_finished.store(true, std::sync::atomic::Ordering::SeqCst);
+            Ok(staged)
+        });
+        (release, finished)
+    }
+
+    #[test]
+    fn a_prepared_review_opens_when_its_worker_finishes() {
+        let ctx = egui::Context::default();
+        let mut app = TuxMaidGuiApp::new();
+        let (release, _) = held_preparation(&mut app, &ctx);
+        assert!(app.preparing_review.is_some());
+        assert!(
+            app.review_modal.staged.is_none(),
+            "nothing opens before the worker finishes"
+        );
+        release.send(()).unwrap();
+        pump_until(&mut app, &ctx, |app| app.preparing_review.is_none());
+        assert!(app.review_modal.staged.is_some(), "the review opened");
+    }
+
+    #[test]
+    fn a_cancelled_preparation_never_opens_its_review() {
+        let ctx = egui::Context::default();
+        let mut app = TuxMaidGuiApp::new();
+        let (release, finished) = held_preparation(&mut app, &ctx);
+        let cancel = app.preparing_review.as_ref().unwrap().cancel.clone();
+        app.cancel_review_preparation();
+        assert!(cancel.is_cancelled(), "the worker is told to stop");
+        assert!(app.preparing_review.is_none());
+        release.send(()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !finished.load(std::sync::atomic::Ordering::SeqCst) {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        for _ in 0..20 {
+            app.poll_workers(&ctx);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            app.review_modal.staged.is_none(),
+            "a cancelled review never opens"
+        );
+    }
+
+    #[test]
+    fn a_second_click_while_a_review_is_prepared_starts_nothing() {
+        let ctx = egui::Context::default();
+        let mut app = TuxMaidGuiApp::new();
+        let (release, _) = held_preparation(&mut app, &ctx);
+        let first = app.preparing_review.as_ref().unwrap().id;
+        app.prepare_review(&ctx, "clean", |_service| {
+            panic!("a second preparation must not start")
+        });
+        assert_eq!(app.preparing_review.as_ref().unwrap().id, first);
+        release.send(()).unwrap();
+        pump_until(&mut app, &ctx, |app| app.preparing_review.is_none());
+        assert!(app.review_modal.staged.is_some());
+    }
+
+    #[test]
+    fn a_review_prepared_while_its_list_was_rescanned_is_dropped() {
+        let ctx = egui::Context::default();
+        let mut app = TuxMaidGuiApp::new();
+        let (release, _) = held_preparation(&mut app, &ctx);
+        // A rescan of the same list starts while the review is being prepared.
+        app.smart_clean_state.is_scanning = true;
+        release.send(()).unwrap();
+        pump_until(&mut app, &ctx, |app| app.preparing_review.is_none());
+        assert!(
+            app.review_modal.staged.is_none(),
+            "the stale review is dropped"
+        );
+        assert!(app.global_status.as_ref().is_some_and(|(_, error)| *error));
+    }
+
+    #[test]
+    fn a_rescan_cancels_the_preparation_of_its_scope() {
+        let ctx = egui::Context::default();
+        let mut app = TuxMaidGuiApp::new();
+        let (release, _) = held_preparation(&mut app, &ctx);
+        let cancel = app.preparing_review.as_ref().unwrap().cancel.clone();
+        app.invalidate_reviews_for("clean");
+        assert!(cancel.is_cancelled());
+        assert!(app.preparing_review.is_none());
+        release.send(()).unwrap();
+        for _ in 0..40 {
+            app.poll_workers(&ctx);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(app.review_modal.staged.is_none());
     }
 
     #[test]

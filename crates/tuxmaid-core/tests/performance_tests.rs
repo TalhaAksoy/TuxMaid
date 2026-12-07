@@ -238,3 +238,32 @@ fn duplicate_detection_throughput_and_memory_after_repeated_scans() {
         after as i64 - before as i64
     ));
 }
+
+/// How long staging a permanent folder removal takes: the review records every entry below the
+/// folder (S6) before the review dialog opens. Measured on synthetic trees of growing size in a
+/// temporary directory; nothing is removed.
+#[test]
+#[ignore = "timing measurement; run explicitly"]
+fn review_preparation_time_for_large_folders() {
+    for (dirs, files_per_dir) in [(10, 1_000), (100, 1_000), (200, 1_000), (500, 1_000)] {
+        let root = tempfile::tempdir().expect("fixture");
+        let folder = root.path().join("target");
+        for d in 0..dirs {
+            let dir = folder.join(format!("d{d:03}"));
+            std::fs::create_dir_all(&dir).unwrap();
+            for f in 0..files_per_dir {
+                std::fs::write(dir.join(format!("f{f:04}")), b"x").unwrap();
+            }
+        }
+        // The tree was just written, so its metadata is in the page cache: this is the warm-cache
+        // time. A cold cache (after a reboot) is slower.
+        let start = Instant::now();
+        let tree = tuxmaid_core::fs_ops::ReviewedTree::measure(&folder).expect("reviewed tree");
+        let elapsed = start.elapsed();
+        println!(
+            "review preparation: {} entries recorded in {:.0} ms",
+            tree.len(),
+            elapsed.as_secs_f64() * 1000.0
+        );
+    }
+}

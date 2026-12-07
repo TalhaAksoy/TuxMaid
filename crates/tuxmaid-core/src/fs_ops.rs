@@ -838,6 +838,15 @@ impl ReviewedTree {
     /// every entry must belong to the current user, sit on the folder's device and mount, and
     /// report a birth time; otherwise the folder cannot be reviewed exactly and is refused.
     pub fn measure(path: &Path) -> io::Result<Self> {
+        Self::measure_cancellable(path, None)
+    }
+
+    /// [`Self::measure`], stopping with [`io::ErrorKind::Interrupted`] once `cancel` is cancelled.
+    /// A cancelled measurement yields no tree, so nothing can be authorized from it.
+    pub fn measure_cancellable(
+        path: &Path,
+        cancel: Option<&crate::cancellation::CancellationToken>,
+    ) -> io::Result<Self> {
         let parent = path
             .parent()
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no parent"))?;
@@ -847,10 +856,14 @@ impl ReviewedTree {
         let c_name = CString::new(name.as_bytes())
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
         let parent_dir = directory_fd(parent)?;
-        Self::measure_at(parent_dir.fd(), &c_name)
+        Self::measure_at(parent_dir.fd(), &c_name, cancel)
     }
 
-    fn measure_at(parent_fd: RawFd, name: &CStr) -> io::Result<Self> {
+    fn measure_at(
+        parent_fd: RawFd,
+        name: &CStr,
+        cancel: Option<&crate::cancellation::CancellationToken>,
+    ) -> io::Result<Self> {
         let (identity, stamp) = measure_entry(parent_fd, name)?;
         if identity.kind != AnchoredEntryKind::Directory {
             return Err(io::Error::new(
@@ -866,7 +879,7 @@ impl ReviewedTree {
             root,
             entries: std::collections::HashMap::new(),
         };
-        tree.record_contents(parent_fd, name, identity, 0)?;
+        tree.record_contents(parent_fd, name, identity, 0, cancel)?;
         Ok(tree)
     }
 
@@ -896,7 +909,14 @@ impl ReviewedTree {
         dir_name: &CStr,
         expected: EntryIdentity,
         depth: usize,
+        cancel: Option<&crate::cancellation::CancellationToken>,
     ) -> io::Result<()> {
+        if cancel.is_some_and(|cancel| cancel.is_cancelled()) {
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "the review preparation was cancelled",
+            ));
+        }
         if depth >= MAX_REMOVAL_DEPTH {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
@@ -948,7 +968,7 @@ impl ReviewedTree {
             let key = self.key(folder_inode, &name_bytes);
             self.entries.insert(key, stamp);
             if entry.kind == AnchoredEntryKind::Directory {
-                match self.record_contents(guard.fd(), &name, entry, depth + 1) {
+                match self.record_contents(guard.fd(), &name, entry, depth + 1, cancel) {
                     // The folder vanished after it was listed: its contents are not reviewed, so
                     // none of them can be removed.
                     Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -1269,7 +1289,7 @@ fn tree_for_folder<'a>(
             "the review recorded no list of this folder's contents; nothing was removed",
         )),
         (None, None) => Ok(std::borrow::Cow::Owned(ReviewedTree::measure_at(
-            parent_fd, name,
+            parent_fd, name, None,
         )?)),
     }
 }

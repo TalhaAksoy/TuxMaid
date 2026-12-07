@@ -66,8 +66,11 @@ fn desktop_entry_metainfo_and_window_share_one_application_id() {
     // prerelease sorts first, as in Debian and RPM, so the stable release reads as an upgrade.
     let appstream_version = workspace_version().replacen('-', "~", 1);
     assert!(metainfo.contains(&format!("<release version=\"{appstream_version}\"")));
+    // The window's viewport is built in one place, used by `main`.
     let main = read("crates/tuxmaid-gui/src/main.rs");
-    assert!(main.contains(&format!(".with_app_id(\"{APP_ID}\")")));
+    assert!(main.contains("viewport: tuxmaid_gui::layout::viewport_builder()"));
+    let layout = read("crates/tuxmaid-gui/src/layout.rs");
+    assert!(layout.contains(&format!(".with_app_id(\"{APP_ID}\")")));
 }
 
 #[test]

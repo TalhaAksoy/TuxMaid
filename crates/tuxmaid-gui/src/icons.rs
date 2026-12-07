@@ -45,6 +45,8 @@ pub enum Icon {
     Package,
     Service,
     Startup,
+    /// Show or hide the navigation labels: a window with a left panel.
+    Sidebar,
 }
 
 pub fn icon(ui: &mut Ui, icon: Icon, color: Color32, size: f32) -> Response {
@@ -607,6 +609,15 @@ pub fn paint_icon(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
                     pos2(center.x, center.y - s * 0.02),
                     pos2(center.x, center.y + s * 0.18),
                 ],
+                stroke,
+            );
+        }
+        Icon::Sidebar => {
+            let frame = Rect::from_center_size(center, vec2(s * 0.66, s * 0.54));
+            painter.rect_stroke(frame, s * 0.06, stroke, eframe::egui::StrokeKind::Inside);
+            let divider = frame.left() + frame.width() * 0.36;
+            painter.line_segment(
+                [pos2(divider, frame.top()), pos2(divider, frame.bottom())],
                 stroke,
             );
         }

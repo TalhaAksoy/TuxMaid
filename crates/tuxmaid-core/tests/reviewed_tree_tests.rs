@@ -651,3 +651,49 @@ fn a_developer_cache_that_kept_new_entries_is_reported_as_partial() {
         .iter()
         .any(|detail| detail.contains("partially completed")));
 }
+
+/// A staging the user cancels while its folders are being recorded yields no review and no token,
+/// never a partial tree; the same staging without cancellation records and removes as before.
+#[test]
+fn a_cancelled_review_preparation_yields_no_review() {
+    const TEST_NAME: &str = "a_cancelled_review_preparation_yields_no_review";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    use tuxmaid_core::cancellation::CancellationToken;
+    let mut fixture = fixture(CleanupAction::remove_path());
+    populate(&fixture.root);
+
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    let error =
+        tuxmaid_core::fs_ops::ReviewedTree::measure_cancellable(&fixture.root, Some(&cancelled))
+            .expect_err("a cancelled measurement records nothing");
+    assert_eq!(error.kind(), std::io::ErrorKind::Interrupted);
+
+    let item = CleanupItem::new(
+        fixture.category.clone(),
+        "Disposable cache",
+        Some(fixture.root.clone()),
+        16 * 1024,
+        RiskLevel::Safe,
+        "Integration fixture",
+        fixture.action.clone(),
+    );
+    let service = std::mem::take(&mut fixture.service).with_cancellation(cancelled);
+    let error = service
+        .stage_clean(vec![item])
+        .expect_err("a cancelled staging yields no review");
+    assert_eq!(
+        error,
+        tuxmaid_core::operations::REVIEW_PREPARATION_CANCELLED
+    );
+    assert!(fixture.root.join("a.bin").exists(), "nothing was touched");
+
+    // Not cancelled: the review records the tree and the removal behaves as always.
+    fixture.service = service.with_cancellation(CancellationToken::new());
+    let staged = stage(&fixture);
+    let report = execute(&fixture, staged);
+    assert_eq!(report.failed, 0, "{:?}", report.details);
+    reviewed_files_gone(&fixture.root);
+}

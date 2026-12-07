@@ -6,6 +6,10 @@
 #   scripts/test-vm-desktop.sh ubuntu-24.04 x11
 #   scripts/test-vm-desktop.sh fedora-45 wayland       # Fedora's GNOME has no X11 session
 #   scripts/test-vm-desktop.sh archlinux-kde wayland   # Arch Linux with KDE Plasma (not CachyOS)
+#   TUXMAID_VM_MODE=layout scripts/test-vm-desktop.sh archlinux-kde wayland
+#       small screens and scaling instead of the scenarios: one boot per physical resolution in
+#       RESOLUTIONS (default 1280x720 1280x800 1366x768 1920x1080 2560x1440), every scale from
+#       100 % to 200 % the desktop offers, window geometry and screenshots (scripts/vm/vm-layout.sh)
 #
 # Scenarios (scripts/vm/vm-check.sh, in the autologged-in session of a throwaway user):
 #   the GUI starts and stays up (screen captured)            hosts change: cancel, wrong
@@ -64,7 +68,12 @@ fedora-45)
 esac
 [ -f "$base" ] || { echo "missing $base (download and verify it first)" >&2; exit 2; }
 [ -f "$package" ] || { echo "no package for $distro in build/packages" >&2; exit 2; }
-qemu_common="-enable-kvm -cpu host -m 6144 -smp 4 -vga std -display none -nic user,model=virtio-net-pci"
+qemu_base="-enable-kvm -cpu host -m 6144 -smp 4 -display none -nic user,model=virtio-net-pci"
+qemu_common="$qemu_base -vga std"
+# TUXMAID_VM_MODE=layout runs the small-screen and scaling check (scripts/vm/vm-layout.sh) once per
+# resolution in RESOLUTIONS instead of the scenarios below.
+mode=${TUXMAID_VM_MODE:-}
+case "$mode" in ""|layout) ;; *) echo "unknown TUXMAID_VM_MODE $mode" >&2; exit 2 ;; esac
 golden="$vm/golden-desktop-$distro.qcow2"
 
 # What this script starts or creates, and nothing else, is stopped or removed on exit, Ctrl-C,
@@ -211,29 +220,58 @@ EOF
     fi
 fi
 
-echo "== $distro $session ($(basename "$package"))"
+echo "== $distro $session ($(basename "$package"))${mode:+ $mode}"
 mkdir -p "$vm/runs"
-run=$(mktemp -d "$vm/runs/desktop-XXXXXX")
-qemu-img create -q -f qcow2 -b "$golden" -F qcow2 "$run/overlay.qcow2"
-truncate -s 160M "$run/seed.img"
-mkfs.vfat -n TUXSEED "$run/seed.img" >/dev/null
-cp "$service_tests" "$run/system_service_tests"
-mcopy -i "$run/seed.img" "$package" scripts/vm/vm-check.sh scripts/vm/vm-prepare.sh \
-    scripts/vm/vm-lifecycle.sh "$run/system_service_tests" ::
-# The AppImage of this checkout, if built, is started through FUSE at the end of the check.
-appimage=$(ls build/packages/TuxMaid-*-x86_64.AppImage 2>/dev/null | tail -n 1)
-[ -n "$appimage" ] && mcopy -i "$run/seed.img" "$appimage" ::
 status=0
-shots="$vm/shots/$distro-$session"
-rm -rf "$shots"
-# shellcheck disable=SC2086
-python3 scripts/vm/vm-driver.py "$shots" "$run/serial.log" 2400 \
-    "$password" -- $qemu_common -drive "file=$run/overlay.qcow2,if=virtio" \
-    -drive "file=$run/seed.img,if=virtio,format=raw" \
-    -smbios "type=11,value=tuxmaid.session=$session" &
-child=$!
-wait "$child" || status=1
-child=""
-cp "$run/serial.log" "$vm/serial-$distro-$session.log"
-echo "-- $distro $session: $([ $status = 0 ] && echo passed || echo FAILED) (screens: build/vm/shots/$distro-$session)"
+
+# One boot of a throwaway overlay with this run's seed disk; $1 shots directory, $2 serial log copy,
+# $3 timeout (s), further arguments are extra QEMU arguments.
+boot() {
+    shots_dir=$1 serial_copy=$2 limit=$3
+    shift 3
+    run=$(mktemp -d "$vm/runs/desktop-XXXXXX")
+    qemu-img create -q -f qcow2 -b "$golden" -F qcow2 "$run/overlay.qcow2"
+    truncate -s 160M "$run/seed.img"
+    mkfs.vfat -n TUXSEED "$run/seed.img" >/dev/null
+    cp "$service_tests" "$run/system_service_tests"
+    mcopy -i "$run/seed.img" "$package" scripts/vm/vm-check.sh scripts/vm/vm-prepare.sh \
+        scripts/vm/vm-lifecycle.sh scripts/vm/vm-layout.sh scripts/vm/vm-display.py \
+        scripts/vm/accept-fixtures.sh "$run/system_service_tests" ::
+    # Which commit the packages were built from (scripts/build-packages.sh).
+    [ -f build/packages/BUILD-INFO ] && mcopy -i "$run/seed.img" build/packages/BUILD-INFO ::
+    # The AppImage of this checkout, if built, is started through FUSE at the end of the check.
+    appimage=$(ls build/packages/TuxMaid-*-x86_64.AppImage 2>/dev/null | tail -n 1)
+    [ -n "$appimage" ] && [ -z "$mode" ] && mcopy -i "$run/seed.img" "$appimage" ::
+    # shellcheck disable=SC2086
+    python3 scripts/vm/vm-driver.py "$shots_dir" "$run/serial.log" "$limit" \
+        "$password" -- $qemu_common -drive "file=$run/overlay.qcow2,if=virtio" \
+        -drive "file=$run/seed.img,if=virtio,format=raw" \
+        -smbios "type=11,value=tuxmaid.session=$session" "$@" &
+    child=$!
+    wait "$child" || status=1
+    child=""
+    cp "$run/serial.log" "$serial_copy"
+    rm -rf "$run"
+    run=""
+}
+
+if [ "$mode" = layout ]; then
+    # The physical resolution under test is the screen's native mode (QEMU's EDID offers it as
+    # the preferred mode); each boot checks every scale the desktop offers for it.
+    shots="$vm/shots/layout-$distro-$session"
+    rm -rf "$shots"
+    for res in ${RESOLUTIONS:-1280x720 1280x800 1366x768 1920x1080 2560x1440}; do
+        w=${res%x*} h=${res#*x}
+        echo "-- $res"
+        qemu_common="$qemu_base -vga none -device VGA,edid=on,xres=$w,yres=$h,vgamem_mb=64"
+        boot "$shots" "$vm/serial-layout-$distro-$session-$res.log" 1500 \
+            -smbios "type=11,value=tuxmaid.mode=layout" \
+            -smbios "type=11,value=tuxmaid.resolution=$res"
+    done
+else
+    shots="$vm/shots/$distro-$session"
+    rm -rf "$shots"
+    boot "$shots" "$vm/serial-$distro-$session.log" 2400
+fi
+echo "-- $distro $session${mode:+ $mode}: $([ $status = 0 ] && echo passed || echo FAILED) (screens: ${shots#"$root"/})"
 exit $status

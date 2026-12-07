@@ -35,6 +35,8 @@ tarball="tuxmaid-$version.tar.gz"
 git archive --prefix="tuxmaid-$version/" -o "$work/$tarball" "$commit"
 sum=$(sha256sum "$work/$tarball" | cut -d' ' -f1)
 echo "commit $commit, version $version, source $tarball ($sum)"
+# The test and acceptance VMs record which commit the packages they install were built from.
+printf 'commit=%s version=%s\n' "$(git rev-parse "${COMMIT:-HEAD}")" "$version" > "$out/BUILD-INFO"
 
 status=0
 for kind in $kinds; do

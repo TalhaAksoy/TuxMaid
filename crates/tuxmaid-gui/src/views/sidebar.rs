@@ -9,6 +9,8 @@ use eframe::egui::{
 use tuxmaid_core::i18n::{translate, Language};
 
 pub const SIDEBAR_WIDTH: f32 = 204.0;
+/// The sidebar with icons only, on a narrow window or when the user collapsed it.
+pub const SIDEBAR_COMPACT_WIDTH: f32 = 56.0;
 const NAV_ICON_SIZE: f32 = 15.0;
 const NAV_ICON_INSET: f32 = 9.0;
 const NAV_TEXT_INSET: f32 = 32.0;
@@ -157,7 +159,7 @@ pub fn render_sidebar(
     theme_mode: &mut ThemeMode,
     logo: Option<&TextureHandle>,
 ) {
-    render_sidebar_with_status(ui, current_tab, language, theme_mode, logo, None);
+    render_sidebar_with_status(ui, current_tab, language, theme_mode, logo, None, false);
 }
 
 pub fn render_sidebar_with_status(
@@ -167,28 +169,35 @@ pub fn render_sidebar_with_status(
     theme_mode: &mut ThemeMode,
     logo: Option<&TextureHandle>,
     disk_summary: Option<&SidebarDiskSummary>,
+    compact: bool,
 ) {
     ui.add_space(space::MD);
-    ui.horizontal(|ui| {
-        brand_mark(ui, theme_mode, logo);
-        ui.add_space(space::SM);
-        ui.vertical(|ui| {
-            ui.label(
-                RichText::new("TuxMaid")
-                    .size(17.0)
-                    .strong()
-                    .color(theme_mode.text_primary()),
-            );
-            ui.add(
-                egui::Label::new(
-                    RichText::new(translate("Local system utility", language))
-                        .size(text::META)
-                        .color(theme_mode.text_secondary()),
-                )
-                .truncate(),
-            );
+    if compact {
+        // Icons only: the logo, every module as an icon with its name as tooltip and accessible
+        // label, and the theme switch. The disk summary needs the width and is left out.
+        ui.vertical_centered(|ui| brand_mark(ui, theme_mode, logo));
+    } else {
+        ui.horizontal(|ui| {
+            brand_mark(ui, theme_mode, logo);
+            ui.add_space(space::SM);
+            ui.vertical(|ui| {
+                ui.label(
+                    RichText::new("TuxMaid")
+                        .size(17.0)
+                        .strong()
+                        .color(theme_mode.text_primary()),
+                );
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(translate("Local system utility", language))
+                            .size(text::META)
+                            .color(theme_mode.text_secondary()),
+                    )
+                    .truncate(),
+                );
+            });
         });
-    });
+    }
 
     ui.add_space(space::MD);
 
@@ -205,6 +214,7 @@ pub fn render_sidebar_with_status(
     };
 
     ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
+        crate::layout::show_scroll_handles(ui);
         egui::ScrollArea::vertical()
             .id_salt("sidebar_navigation")
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
@@ -215,6 +225,25 @@ pub fn render_sidebar_with_status(
                 for (group, tabs) in navigation_groups() {
                     if group != "Overview" {
                         ui.add_space(4.0);
+                    }
+                    if compact {
+                        // A thin rule separates the groups where their names do not fit.
+                        if group != "Overview" {
+                            separator_rule(ui, theme_mode);
+                            ui.add_space(4.0);
+                        }
+                        for tab in tabs {
+                            nav_row(
+                                ui,
+                                current_tab,
+                                *tab,
+                                language,
+                                theme_mode,
+                                row_height,
+                                true,
+                            );
+                        }
+                        continue;
                     }
                     ui.add_space(1.0);
                     ui.add(
@@ -228,10 +257,18 @@ pub fn render_sidebar_with_status(
                     );
                     ui.add_space(1.0);
                     for tab in tabs {
-                        nav_row(ui, current_tab, *tab, language, theme_mode, row_height);
+                        nav_row(
+                            ui,
+                            current_tab,
+                            *tab,
+                            language,
+                            theme_mode,
+                            row_height,
+                            false,
+                        );
                     }
                 }
-                if let Some(disk) = disk_summary {
+                if let (Some(disk), false) = (disk_summary, compact) {
                     ui.add_space(space::MD);
                     separator_rule(ui, theme_mode);
                     ui.add_space(space::MD);
@@ -245,7 +282,7 @@ pub fn render_sidebar_with_status(
         ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
             separator_rule(ui, theme_mode);
             ui.add_space(space::SM);
-            appearance_toggle(ui, language, theme_mode);
+            appearance_toggle(ui, language, theme_mode, compact);
         });
     });
 }
@@ -257,7 +294,12 @@ fn separator_rule(ui: &mut egui::Ui, theme: &ThemeMode) {
         .rect_filled(rect, CornerRadius::same(0), theme.separator_color());
 }
 
-fn appearance_toggle(ui: &mut egui::Ui, language: Language, theme_mode: &mut ThemeMode) {
+fn appearance_toggle(
+    ui: &mut egui::Ui,
+    language: Language,
+    theme_mode: &mut ThemeMode,
+    compact: bool,
+) {
     let (icon_kind, label, next) = match theme_mode {
         ThemeMode::Dark => (Icon::Sun, "Light", ThemeMode::Light),
         ThemeMode::Light => (Icon::Moon, "Dark", ThemeMode::Dark),
@@ -271,10 +313,7 @@ fn appearance_toggle(ui: &mut egui::Ui, language: Language, theme_mode: &mut The
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     let icon_rect = egui::Rect::from_center_size(
-        egui::pos2(
-            rect.left() + NAV_ICON_INSET + NAV_ICON_SIZE / 2.0,
-            rect.center().y,
-        ),
+        egui::pos2(icon_center_x(rect, compact), rect.center().y),
         egui::vec2(NAV_ICON_SIZE, NAV_ICON_SIZE),
     );
     crate::icons::paint_icon(
@@ -283,13 +322,18 @@ fn appearance_toggle(ui: &mut egui::Ui, language: Language, theme_mode: &mut The
         icon_kind,
         theme_mode.text_secondary(),
     );
-    ui.painter().text(
-        egui::pos2(rect.left() + NAV_TEXT_INSET, rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        translate(label, language),
-        egui::FontId::proportional(text::NAV),
-        theme_mode.text_secondary(),
-    );
+    let response = if compact {
+        response.on_hover_text(translate(label, language))
+    } else {
+        ui.painter().text(
+            egui::pos2(rect.left() + NAV_TEXT_INSET, rect.center().y),
+            egui::Align2::LEFT_CENTER,
+            translate(label, language),
+            egui::FontId::proportional(text::NAV),
+            theme_mode.text_secondary(),
+        );
+        response
+    };
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::Role::Button, true, translate(label, language))
     });
@@ -399,12 +443,19 @@ fn nav_row(
     language: Language,
     theme_mode: &ThemeMode,
     row_height: f32,
+    compact: bool,
 ) {
     let selected = *current_tab == tab;
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, row_height), Sense::hover());
     let response = ui.interact(rect, nav_row_id(tab), Sense::click());
     let title = tab.title(language);
+    // In the compact sidebar the name is the tooltip; the accessible label is the same as always.
+    let response = if compact {
+        response.on_hover_text(title)
+    } else {
+        response
+    };
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, title)
     });
@@ -431,10 +482,7 @@ fn nav_row(
     }
 
     let icon_rect = egui::Rect::from_center_size(
-        egui::pos2(
-            rect.left() + NAV_ICON_INSET + NAV_ICON_SIZE / 2.0,
-            rect.center().y,
-        ),
+        egui::pos2(icon_center_x(rect, compact), rect.center().y),
         egui::vec2(NAV_ICON_SIZE, NAV_ICON_SIZE),
     );
     crate::icons::paint_icon(
@@ -448,6 +496,15 @@ fn nav_row(
         },
     );
 
+    if compact {
+        if response.clicked() {
+            *current_tab = tab;
+        }
+        if response.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        return;
+    }
     let text_color = if selected {
         theme_mode.text_primary()
     } else {
@@ -479,4 +536,53 @@ fn nav_row(
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
+}
+
+/// Where a row's icon sits: at the text inset normally, centred in the compact sidebar.
+fn icon_center_x(rect: egui::Rect, compact: bool) -> f32 {
+    if compact {
+        rect.center().x
+    } else {
+        rect.left() + NAV_ICON_INSET + NAV_ICON_SIZE / 2.0
+    }
+}
+
+/// The top bar's button that shows or hides the module names in the sidebar. Returns true when
+/// clicked.
+pub fn sidebar_toggle(
+    ui: &mut egui::Ui,
+    theme_mode: &ThemeMode,
+    compact: bool,
+    language: Language,
+) -> bool {
+    let label = translate(
+        if compact {
+            "Show module names"
+        } else {
+            "Hide module names"
+        },
+        language,
+    );
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    if response.hovered() {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(4), theme_mode.hover_fill());
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect,
+            CornerRadius::same(4),
+            Stroke::new(1.5_f32, theme_mode.focus_ring()),
+            StrokeKind::Inside,
+        );
+    }
+    crate::icons::paint_icon(
+        ui.painter(),
+        egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)),
+        Icon::Sidebar,
+        theme_mode.text_secondary(),
+    );
+    response.on_hover_text(label).clicked()
 }
