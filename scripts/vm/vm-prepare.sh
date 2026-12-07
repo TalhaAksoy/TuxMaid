@@ -32,10 +32,11 @@ fi
 mode=check
 dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=acceptance" && mode=acceptance
 dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=layout" && mode=layout
-# GNOME offers fractional scales (125 %, 150 %, 175 %) on Wayland only with this Mutter feature,
-# which is how users enable them; the acceptance and layout runs need them.
+# GNOME offers fractional scales (125 %, 150 %, 175 %) only with these Mutter features, which is
+# how users enable them: the first on Wayland, the second (Ubuntu's own) on X11. The acceptance
+# and layout runs need them.
 if [ "$mode" != check ] && [ -d /etc/dconf/db/local.d ]; then
-    printf "[org/gnome/mutter]\nexperimental-features=['scale-monitor-framebuffer']\n" \
+    printf "[org/gnome/mutter]\nexperimental-features=['scale-monitor-framebuffer', 'x11-randr-fractional-scaling']\n" \
         > /etc/dconf/db/local.d/02-tuxmaid-fractional
     dconf update 2>/dev/null || true
 fi
@@ -47,6 +48,8 @@ if [ "$mode" = layout ]; then
     install -m 755 "$seed/vm-display.py" "$seed/accept-fixtures.sh" /usr/local/lib/tuxmaid-vm/
     dmidecode -t 11 2>/dev/null | sed -n 's/.*tuxmaid.resolution=\([0-9x]*\).*/\1/p' \
         > /etc/tuxmaid-layout-resolution
+    # Ubuntu's update and release-upgrade prompts would cover the window in the screenshots.
+    rm -f /etc/xdg/autostart/update-notifier.desktop
     # Mutter's D-Bus interface from Python, and the X11 window tools.
     if command -v apt-get >/dev/null; then
         apt-get install -y python3-gi x11-utils > /var/log/tuxmaid-layout-tools.log 2>&1
@@ -61,10 +64,10 @@ elif [ "$mode" = acceptance ]; then
     rm -f /etc/tuxmaid-acceptance-selfcheck
     dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=acceptance-selfcheck" \
         && echo "headless self-check" > /etc/tuxmaid-acceptance-selfcheck
-    # A US keyboard first, as the reference machine's own first layout, and Turkish second;
-    # fractional scaling offered in GNOME's display settings (125 % and 150 % are checklist steps).
+    # A US keyboard first, as the reference machine's own first layout, and Turkish second.
+    # (Fractional scaling is offered by the Mutter features set above.)
     if [ -d /etc/dconf/db/local.d ]; then
-        printf "[org/gnome/desktop/input-sources]\nsources=[('xkb', 'us'), ('xkb', 'tr')]\n[org/gnome/mutter]\nexperimental-features=['scale-monitor-framebuffer']\n" \
+        printf "[org/gnome/desktop/input-sources]\nsources=[('xkb', 'us'), ('xkb', 'tr')]\n" \
             > /etc/dconf/db/local.d/01-tuxmaid-acceptance
         dconf update 2>/dev/null || true
     fi

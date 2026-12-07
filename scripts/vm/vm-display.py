@@ -4,6 +4,7 @@ own interface: Mutter's org.gnome.Mutter.DisplayConfig on GNOME (Wayland and X11
 KDE Plasma. Used by scripts/vm/vm-layout.sh inside the VM only.
 
   vm-display.py state          print "mode=<WxH> scale=<s> logical=<WxH> scales=<s,s,...>"
+  vm-display.py offered        the scales GNOME offers for the current mode (empty on KDE)
   vm-display.py scale <s>      apply scale <s> to the current mode; prints the new state, or
                                "refused <reason>" (exit 3) when the desktop does not offer it
 """
@@ -42,8 +43,14 @@ def gnome():
     if sys.argv[1] == "state":
         print(describe())
         return 0
+    if sys.argv[1] == "offered":
+        print(" ".join(f"{s:.4f}" for s in current()[2][5]))
+        return 0
     wanted = float(sys.argv[2])
-    serial, connector, mode, _scale, props = current()
+    serial, connector, mode, current_scale, props = current()
+    if abs(current_scale - wanted) < 0.02:
+        print(describe())
+        return 0
     # Mutter offers scales that divide the mode into whole logical pixels, e.g. 1.2500 or
     # 1.7500 rounded to fit; the closest offered scale within 0.02 counts as the requested one.
     offered = [s for s in mode[5] if abs(s - wanted) < 0.02]
@@ -56,7 +63,9 @@ def gnome():
     config = GLib.Variant(
         "(uua(iiduba(ssa{sv}))a{sv})",
         (serial, 1, [(0, 0, scale, 0, True, [(connector, mode[0], {})])],
-         {"layout-mode": GLib.Variant("u", layout_mode)} if "layout-mode" in props else {}))
+         # Only a desktop that may change its layout mode accepts the property (not X11).
+         {"layout-mode": GLib.Variant("u", layout_mode)}
+         if props.get("supports-changing-layout-mode") else {}))
     try:
         proxy.call_sync("ApplyMonitorsConfig", config, Gio.DBusCallFlags.NONE, -1, None)
     except GLib.Error as error:
@@ -82,6 +91,9 @@ def kde():
 
     if sys.argv[1] == "state":
         print(describe())
+        return 0
+    if sys.argv[1] == "offered":
+        print("")  # KDE offers any scale; the standard list covers it
         return 0
     wanted = float(sys.argv[2])
     name = outputs()[0]["name"]

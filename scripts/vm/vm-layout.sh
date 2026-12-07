@@ -66,7 +66,11 @@ EOF
     fi
 }
 
-for scale in 1 1.25 1.5 1.75 2; do
+# The standard scales, then any other scale up to 200 % the desktop itself offers for this mode
+# (GNOME offers e.g. 133 % and 167 % where 150 % and 175 % do not divide the mode evenly).
+extra=$(python3 /usr/local/lib/tuxmaid-vm/vm-display.py offered 2>/dev/null | tr ' ' '\n' \
+    | awk '$1 > 1.01 && $1 < 2.01 { for (i = 1; i <= 5; i++) { split("1 1.25 1.5 1.75 2", s, " "); if ($1 - s[i] < 0.02 && s[i] - $1 < 0.02) next } printf "%.4f ", $1 }')
+for scale in 1 1.25 1.5 1.75 2 $extra; do
     name="$res-$scale"
     applied=$(display scale "$scale")
     case "$applied" in
