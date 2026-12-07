@@ -48,6 +48,28 @@ pub fn fitted_window(monitor: egui::Vec2) -> egui::Vec2 {
         .max(MIN_WINDOW)
 }
 
+/// Below this many points of room (the monitor less [`MONITOR_MARGIN`]) in either direction the
+/// window opens maximised: the desktop then fits it to its work area exactly, whatever position
+/// it would have given a free window. Wayland tells a window neither its position nor the work
+/// area, so a free window that small could end up partly under a panel.
+pub const MAXIMIZE_BELOW: egui::Vec2 = egui::vec2(760.0, 400.0);
+
+/// How the window is fitted to a monitor of `monitor` logical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Fit {
+    Size(egui::Vec2),
+    Maximize,
+}
+
+pub fn fit_for(monitor: egui::Vec2) -> Fit {
+    let room = monitor - MONITOR_MARGIN;
+    if room.x < MAXIMIZE_BELOW.x || room.y < MAXIMIZE_BELOW.y {
+        Fit::Maximize
+    } else {
+        Fit::Size(fitted_window(monitor))
+    }
+}
+
 /// Fits the window to its monitor once, shortly after it opens. eframe clamps the first size to
 /// the whole monitor (on Wayland with the output's integer scale), which leaves no room for panels
 /// and, at fractional scales, can be smaller or larger than the screen really is.
@@ -103,9 +125,13 @@ impl WindowFit {
         if maximized || fullscreen || monitor.x <= 0.0 || monitor.y <= 0.0 {
             return;
         }
-        let wanted = fitted_window(monitor);
-        if (size - wanted).abs().max_elem() > 2.0 {
-            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(wanted));
+        match fit_for(monitor) {
+            Fit::Maximize => ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true)),
+            Fit::Size(wanted) => {
+                if (size - wanted).abs().max_elem() > 2.0 {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(wanted));
+                }
+            }
         }
     }
 
@@ -228,6 +254,27 @@ mod tests {
             egui::vec2(1280.0, 720.0), // 2560×1440 at 200 %
         ] {
             assert!(MIN_WINDOW.x <= monitor.x && MIN_WINDOW.y + 70.0 <= monitor.y);
+        }
+    }
+
+    #[test]
+    fn a_small_screen_opens_the_window_maximised() {
+        // 1366×768 at 100 % and 125 %, 1920×1080 at 150 %: a free window that fits.
+        for monitor in [
+            egui::vec2(1366.0, 768.0),
+            egui::vec2(1092.8, 614.4),
+            egui::vec2(1280.0, 720.0),
+        ] {
+            assert!(matches!(fit_for(monitor), Fit::Size(_)), "{monitor:?}");
+        }
+        // 1366×768 at 150 %, 175 % and 200 %, 1280×720 at 150 %: maximised.
+        for monitor in [
+            egui::vec2(910.7, 512.0),
+            egui::vec2(780.6, 438.9),
+            egui::vec2(683.0, 384.0),
+            egui::vec2(853.3, 480.0),
+        ] {
+            assert_eq!(fit_for(monitor), Fit::Maximize, "{monitor:?}");
         }
     }
 
