@@ -1,6 +1,11 @@
 # Packaging verification — Phase 5 beta candidate (0.1.0-beta.1)
 
-> **Current packages: 3c067e1** (pre-beta polish). Rebuilt with the same scripts and versions;
+> **Current packages: 937c0ac** (final release preparation): maintainer `DevOpen.io
+> <contact@devopen.io>` in every format, 8/8 lifecycles, metadata read back from each artifact,
+> checksums in [FINAL_RELEASE_PREP](FINAL_RELEASE_PREP.md). The paragraph below describes the
+> earlier 3c067e1 build.
+>
+> **Packages of 3c067e1** (pre-beta polish). Rebuilt with the same scripts and versions;
 > 8/8 lifecycles passed again; checksums in [PRE_BETA_POLISH_REPORT](PRE_BETA_POLISH_REPORT.md)
 > and the release notes. The packaging files have not changed since ae36fce, so the upgrade-order
 > results below still describe them. The rest of this page records the ae36fce build.

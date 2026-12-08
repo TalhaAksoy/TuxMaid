@@ -1,8 +1,9 @@
 # Release readiness — pre-beta polish (2026-12-08)
 
 **Overall verdict: BETA CANDIDATE — not BETA READY.** Every automated criterion is met on the
-final code commit **3c067e1** (0.1.0-beta.1; it supersedes Phase 5's ae36fce, see
-[PRE_BETA_POLISH_REPORT](PRE_BETA_POLISH_REPORT.md)) for Ubuntu 24.04 GNOME (Wayland and X11), Fedora 45
+final candidate **937c0ac** (0.1.0-beta.1; the application of 3c067e1, which supersedes Phase 5's
+ae36fce, with the maintainer `DevOpen.io <contact@devopen.io>` in every package; see
+[FINAL_RELEASE_PREP](FINAL_RELEASE_PREP.md) and [PRE_BETA_POLISH_REPORT](PRE_BETA_POLISH_REPORT.md)) for Ubuntu 24.04 GNOME (Wayland and X11), Fedora 45
 GNOME (Wayland, SELinux enforcing) and Arch Linux + KDE Plasma 6.8.4 (Wayland). No environment is
 BETA READY: **the only remaining blocker is human acceptance** — a person completing the
 [manual acceptance checklist](MANUAL_ACCEPTANCE_CHECKLIST.md) in the prepared acceptance VM. One
@@ -17,9 +18,9 @@ been published.
 | Exact reviewed-operation contract for permanent folder removal | ✅ | S6 regression tests on ext4 and Btrfs in a VM, kill -9 mid-walk, concurrent writers |
 | Destructive operation and recovery workflows verified | ⚠️ automated only | headless GUI workflow tests of the real application (including Turkish at the minimum window), isolated-home tests, real filesystems in a VM; **not run by a person** |
 | Privileged operations verified | ✅ | root helper in a VM with every polkit outcome; GNOME's agent (Ubuntu, Fedora) and KDE's agent (Arch + Plasma) in VMs; DNF and Zypper repository changes against the real tools |
-| Package installation, upgrade and uninstallation | ✅ | 8/8 container lifecycles, Arch upgrade/uninstall in the KDE VM, beta.1 → 0.1.0 upgrade order with apt, dnf and pacman ([PACKAGING_VERIFICATION](PACKAGING_VERIFICATION.md); the upgrade order was verified on ae36fce and is reused: packaging files and version are unchanged since) |
+| Package installation, upgrade and uninstallation | ✅ | 8/8 container lifecycles on 937c0ac's packages, Arch upgrade/uninstall in the KDE VM (3c067e1), beta.1 → 0.1.0 version order checked again on 937c0ac with dpkg, rpm and pacman ([FINAL_RELEASE_PREP](FINAL_RELEASE_PREP.md), [PACKAGING_VERIFICATION](PACKAGING_VERIFICATION.md)) |
 | AppImage through FUSE, no privileged helper from it | ✅ | GNOME and KDE VMs |
-| Dependency audit and final CI | ✅ | `cargo deny check` and both gates green, CI run 47963678523 on 3c067e1 |
+| Dependency audit and final CI | ✅ | `cargo deny check` and both gates green, CI run 48006831533 on 937c0ac |
 | GUI on real desktops | ⚠️ partly | runs in all four desktop VMs; small screens and every scale the desktops offer from 100 % to 200 % at five resolutions, Turkish/light, window geometry and screenshots ([SMALL_SCREEN_VERIFICATION](SMALL_SCREEN_VERIFICATION.md)); **no person-driven pass**; Orca not run |
 | Acceptable performance | ✅ | [PERFORMANCE](PERFORMANCE.md) |
 | Accurate documentation and explicit limitations | ✅ | this update; [KNOWN_LIMITATIONS](KNOWN_LIMITATIONS.md) |

@@ -59,6 +59,8 @@ reuse plan, Stacer feature surface.
 - [x] Draft release notes and issue templates (nothing published)
 - [x] Pre-beta polish (candidate 3c067e1): small and scaled screens, review preparation off the
       interface thread, partial-result banner ([PRE_BETA_POLISH_REPORT](docs/PRE_BETA_POLISH_REPORT.md))
+- [x] Final release preparation (candidate 937c0ac): maintainer contact@devopen.io in every
+      package, rebuilt artifacts and checksums, prerelease notes ([FINAL_RELEASE_PREP](docs/FINAL_RELEASE_PREP.md))
 - [ ] A person completes the [manual acceptance checklist](docs/MANUAL_ACCEPTANCE_CHECKLIST.md) —
       the only remaining condition for BETA READY
 

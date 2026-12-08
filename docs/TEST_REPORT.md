@@ -5,7 +5,23 @@ Every result below comes from an actual run, on the reference system in
 Tests that need a real resource (a user session, real mounts, a systemd container, the host's
 package database) are `#[ignore]`d with a reason, and they **assert** the resource when run.
 
-## Pre-beta polish — final candidate 3c067e1 (2026-12-08, 0.1.0-beta.1)
+## Final release preparation — candidate 937c0ac (2026-12-08, 0.1.0-beta.1)
+
+Packaging metadata only; the application source and dependencies are 3c067e1's.
+
+| Check | Result on 937c0ac |
+|---|---|
+| fmt, clippy (`--locked`, `-D warnings`), release build | pass |
+| `cargo test --workspace --locked` | **542 passed, 0 failed, 37 ignored** (adds `every_package_format_names_one_maintainer`) |
+| CI 48006831533 | both quality gates and `cargo deny check` green |
+| Package builds with makepkg `check()` and RPM `%check` | pass |
+| `scripts/test-packages.sh` | 8/8 |
+| Acceptance VM self-checks, Ubuntu GNOME and Arch + KDE | pass, `BUILD commit=937c0ac…` with the SHA256SUMS checksums |
+
+Not re-run on 937c0ac, because nothing they exercise changed: everything else in the 3c067e1
+section below. Details: [FINAL_RELEASE_PREP](FINAL_RELEASE_PREP.md).
+
+## Pre-beta polish — candidate 3c067e1 (2026-12-08, 0.1.0-beta.1)
 
 Everything below ran on 3c067e1 (packages built from it, `BUILD commit=3c067e1…` recorded in every
 VM), in one pass with no step repeated. Nothing from an earlier commit is counted here.

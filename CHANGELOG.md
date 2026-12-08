@@ -5,6 +5,12 @@ All notable changes to TuxMaid are documented here. The format follows
 
 ## [Unreleased]
 
+### Final release preparation (0.1.0-beta.1 candidate 937c0ac)
+
+- The packages name `DevOpen.io <contact@devopen.io>` as maintainer: Debian control, changelog and
+  copyright (`Upstream-Contact`), the PKGBUILD and the Arch package's `packager`, the RPM changelog
+  and the AppStream `update_contact`. A packaging test keeps them in step.
+
 ### Pre-beta polish (0.1.0-beta.1 candidate, unchanged version)
 
 - **Small and scaled screens**: the window opens fitted to its monitor (on Wayland eframe sized it

@@ -2,11 +2,17 @@
 
 > **Draft, not published.** No tag, release or artifact upload exists. Publishing needs the
 > owner's explicit approval, and the beta is not BETA READY until the manual acceptance checklist
-> has been completed by a person (see [PHASE5_FINAL_REPORT](PHASE5_FINAL_REPORT.md)).
+> has been completed by a person (see [FINAL_RELEASE_PREP](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/FINAL_RELEASE_PREP.md)).
 
 **Proposed title:** TuxMaid 0.1.0-beta.1 — first public beta
 
-**Proposed tag (not created):** `v0.1.0-beta.1`, marked as a pre-release.
+**Proposed tag (not created):** `v0.1.0-beta.1` on commit
+`937c0accc933e7f00d5d38847ebc0aafa639bdfd`, marked as a pre-release. Tagging that commit (not a
+later documentation commit) keeps GitHub's own source archive identical in content to the
+artifacts below, which were built from it.
+
+The release body is everything from "About this beta" down; its links are absolute so they work
+when pasted into GitHub.
 
 ## About this beta
 
@@ -51,10 +57,11 @@ machines and data you can afford to lose, and report what you find.
   or maximised on very small screens), can shrink to 560×290, pages scroll instead of clipping,
   the sidebar collapses to icons, and the review dialog keeps its warnings and buttons in view.
 - Preparing a review of large folders no longer freezes the window; it can be cancelled.
+- The packages name `DevOpen.io <contact@devopen.io>` as their maintainer.
 
 ## Supported environments
 
-See [SUPPORTED_PLATFORMS](SUPPORTED_PLATFORMS.md) for the exact versions and results. Labels used
+See [SUPPORTED_PLATFORMS](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/SUPPORTED_PLATFORMS.md) for the exact versions and results. Labels used
 there:
 
 - **BETA CANDIDATE** — every automated check passed on the final commit.
@@ -92,25 +99,42 @@ The packages and the archive install a small root helper
 
 ## Artifacts
 
-Built from commit `3c067e1`. The `SHA256SUMS` file holds exactly these lines:
+Built from commit `937c0ac` (`937c0accc933e7f00d5d38847ebc0aafa639bdfd`). The `SHA256SUMS` file
+holds exactly these lines:
 
 ```
-0ea682636866b572d51f7c764aef7b022abbc22f06dcb1076a10a619266214c6  tuxmaid-0.1.0beta1-1-x86_64.pkg.tar.zst
-cd9a2cd17117c30224b0bbd413016c809efdeed115051950617c8d11656c21bb  tuxmaid_0.1.0-beta.1_amd64.deb
-63cf6ba8ee6d3ebd31c0aba75575fb1c0643ec04fee5bba869a81cb8a42bf34a  tuxmaid-0.1.0~beta.1-1.fc45.x86_64.rpm
-ad4aa3e168d69dd2ffaeaf28bc6543b3ff8132ca8f42a83366ef5f8c191bafac  TuxMaid-0.1.0-beta.1-x86_64.AppImage
-fb0ac776b71bfe8a27f1a8058a354d33dafa48f085f72563027a40860334ac48  tuxmaid-0.1.0-beta.1-x86_64.tar.gz
-de10163463512e70a2d434bba47a2fe1183673c560d77d97bc5feb12a2a50e75  tuxmaid-0.1.0-beta.1.tar.gz
+73a8b69f161fd35d0c9faf865732863a99f60bb6f9c09e400f5c839d66805514  tuxmaid-0.1.0beta1-1-x86_64.pkg.tar.zst
+dbf6f76b84f87a26ad4426556e679238a3e4cf20999dc93960591d55cd28d9f8  tuxmaid_0.1.0-beta.1_amd64.deb
+f3f3bb55eb3d167e1c3adeae9dcca940516a42287ae8e0e705a4dfb500e96a8d  tuxmaid-0.1.0~beta.1-1.fc45.x86_64.rpm
+86874711a41097e2ab9433687857981d36e9e9e8f3584c4b9ef7a15f2aab3d25  TuxMaid-0.1.0-beta.1-x86_64.AppImage
+3b2e32127570eb8acfb8b79dc2fb20b9c8d003343eb5c130e55d1a74a1c5a472  tuxmaid-0.1.0-beta.1-x86_64.tar.gz
+7d07f09a81693771ce12f43344f8fb69760b54770da1b0cbc64be5730df00404  tuxmaid-0.1.0-beta.1.tar.gz
 ```
 
-The last file is the source: `git archive --prefix=tuxmaid-0.1.0-beta.1/` of `3c067e1`, which
-reproduces this checksum. The packages are not signed; verify the checksum before installing. The
-package maintainer field is still the placeholder `DevOpen.io <maintainer@devopen.invalid>` and
-must be replaced with a real contact before publishing.
+The last file is the source: `git archive --prefix=tuxmaid-0.1.0-beta.1/` of `937c0ac`, run from
+the repository root, which reproduces this checksum. The packages are not signed; verify the
+checksum before installing. The maintainer is `DevOpen.io <contact@devopen.io>` in every package.
+
+**Files to attach to the prerelease** (seven, nothing else):
+
+| File | What it is |
+|---|---|
+| `tuxmaid-0.1.0beta1-1-x86_64.pkg.tar.zst` | Arch Linux package |
+| `tuxmaid_0.1.0-beta.1_amd64.deb` | Ubuntu 22.04/24.04, Debian 12 package |
+| `tuxmaid-0.1.0~beta.1-1.fc45.x86_64.rpm` | Fedora package |
+| `TuxMaid-0.1.0-beta.1-x86_64.AppImage` | AppImage (no system changes) |
+| `tuxmaid-0.1.0-beta.1-x86_64.tar.gz` | binary archive with `install.sh` / `uninstall.sh` |
+| `tuxmaid-0.1.0-beta.1.tar.gz` | source archive |
+| `SHA256SUMS` | the checksums above |
+
+`build/packages` also holds `BUILD-INFO` (the build commit, for the test VMs) and the RPM build's
+`debuginfo` and `debugsource` packages; they are not release artifacts. GitHub adds its own source
+archives of the tag; the `tuxmaid-0.1.0-beta.1.tar.gz` above is the one the checksums and the
+Arch and RPM packages were built from.
 
 ## Known limitations
 
-The complete list is in [KNOWN_LIMITATIONS](KNOWN_LIMITATIONS.md). The most important ones:
+The complete list is in [KNOWN_LIMITATIONS](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/KNOWN_LIMITATIONS.md). The most important ones:
 
 - Permanent deletions and privileged changes cannot be undone by TuxMaid. The hosts editor and
   repository changes keep backups.
@@ -139,7 +163,7 @@ The complete list is in [KNOWN_LIMITATIONS](KNOWN_LIMITATIONS.md). The most impo
 - Trash moves never overwrite and never fall back to permanent deletion.
 - System changes go through `pkexec`, with one polkit action per kind of change, to a helper that
   accepts only typed requests and checks every request again as root.
-- Details are in [SECURITY](../SECURITY.md).
+- Details are in [SECURITY](https://github.com/TalhaAksoy/TuxMaid/blob/main/SECURITY.md).
 
 ## Reporting bugs
 
@@ -160,5 +184,5 @@ from logs and screenshots.
 
 Tell us which distribution and desktop you used, which modules you tried, and anything that
 surprised you, including messages that were unclear or untranslated. Testers who want a
-structured run can follow [MANUAL_ACCEPTANCE_CHECKLIST](MANUAL_ACCEPTANCE_CHECKLIST.md) in a
+structured run can follow [MANUAL_ACCEPTANCE_CHECKLIST](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/MANUAL_ACCEPTANCE_CHECKLIST.md) in a
 virtual machine.

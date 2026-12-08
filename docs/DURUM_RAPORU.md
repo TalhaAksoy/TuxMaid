@@ -1,6 +1,24 @@
 # TuxMaid — Dürüst durum raporu
 
-## Güncel durum — 8 Aralık 2026 (beta öncesi son düzeltmeler, aday `3c067e1`)
+## Güncel durum — 8 Aralık 2026 (yayın hazırlığı, son aday `937c0ac`)
+
+Son aday **`937c0ac`** (CI 48006831533 yeşil, `cargo deny` dahil). `3c067e1`'e göre yalnızca
+paketleme değişti: bakımcı adresi her paket biçiminde `DevOpen.io <contact@devopen.io>`, Arch
+paketinin `packager` alanı da bu. Uygulama kodu ve bağımlılıklar aynı. Ayrıntılı rapor:
+[FINAL_RELEASE_PREP](FINAL_RELEASE_PREP.md).
+
+- **Karar: BETA ADAYI, henüz BETA READY değil.** Kalan tek engel insan kabulü.
+- **Bu adayda çalıştırılanlar:** fmt, clippy, sürüm derlemesi; 542 test geçti, 0 hata, 37 atlanan;
+  CI; beş paket biçiminin yeniden derlenmesi; 8/8 paket yaşam döngüsü; paketlerdeki bakımcı
+  bilgisinin paketlerin içinden okunması; dpkg, rpm ve pacman sürüm sırası; iki kabul VM'inin öz
+  denetimi (ikisi de `commit=937c0ac…` ve doğru sağlama toplamını yazıyor).
+- **Yeniden kullanılanlar (kod değişmediği için):** dağıtım konteynerleri, masaüstü, dosya
+  sistemi, snapshot, servis, Zypper ve küçük ekran VM'leri, performans: `3c067e1` sonuçları.
+- **Senin yapman gerekenler:** kabul listesini VM'lerde uygulamak (rehber
+  [KABUL_REHBERI](KABUL_REHBERI.md)); GitHub'da özel güvenlik bildirimini açmak; yayına açıkça
+  onay vermek (o zamana kadar etiket, sürüm ya da yükleme yok).
+
+## Önceki durum — 8 Aralık 2026 (beta öncesi son düzeltmeler, aday `3c067e1`)
 
 Son kod adayı **`3c067e1`** (CI 47963678523 yeşil, `cargo deny` dahil). Sürüm 0.1.0-beta.1 olarak
 kaldı. Hiçbir sürüm, etiket ya da paket yayımlanmadı. Ayrıntılı rapor:

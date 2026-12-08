@@ -1,5 +1,9 @@
 # Pre-beta polish — final report (2026-12-08)
 
+> **Superseded packages.** The final candidate is now **937c0ac**: the same application, with the
+> maintainer `DevOpen.io <contact@devopen.io>` in every package and new checksums
+> ([FINAL_RELEASE_PREP](FINAL_RELEASE_PREP.md)). This report stays as the record of 3c067e1.
+
 **Verdict: BETA CANDIDATE, awaiting human acceptance. Not BETA READY.** No release, tag or public
 artifact exists. Version 0.1.0-beta.1 is kept (it was never published).
 
