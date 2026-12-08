@@ -81,6 +81,8 @@ fn every_package_format_names_one_maintainer() {
     assert!(
         read("packaging/deb/copyright").contains(&format!("\nUpstream-Contact: {MAINTAINER}\n"))
     );
+    // makepkg writes the package's packager from PACKAGER, not from the PKGBUILD comment.
+    assert!(read("scripts/build-packages.sh").contains(&format!("PACKAGER=\"{MAINTAINER}\"")));
     assert!(read("packaging/arch/PKGBUILD").starts_with(&format!("# Maintainer: {MAINTAINER}\n")));
     assert!(read("packaging/linux/io.devopen.tuxmaid.metainfo.xml")
         .contains("<update_contact>contact@devopen.io</update_contact>"));

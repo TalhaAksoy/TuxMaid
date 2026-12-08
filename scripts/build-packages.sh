@@ -53,7 +53,7 @@ for kind in $kinds; do
             cp /work/PKGBUILD /work/tuxmaid-*.tar.gz /home/builder/pkg/
             chown -R builder: /home/builder/pkg
             setpriv --reuid=builder --regid=builder --init-groups env -i PATH=/usr/bin:/bin \
-                HOME=/home/builder sh -eu -c "cd ~/pkg && makepkg --noconfirm 2>&1 | grep -E \"^==>|test result|error\" | tail -n 25"
+                HOME=/home/builder PACKAGER="DevOpen.io <contact@devopen.io>" sh -eu -c "cd ~/pkg && makepkg --noconfirm 2>&1 | grep -E \"^==>|test result|error\" | tail -n 25"
             echo "-- namcap PKGBUILD"; namcap /home/builder/pkg/PKGBUILD || true
             echo "-- namcap package"; namcap /home/builder/pkg/tuxmaid-*.pkg.tar.zst || true
             cp /home/builder/pkg/tuxmaid-*.pkg.tar.zst /work/
