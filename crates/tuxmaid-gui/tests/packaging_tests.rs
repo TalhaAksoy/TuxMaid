@@ -74,6 +74,50 @@ fn desktop_entry_metainfo_and_window_share_one_application_id() {
 }
 
 #[test]
+fn every_package_format_names_one_maintainer() {
+    const MAINTAINER: &str = "DevOpen.io <contact@devopen.io>";
+    assert!(read("Cargo.toml").contains(&format!("authors = [\"{MAINTAINER}\"]")));
+    assert!(read("packaging/deb/control").contains(&format!("\nMaintainer: {MAINTAINER}\n")));
+    assert!(
+        read("packaging/deb/copyright").contains(&format!("\nUpstream-Contact: {MAINTAINER}\n"))
+    );
+    assert!(read("packaging/arch/PKGBUILD").starts_with(&format!("# Maintainer: {MAINTAINER}\n")));
+    assert!(read("packaging/linux/io.devopen.tuxmaid.metainfo.xml")
+        .contains("<update_contact>contact@devopen.io</update_contact>"));
+    let changelog = read("packaging/deb/changelog");
+    let signoffs: Vec<&str> = changelog
+        .lines()
+        .filter(|l| l.starts_with(" -- "))
+        .collect();
+    assert!(!signoffs.is_empty());
+    for line in signoffs {
+        assert!(line.starts_with(&format!(" -- {MAINTAINER}  ")), "{line}");
+    }
+    let spec = read("packaging/rpm/tuxmaid.spec");
+    let entries: Vec<&str> = spec
+        .split("%changelog")
+        .nth(1)
+        .expect("RPM changelog")
+        .lines()
+        .filter(|l| l.starts_with("* "))
+        .collect();
+    assert!(!entries.is_empty());
+    for line in entries {
+        assert!(line.contains(&format!(" {MAINTAINER} - ")), "{line}");
+    }
+    for file in [
+        "packaging/deb/control",
+        "packaging/deb/changelog",
+        "packaging/README.md",
+    ] {
+        assert!(
+            !read(file).contains(".invalid"),
+            "{file} names a placeholder address"
+        );
+    }
+}
+
+#[test]
 fn ci_never_publishes_releases_or_tags() {
     let workflow = read(".github/workflows/ci.yml");
     for forbidden in [

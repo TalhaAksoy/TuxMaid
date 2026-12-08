@@ -1,6 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: TuxMaid
 Source: https://github.com/TalhaAksoy/TuxMaid
+Upstream-Contact: DevOpen.io <contact@devopen.io>
 
 Files: *
 Copyright: 2026 DevOpen.io

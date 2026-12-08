@@ -1,4 +1,4 @@
-# Maintainer: DevOpen.io
+# Maintainer: DevOpen.io <contact@devopen.io>
 #
 # Builds TuxMaid from a source tarball of one commit. `scripts/build-packages.sh arch` creates
 # that tarball with `git archive`, fills in its checksum and runs makepkg and namcap in a

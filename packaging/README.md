@@ -12,8 +12,9 @@ installed on the build machine and nothing is published):
 
 Before anything is published:
 
-- `deb/control` and `deb/changelog` carry the placeholder maintainer address
-  `maintainer@devopen.invalid` (the reserved `.invalid` domain). Replace it with a real one.
+- The maintainer is `DevOpen.io <contact@devopen.io>` in `deb/control`, `deb/changelog`,
+  `deb/copyright` (`Upstream-Contact`), the PKGBUILD, the RPM changelog and the AppStream
+  `update_contact`; keep them in step if it changes.
 - `source` in the PKGBUILD and `Source0` in the spec point at a local `git archive` tarball,
   because no release exists. Point them at the published release tarball and its checksum.
 - AppImage and a tar.gz archive are built by `scripts/build-packages.sh appimage archive`. The AppImage cannot make system changes (it carries no root helper, and TuxMaid never runs one from a user-writable location); the archive can, after its `install.sh` is run as root. Flatpak is not built.

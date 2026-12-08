@@ -81,8 +81,8 @@ done
 %{_datadir}/icons/hicolor/*/apps/io.devopen.tuxmaid.*
 
 %changelog
-* Mon Dec 07 2026 DevOpen.io - 0.1.0~beta.1-1
+* Mon Dec 07 2026 DevOpen.io <contact@devopen.io> - 0.1.0~beta.1-1
 - First beta candidate; not a published release.
 
-* Sun Dec 06 2026 DevOpen.io - 0.1.0-1
+* Sun Dec 06 2026 DevOpen.io <contact@devopen.io> - 0.1.0-1
 - Developer preview; not a published release.

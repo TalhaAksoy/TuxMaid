@@ -32,6 +32,7 @@
   <launchable type="desktop-id">io.devopen.tuxmaid.desktop</launchable>
   <url type="homepage">https://github.com/TalhaAksoy/TuxMaid</url>
   <url type="bugtracker">https://github.com/TalhaAksoy/TuxMaid/issues</url>
+  <update_contact>contact@devopen.io</update_contact>
   <provides>
     <binary>tuxmaid</binary>
   </provides>
