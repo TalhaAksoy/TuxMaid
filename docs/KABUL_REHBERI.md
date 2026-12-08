@@ -34,6 +34,9 @@ gerekirse önce `scripts/build-packages.sh`, sonra `scripts/test-vm-desktop.sh <
   derlendiğini ve sağlama toplamını gösterir. İkisi de `937c0ac` ile başlamalı; sağlama toplamı
   Ubuntu'da `dbf6f76b…` (deb), KDE'de `73a8b69f…` (Arch paketi) olmalıdır
   (tam liste: `build/packages/SHA256SUMS`, [FINAL_RELEASE_PREP](FINAL_RELEASE_PREP.md)).
+  `start` ile açılan VM diski kapatılınca saklanır ve aynı sürümdeki yeni bir paketi yeniden
+  kurmaz; daha önceki bir adayla başlatılmış bir VM varsa önce
+  `scripts/acceptance-vm.sh dispose <dağıtım>` çalıştırın. (Şu an hiç VM diski yok.)
 - **Kullanıcı ve parola:** Sanal makine kendi kendine `tester` kullanıcısıyla oturum açar.
   Yönetici parolası **`tuxmaidvm`**'dir. Bu parola yalnızca bu sanal makineye aittir; kendi
   parolanızı asla girmeyin.

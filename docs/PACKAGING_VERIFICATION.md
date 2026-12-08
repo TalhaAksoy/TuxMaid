@@ -2,8 +2,10 @@
 
 > **Current packages: 937c0ac** (final release preparation): maintainer `DevOpen.io
 > <contact@devopen.io>` in every format, 8/8 lifecycles, metadata read back from each artifact,
-> checksums in [FINAL_RELEASE_PREP](FINAL_RELEASE_PREP.md). The paragraph below describes the
-> earlier 3c067e1 build.
+> checksums in [FINAL_RELEASE_PREP](FINAL_RELEASE_PREP.md). Its packaging changed only in the
+> maintainer fields; the version strings are the same, and their order before 0.1.0 was checked
+> again on 937c0ac with dpkg, rpm and pacman (a version comparison, not a full upgrade run; the
+> upgrade runs below are ae36fce's). The paragraph below describes the earlier 3c067e1 build.
 >
 > **Packages of 3c067e1** (pre-beta polish). Rebuilt with the same scripts and versions;
 > 8/8 lifecycles passed again; checksums in [PRE_BETA_POLISH_REPORT](PRE_BETA_POLISH_REPORT.md)

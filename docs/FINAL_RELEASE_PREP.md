@@ -87,6 +87,14 @@ Every checksum differs from 3c067e1's. The source archive is
 its checksum. The prerelease notes and the list of files to attach are in
 [RELEASE_NOTES_0.1.0-beta.1](RELEASE_NOTES_0.1.0-beta.1.md).
 
+## Note on the tag target
+
+The proposed tag is `937c0ac`, the commit the artifacts were built from. Its own `docs/` predate
+this report: in that tree the release notes still name 3c067e1 and call the maintainer a
+placeholder (the package metadata itself is correct). Two choices: tag 937c0ac and accept that,
+or tag a later documentation commit and rebuild the packages from it (new checksums, same
+application). Either needs the owner's decision; nothing is tagged.
+
 ## What the owner needs to do
 
 1. Run the manual acceptance checklist in the VMs, the only blocker for BETA READY:

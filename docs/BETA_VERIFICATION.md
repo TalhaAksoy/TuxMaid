@@ -3,7 +3,9 @@
 The record of how the 0.1.0-beta.1 candidate was verified, what each check proves, and where its
 detailed evidence is. Verdict: **BETA CANDIDATE, not BETA READY** ([RELEASE_READINESS](RELEASE_READINESS.md)).
 
-> **Superseded candidate.** The final candidate is now **3c067e1** (pre-beta polish, 2026-12-08):
+> **Superseded candidate.** The final candidate is now **937c0ac** (release preparation,
+> 2026-12-08: 3c067e1's application with the maintainer contact@devopen.io in every package, see
+> [FINAL_RELEASE_PREP](FINAL_RELEASE_PREP.md)). Its application candidate was **3c067e1** (pre-beta polish):
 > every check below was run again on it, plus the layout VMs of [SMALL_SCREEN_VERIFICATION](SMALL_SCREEN_VERIFICATION.md). See [PRE_BETA_POLISH_REPORT](PRE_BETA_POLISH_REPORT.md).
 Summary of the phase: [PHASE5_FINAL_REPORT](PHASE5_FINAL_REPORT.md).
 

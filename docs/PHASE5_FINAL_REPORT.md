@@ -3,7 +3,9 @@
 Date: 2026-12-07. Every result below is from an actual run; nothing marked as passed was skipped.
 **No person has tested this candidate.** No release, tag or upload exists.
 
-> **Superseded candidate.** The final candidate is now **3c067e1** (pre-beta polish, 2026-12-08):
+> **Superseded candidate.** The final candidate is now **937c0ac** (release preparation,
+> 2026-12-08: 3c067e1's application with the maintainer contact@devopen.io in every package, see
+> [FINAL_RELEASE_PREP](FINAL_RELEASE_PREP.md)). Its application candidate was **3c067e1** (pre-beta polish):
 > small screens and scaling, background review preparation and the "0 kept" banner were fixed and the whole matrix was run again on it. See [PRE_BETA_POLISH_REPORT](PRE_BETA_POLISH_REPORT.md).
 
 ## Commits
@@ -226,7 +228,8 @@ Evidence: [SUPPORTED_PLATFORMS](SUPPORTED_PLATFORMS.md).
 2. Before publishing, two settings that this work does not change:
    - enable GitHub's private vulnerability reporting (Settings → Code security), where SECURITY.md
      and the issue templates send security reports; it is off today;
-   - replace the packages' placeholder maintainer, `DevOpen.io <maintainer@devopen.invalid>`.
+   - replace the packages' placeholder maintainer, `DevOpen.io <maintainer@devopen.invalid>`
+     (done on 937c0ac: `DevOpen.io <contact@devopen.io>`).
 
 ## Decisions for the owner
 

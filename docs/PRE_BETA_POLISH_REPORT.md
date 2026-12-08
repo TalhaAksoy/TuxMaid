@@ -88,7 +88,8 @@ Repository URL `https://github.com/TalhaAksoy/TuxMaid`, application id `io.devop
 licence MIT and version `0.1.0-beta.1` (Debian/RPM/AppStream `0.1.0~beta.1`, Arch `0.1.0beta1`)
 agree across Cargo, the Debian control and copyright files, the RPM spec, the PKGBUILD, the desktop
 entry and the AppStream metainfo. The maintainer is `DevOpen.io` everywhere; the Debian files carry
-the placeholder address `maintainer@devopen.invalid`, kept at the owner's decision.
+the placeholder address `maintainer@devopen.invalid`, kept at the owner's decision (replaced on
+937c0ac with `contact@devopen.io`).
 
 ## Acceptance VM
 
