@@ -68,6 +68,27 @@ per entry with a warm cache. Since the pre-beta polish it runs on a cancellable 
 4 000 000 entries is refused at review. Scans, monitoring and start-up are unchanged (no code on
 those paths changed); they were not measured again.
 
+## Review preparation (pre-beta polish, ab381c5, 2026-12-08, idle machine)
+
+Staging a permanent folder removal records every entry below the folder (S6). Measured with the
+ignored test `review_preparation_time_for_large_folders` on synthetic trees in a temporary
+directory (`/tmp`, tmpfs), warm cache, one run:
+
+| Entries recorded | Time |
+|---|---|
+| 10 010 | 7 ms |
+| 100 100 | 71 ms |
+| 200 200 | 147 ms |
+| 500 500 | 363 ms |
+
+The same measurement on Btrfs (`/home`) before the change gave 7, 65, 132 and 352 ms. On ae36fce
+this ran on the interface thread, so a large cache paused the window for that long (longer with a
+cold cache, which was not measured: dropping the page cache needs root on this machine). Since
+ab381c5 Smart Clean, Developer Storage and Browser Privacy stage on a worker; the window keeps
+drawing, a "Preparing the review…" dialog with Cancel appears after 150 ms, and Cancel stops the
+walk at the next folder. The recording itself is unchanged apart from that check, so its cost is
+the same.
+
 ## Phase 5 re-run on ae36fce (2026-12-07, idle machine)
 
 | Metric | Phase 4 | Phase 5 (ae36fce) |

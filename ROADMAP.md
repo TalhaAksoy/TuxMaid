@@ -57,8 +57,10 @@ reuse plan, Stacer feature surface.
 - [x] Version 0.1.0-beta.1 with correct prerelease ordering; packages rebuilt and verified
 - [x] Disposable acceptance VM, test data, read-only state check and Turkish guide for the owner
 - [x] Draft release notes and issue templates (nothing published)
+- [x] Pre-beta polish (candidate ab381c5): small and scaled screens, review preparation off the
+      interface thread, partial-result banner ([PRE_BETA_POLISH_REPORT](docs/PRE_BETA_POLISH_REPORT.md))
 - [ ] A person completes the [manual acceptance checklist](docs/MANUAL_ACCEPTANCE_CHECKLIST.md) —
-      the only remaining condition for BETA READY ([PHASE5_FINAL_REPORT](docs/PHASE5_FINAL_REPORT.md))
+      the only remaining condition for BETA READY
 
 ## Deferred until after the beta
 

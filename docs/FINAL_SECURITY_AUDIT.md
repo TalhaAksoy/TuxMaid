@@ -206,3 +206,22 @@ Investigated and **not** a TuxMaid finding: on openSUSE Tumbleweed, pkexec start
 SELinux domain could not run the helper (AVC: `cloud_init_t` → `unconfined_t` transition denied);
 from a real login session (`unconfined_t`) it runs. Recorded so it is not mistaken for one.
 
+
+## Pre-beta polish addendum (2026-12-08, candidate ab381c5)
+
+No security finding was opened or reopened. Changes that touch the safety model, and why the
+reviewed-operation contract still holds:
+
+- **Review preparation on a worker.** Smart Clean, Developer Storage and Browser Privacy stage on a
+  worker thread. The staging code is the same; it now takes a cancellation token, checked once per
+  folder while the tree is recorded. A cancelled recording returns an error before any token is
+  issued (`a_cancelled_review_preparation_yields_no_review`), so no partial tree can be
+  authorised. A preparation result arriving after Cancel, after another preparation started, or
+  while its list is being rescanned is dropped unopened; a rescan of the scope cancels it; only one
+  preparation and one review can exist at a time (five GUI tests). The single-use token, the arm
+  delay, the Enter/Space barrier and the revalidation at execution are unchanged.
+- **Review dialog on small screens.** Only its size changed; the warnings, the opt-in, Cancel and
+  Authorize stay outside the scrolling list and inside the window down to the 560×290 minimum
+  (two workflow tests in Turkish; verified in desktop VMs at 1280×720 to 2560×1440, 100–200 %).
+- **Diagnostics.** `TUXMAID_LOG_GEOMETRY=1` prints the window's size and monitor to stderr; it
+  reads nothing else and changes nothing.

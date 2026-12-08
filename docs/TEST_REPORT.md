@@ -5,6 +5,67 @@ Every result below comes from an actual run, on the reference system in
 Tests that need a real resource (a user session, real mounts, a systemd container, the host's
 package database) are `#[ignore]`d with a reason, and they **assert** the resource when run.
 
+## Pre-beta polish — final candidate ab381c5 (2026-12-08, 0.1.0-beta.1)
+
+Everything below ran on ab381c5 (packages built from it, `BUILD commit=ab381c5…` recorded in every
+VM). Nothing from ae36fce is counted here except where a row says so.
+
+### Gates
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo build --release --workspace --locked` | pass |
+| `cargo test --workspace --locked` | **538 passed, 0 failed, 37 ignored** |
+| `scripts/test-isolated.sh` (bubblewrap) | **538 passed, 0 failed, 37 ignored** |
+| `cargo deny check` | pass (CI run 47935850940; not installed locally) |
+| GitHub Actions on ab381c5 | ubuntu-24.04 gate, ubuntu-22.04 gate, dependency and licence audit: all green |
+
+New tests: `layout` unit tests (window fitting, maximising small screens, sidebar rule), the
+review dialog at the minimum window in Turkish (plain and with the opt-in; the second fails with
+the previous dialog sizing), header actions inside a 640×314 window (fails with the previous page
+width and padding), five review-preparation tests (opens when ready; a cancelled preparation
+never opens; a second click starts nothing; a result for a rescanned list is dropped; a rescan
+cancels the preparation), `a_cancelled_review_preparation_yields_no_review` (core: no review and
+no token from a cancelled tree recording; the uncancelled path removes as before), the result
+banner test ("0 kept" only when entries were kept; fails with the previous condition), and the
+ignored measurement `review_preparation_time_for_large_folders`.
+
+### The 37 ignored tests
+
+| Tests | Run on ab381c5 | Result |
+|---|---|---|
+| 11 × `filesystem_tests` | `scripts/test-filesystems.sh`, disposable Arch VM | **ext4 9/9** (two Btrfs-subvolume tests skipped by design), **Btrfs 11/11**; whole suite with fixtures on each passed |
+| 2 × `system_service_tests`, 7 × `privileged_helper_tests`, 2 × `services_tests`, 1 × `systemd_user_unit_tests` | Arch VM (`test-system-services.sh`, every phase) and the desktop VMs | pass |
+| 1 × `race_regression_tests` | host, isolated home, 9 000 and 30 000 iterations | pass (2.1 s, 7.0 s), decoy never lost |
+| 4 × `package_inventory_tests`, repositories, managed storage, memory `cpu_history…` | host, read-only | pass |
+| 4 × `performance_tests`, 1 × `performance_gui_tests` | host, idle | see [PERFORMANCE](PERFORMANCE.md) |
+| 1 × `smart_selftest_tests` | **not run**: a real drive, owner approval each time | not run |
+
+36 of 37 ignored tests ran on ab381c5; the SMART self-test did not.
+
+### Distributions, packages, VMs
+
+| Check | Result on ab381c5 |
+|---|---|
+| Containers: Ubuntu 24.04, 22.04, Debian 12, Fedora, openSUSE Tumbleweed, Arch, openSUSE Leap 15.6 | 538 passed, 0 failed, 37 ignored in each (Leap's first attempt stopped at its repositories after 15 minutes; the retry passed) |
+| `scripts/test-packages.sh` | 8/8 lifecycles (deb, rpm, Arch, AppImage on Ubuntu and Fedora, archive) |
+| Snapshot VM, system-services VM | pass |
+| Desktop VMs (`scripts/test-vm-desktop.sh`) | Ubuntu GNOME Wayland 16 ok + 4 not applicable, Ubuntu X11 18 + 2, Fedora GNOME Wayland 17 + 4, Arch + Plasma Wayland 21 + 3 (each with one informational backend line), 0 failed |
+| Zypper VM (openSUSE Tumbleweed) | pass |
+| Acceptance VM self-checks (Ubuntu, KDE; 1280×800) | pass: build recorded, fixtures as recorded, nothing else touched |
+| Layout VMs | see [SMALL_SCREEN_VERIFICATION](SMALL_SCREEN_VERIFICATION.md) |
+
+Three desktop runs and the first KDE layout run ended with a shell syntax error after every
+scenario had passed: `scripts/test-vm-desktop.sh` was edited while they ran (`sh` reads a script
+as it goes). One Fedora desktop run never started: two runs built the service-test binary under
+the same temporary name at once (fixed: the name now carries the process id). All four were run
+again on ab381c5 from start to end and passed; the table shows those runs.
+
+The "window-backend" line reads `wayland` in the X11 session as well, as it did on ae36fce: the
+check looks for `libwayland-client` among the loaded libraries, which winit loads in both
+sessions. The X11 layout run shows the window is an X11 window (it has a position, which Wayland
+never reports, and `xwininfo` finds it).
+
 ## Phase 5 — final candidate ae36fce (2026-12-07, 0.1.0-beta.1)
 
 ### Gates

@@ -1,5 +1,32 @@
 # TuxMaid — Dürüst durum raporu
 
+## Güncel durum — 8 Aralık 2026 (beta öncesi son düzeltmeler, aday `ab381c5`)
+
+Son kod adayı **`ab381c5`** (CI 47935850940 yeşil, `cargo deny` dahil). Sürüm 0.1.0-beta.1 olarak
+kaldı. Hiçbir sürüm, etiket ya da paket yayımlanmadı. Ayrıntılı rapor:
+[PRE_BETA_POLISH_REPORT](PRE_BETA_POLISH_REPORT.md).
+
+- **Karar: BETA ADAYI, henüz BETA READY değil.** Kalan tek engel insan kabulü.
+- **Düzeltilenler:**
+  - Küçük ve ölçeklenmiş ekranlar: pencere ekrana sığdırılarak açılıyor, çok küçük ekranda
+    büyütülmüş açılıyor; asgari boyut 560×290; sayfalar 540 noktaya kadar düzen koruyor, altında
+    kayıyor; dar pencerede kenar çubuğu simgeli; inceleme penceresinin uyarıları ve düğmeleri
+    her zaman ekranda. Dört masaüstünde 78 ayarda doğrulandı
+    ([SMALL_SCREEN_VERIFICATION](SMALL_SCREEN_VERIFICATION.md)).
+  - Kısmi sonuçtaki "0 korundu" yazısı kaldırıldı.
+  - İnceleme hazırlığı arka planda, iptal edilebilir (500 000 girdi arayüzü ~0,35 sn
+    donduruyordu).
+  - Paketler hangi commit'ten derlendiklerini kaydediyor; VM'ler bunu paket sağlama toplamıyla
+    yazıyor.
+- **Testler (`ab381c5`):** 538 geçti, 0 hata, 37 atlanan (36'sı çalıştırıldı; SMART öz testi
+  hariç). Yedi dağıtım konteyneri (Leap dahil), 8/8 paket, dört masaüstü VM'i, dosya sistemi,
+  snapshot, servis ve Zypper VM'leri, iki kabul VM'i: hepsi geçti.
+- **Ortamlar:** Ubuntu 24.04 GNOME (Wayland, X11), Fedora 45 GNOME, Arch + KDE Plasma **BETA
+  ADAYI**; CachyOS, Ubuntu 22.04, Debian 12, openSUSE Tumbleweed ve Leap 15.6 **ALPHA READY**.
+- **Senin yapman gerekenler:** kabul listesini VM'de uygulamak
+  (`scripts/acceptance-vm.sh start ubuntu-24.04`, rehber [KABUL_REHBERI](KABUL_REHBERI.md));
+  GitHub'da özel güvenlik bildirimini açmak; yayından önce geçici bakımcı adresini değiştirmek.
+
 ## Güncel durum — 7 Aralık 2026 (Faz 5, ilk beta adayı 0.1.0-beta.1)
 
 Repo: `github.com/TalhaAksoy/TuxMaid` (**public**, dal `main`). Son kod adayı: `ae36fce` (CI

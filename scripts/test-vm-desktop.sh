@@ -113,10 +113,10 @@ if [ "$mode" != layout ] && [ ! -x "$service_tests" ]; then
         cp -r /src /build && cd /build
         cargo test -q --locked -p tuxmaid-core --test system_service_tests --no-run --message-format=json 2>/dev/null \
             | grep "\"test\":true" | sed -n "s/.*\"executable\":\"\([^\"]*\)\".*/\1/p" | head -n 1 > /tmp/bin
-        cp "$(cat /tmp/bin)" /out/built-system_service_tests
-        chmod 755 /out/built-system_service_tests'
+        cp "$(cat /tmp/bin)" /out/built-system_service_tests-$0
+        chmod 755 /out/built-system_service_tests-$0' "$$"
     rm -rf "$snapshot"
-    mv "$vm/bin/built-system_service_tests" "$service_tests"
+    mv "$vm/bin/built-system_service_tests-$$" "$service_tests"
 fi
 
 if [ ! -f "$golden" ]; then
