@@ -1073,12 +1073,18 @@ impl OperationService {
                             .details
                             .push(format!("{} {unit}: {note}", action.name()));
                     }
-                    if let Ok(after) = tuxmaid_linux::systemd::unit_details(scope, &unit) {
-                        report.details.push(format!(
-                            "{unit} is now {} / {}",
-                            after.active_state, after.unit_file_state
-                        ));
-                    }
+                    // One line names what was done and the state it left the unit in.
+                    report
+                        .details
+                        .push(match tuxmaid_linux::systemd::unit_details(scope, &unit) {
+                            Ok(after) => format!(
+                                "{} {unit}: now {} / {}",
+                                action.name(),
+                                after.active_state,
+                                after.unit_file_state
+                            ),
+                            Err(_) => format!("{} {unit}: done", action.name()),
+                        });
                 }
                 OperationKind::Restore {
                     trash_path,

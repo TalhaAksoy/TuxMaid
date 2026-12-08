@@ -105,6 +105,8 @@ pub struct WindowFit {
     done: bool,
     /// The size asked for, the size before asking, and when.
     requested: Option<(egui::Vec2, egui::Vec2, Instant)>,
+    /// When maximising was last asked for and how often.
+    maximize_requested: Option<(Instant, u8)>,
     last_logged: Option<String>,
 }
 
@@ -112,6 +114,17 @@ pub struct WindowFit {
 const FIT_WINDOW: Duration = Duration::from_secs(3);
 /// How long the fit watches the desktop's answer to the size it asked for.
 const ANSWER_WINDOW: Duration = Duration::from_millis(1500);
+/// How long a maximise request has to take effect before it is sent again, and how often it is
+/// sent at most.
+const MAXIMIZE_RETRY_AFTER: Duration = Duration::from_millis(400);
+const MAXIMIZE_ATTEMPTS: u8 = 5;
+
+/// Whether a maximise request sent `attempts` times, the last `since` ago, should be sent again.
+/// GNOME on X11 ignored the request when it came before the window was mapped (the 0.1.0-beta.2
+/// layout run on e3bb748); a later one is honoured.
+pub fn resend_maximize(maximized: bool, since: Duration, attempts: u8) -> bool {
+    !maximized && since >= MAXIMIZE_RETRY_AFTER && attempts < MAXIMIZE_ATTEMPTS
+}
 
 impl WindowFit {
     /// A fit that never resizes (the capture example opens at an exact size); geometry logging
@@ -139,10 +152,22 @@ impl WindowFit {
         // inner rectangle there; the size of the area egui lays out is the inner size.
         let size = ctx.content_rect().size();
         self.log_geometry(ctx, size, monitor, inner, outer, native_ppp);
+        if let Some((at, attempts)) = self.maximize_requested {
+            if maximized || fullscreen || attempts >= MAXIMIZE_ATTEMPTS {
+                self.maximize_requested = None;
+            } else {
+                if resend_maximize(maximized, at.elapsed(), attempts) {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                    self.maximize_requested = Some((Instant::now(), attempts + 1));
+                }
+                ctx.request_repaint_after(Duration::from_millis(100));
+            }
+            return;
+        }
         if let Some((wanted, before, at)) = self.requested {
             if clamped_by_desktop(before, wanted, size) {
                 self.requested = None;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                self.maximize(ctx);
             } else if (size - wanted).abs().max_elem() <= 2.0 || at.elapsed() > ANSWER_WINDOW {
                 self.requested = None;
             } else {
@@ -167,7 +192,7 @@ impl WindowFit {
             return;
         }
         match fit_for(monitor) {
-            Fit::Maximize => ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true)),
+            Fit::Maximize => self.maximize(ctx),
             Fit::Size(wanted) => {
                 if (size - wanted).abs().max_elem() > 2.0 {
                     ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(wanted));
@@ -176,6 +201,13 @@ impl WindowFit {
                 }
             }
         }
+    }
+
+    /// Ask the desktop to maximise the window, and watch that it did.
+    fn maximize(&mut self, ctx: &egui::Context) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+        self.maximize_requested = Some((Instant::now(), 1));
+        ctx.request_repaint_after(Duration::from_millis(100));
     }
 
     /// With `TUXMAID_LOG_GEOMETRY=1` set, print the window's geometry whenever it changes, so a
@@ -298,6 +330,15 @@ mod tests {
         ] {
             assert_eq!(fit_for(monitor), Fit::Maximize, "{monitor:?}");
         }
+    }
+
+    #[test]
+    fn an_ignored_maximise_request_is_sent_again_a_few_times() {
+        let wait = Duration::from_millis(400);
+        assert!(resend_maximize(false, wait, 1));
+        assert!(!resend_maximize(false, Duration::from_millis(100), 1));
+        assert!(!resend_maximize(true, wait, 1));
+        assert!(!resend_maximize(false, wait, MAXIMIZE_ATTEMPTS));
     }
 
     #[test]
