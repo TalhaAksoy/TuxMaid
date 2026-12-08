@@ -41,11 +41,9 @@ pub fn content_padding(window: egui::Vec2) -> egui::Vec2 {
 }
 /// Below this window width the sidebar shows icons only, unless the user expanded it.
 pub const COMPACT_SIDEBAR_BELOW: f32 = 960.0;
-/// Room kept free around a window fitted to the monitor: panels, docks, the title bar and the
-/// offset at which the desktop places the window. The monitor size is all winit reports; neither
-/// the work area nor (on Wayland) the window's position is available to the window. Ubuntu's dock
-/// takes about 75 points on the left and GNOME places a new window right beside it, then grows it
-/// to the right: 48 points of width were not enough at 125 % on 1280×800.
+/// Room kept free around a free window: panels, docks, the title bar and the offset at which the
+/// desktop places the window. The monitor size is all winit reports; neither the work area nor
+/// (on Wayland) the window's position is available to the window.
 pub const MONITOR_MARGIN: egui::Vec2 = egui::vec2(160.0, 160.0);
 
 /// The viewport the application opens with; `main` and the capture example share it.
@@ -64,20 +62,6 @@ pub fn viewport_builder() -> egui::ViewportBuilder {
     }
 }
 
-/// The window size for a monitor of `monitor` logical pixels: the default where it fits, otherwise
-/// the monitor less [`MONITOR_MARGIN`], never below [`MIN_WINDOW`].
-pub fn fitted_window(monitor: egui::Vec2) -> egui::Vec2 {
-    (monitor - MONITOR_MARGIN)
-        .min(DEFAULT_WINDOW)
-        .max(MIN_WINDOW)
-}
-
-/// Below this many points of room (the monitor less [`MONITOR_MARGIN`]) in either direction the
-/// window opens maximised: the desktop then fits it to its work area exactly, whatever position
-/// it would have given a free window. Wayland tells a window neither its position nor the work
-/// area, so a free window that small could end up partly under a panel.
-pub const MAXIMIZE_BELOW: egui::Vec2 = egui::vec2(760.0, 400.0);
-
 /// How the window is fitted to a monitor of `monitor` logical pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Fit {
@@ -85,12 +69,18 @@ pub enum Fit {
     Maximize,
 }
 
+/// The designed size where the monitor has room for it; otherwise maximised. A window smaller
+/// than the default would be shrunk and placed by the desktop, and on Wayland the window can
+/// neither learn nor choose where: GNOME puts it beside Ubuntu's dock or centres or cascades it,
+/// then a later resize grows it to the right and down, past the screen's edge at 125 % on
+/// 1280×800 (the acceptance pass). A maximised window is fitted to the work area by the desktop
+/// itself, whatever the panels and the placement.
 pub fn fit_for(monitor: egui::Vec2) -> Fit {
     let room = monitor - MONITOR_MARGIN;
-    if room.x < MAXIMIZE_BELOW.x || room.y < MAXIMIZE_BELOW.y {
+    if room.x < DEFAULT_WINDOW.x || room.y < DEFAULT_WINDOW.y {
         Fit::Maximize
     } else {
-        Fit::Size(fitted_window(monitor))
+        Fit::Size(DEFAULT_WINDOW)
     }
 }
 
@@ -285,34 +275,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_window_fits_common_scaled_laptop_screens() {
-        // 1366×768 at 150 % and 1280×720 at 150 %: the window fits with room for panels.
-        for monitor in [egui::vec2(910.7, 512.0), egui::vec2(853.3, 480.0)] {
-            let window = fitted_window(monitor);
-            assert!(window.x <= monitor.x - MONITOR_MARGIN.x + 0.5, "{window:?}");
-            assert!(window.y <= monitor.y - MONITOR_MARGIN.y + 0.5, "{window:?}");
+    fn a_screen_without_room_for_the_default_window_opens_it_maximised() {
+        // Large screens keep the designed window.
+        for monitor in [
+            egui::vec2(2560.0, 1440.0),
+            egui::vec2(1920.0, 1080.0),
+            egui::vec2(1440.0, 960.0), // 2880×1920 at 200 %
+        ] {
+            assert_eq!(fit_for(monitor), Fit::Size(DEFAULT_WINDOW), "{monitor:?}");
         }
-        // A large monitor keeps the designed default size.
-        assert_eq!(fitted_window(egui::vec2(2560.0, 1440.0)), DEFAULT_WINDOW);
-        // A tiny one never goes below the minimum.
-        assert_eq!(fitted_window(egui::vec2(500.0, 300.0)), MIN_WINDOW);
-    }
-
-    #[test]
-    fn a_window_beside_ubuntus_dock_stays_on_a_scaled_screen() {
-        // 1280×800 at 125 % is 1024×640 points. GNOME puts a new window right of Ubuntu's dock
-        // (about 75 points) and grows it to the right; the window, its frame and its shadow must
-        // end inside the screen.
-        let monitor = egui::vec2(1024.0, 640.0);
-        let Fit::Size(window) = fit_for(monitor) else {
-            panic!("1024×640 has room for a free window");
-        };
-        const DOCK_AND_PLACEMENT: f32 = 80.0;
-        const FRAME: f32 = 30.0;
-        assert!(
-            DOCK_AND_PLACEMENT + window.x + FRAME <= monitor.x,
-            "{window:?}"
-        );
+        // Laptop screens, at 100 % and scaled, among them 1280×800 at 125 % (1024×640) where a
+        // shrunk free window ran off the screen: maximised, so the desktop fits it.
+        for monitor in [
+            egui::vec2(1366.0, 768.0),
+            egui::vec2(1280.0, 800.0),
+            egui::vec2(1024.0, 640.0),
+            egui::vec2(1092.8, 614.4),
+            egui::vec2(910.7, 512.0),
+            egui::vec2(853.3, 480.0),
+            egui::vec2(683.0, 384.0),
+            egui::vec2(1280.0, 720.0), // 1920×1080 at 150 %
+        ] {
+            assert_eq!(fit_for(monitor), Fit::Maximize, "{monitor:?}");
+        }
     }
 
     #[test]
@@ -359,27 +344,6 @@ mod tests {
             egui::vec2(1280.0, 720.0), // 2560×1440 at 200 %
         ] {
             assert!(MIN_WINDOW.x <= monitor.x && MIN_WINDOW.y + 70.0 <= monitor.y);
-        }
-    }
-
-    #[test]
-    fn a_small_screen_opens_the_window_maximised() {
-        // 1366×768 at 100 % and 125 %, 1920×1080 at 150 %: a free window that fits.
-        for monitor in [
-            egui::vec2(1366.0, 768.0),
-            egui::vec2(1092.8, 614.4),
-            egui::vec2(1280.0, 720.0),
-        ] {
-            assert!(matches!(fit_for(monitor), Fit::Size(_)), "{monitor:?}");
-        }
-        // 1366×768 at 150 %, 175 % and 200 %, 1280×720 at 150 %: maximised.
-        for monitor in [
-            egui::vec2(910.7, 512.0),
-            egui::vec2(780.6, 438.9),
-            egui::vec2(683.0, 384.0),
-            egui::vec2(853.3, 480.0),
-        ] {
-            assert_eq!(fit_for(monitor), Fit::Maximize, "{monitor:?}");
         }
     }
 
