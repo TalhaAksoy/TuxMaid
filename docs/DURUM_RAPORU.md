@@ -8,6 +8,11 @@ paketinin `packager` alanı da bu. Uygulama kodu ve bağımlılıklar aynı. Ayr
 [FINAL_RELEASE_PREP](FINAL_RELEASE_PREP.md).
 
 - **Karar: BETA ADAYI, henüz BETA READY değil.** Kalan tek engel insan kabulü.
+- **Ajan geçişi (insan kabulü değil):** kabul listesi iki VM'de ajanlarla yürütüldü
+  ([AGENT_ACCEPTANCE_PASS](AGENT_ACCEPTANCE_PASS.md)). Veri güvenliğinde hata yok; GNOME %125'te
+  pencere ekrandan taşıyor, geri yüklenen öğe "Çöp Boşaltıldı" görünüyor, Geçmiş çift sayıyor,
+  Servis bildiriminde ham D-Bus çıktısı var, incelemede klavye odağı görünmüyor, Türkçe metinlerde
+  tutarsızlıklar var.
 - **Bu adayda çalıştırılanlar:** fmt, clippy, sürüm derlemesi; 542 test geçti, 0 hata, 37 atlanan;
   CI; beş paket biçiminin yeniden derlenmesi; 8/8 paket yaşam döngüsü; paketlerdeki bakımcı
   bilgisinin paketlerin içinden okunması; dpkg, rpm ve pacman sürüm sırası; iki kabul VM'inin öz
