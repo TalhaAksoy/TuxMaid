@@ -3434,6 +3434,123 @@ mod tests {
         (release, finished)
     }
 
+    /// One frame of the whole application at 960×640; returns every painted text with its rect.
+    fn frame_texts(
+        app: &mut TuxMaidGuiApp,
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+    ) -> Vec<(String, egui::Rect)> {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(960.0, 640.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |root| app.run_frame(root));
+        // Headless frames upload no textures; their deltas are dropped on purpose.
+        output.textures_delta.clear();
+        fn flatten<'a>(shape: &'a egui::epaint::Shape, out: &mut Vec<&'a egui::epaint::Shape>) {
+            match shape {
+                egui::epaint::Shape::Vec(shapes) => shapes.iter().for_each(|s| flatten(s, out)),
+                other => out.push(other),
+            }
+        }
+        let mut shapes = Vec::new();
+        for clipped in &output.shapes {
+            flatten(&clipped.shape, &mut shapes);
+        }
+        shapes
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::epaint::Shape::Text(text) => Some((
+                    text.galley.text().to_string(),
+                    text.galley.rect.translate(text.pos.to_vec2()),
+                )),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A preparation that takes longer than the notice delay shows "Preparing the review…" over
+    /// the window; its Cancel button and Escape both stop it, and no review opens afterwards.
+    #[test]
+    fn a_slow_preparation_shows_its_dialog_and_cancel_and_escape_stop_it() {
+        for use_escape in [false, true] {
+            let ctx = egui::Context::default();
+            let mut app = TuxMaidGuiApp::new();
+            app.language = Language::English;
+            let (release, finished) = held_preparation(&mut app, &ctx);
+            let painted = frame_texts(&mut app, &ctx, Vec::new());
+            assert!(
+                !painted.iter().any(|(t, _)| t == "Preparing the review…"),
+                "no dialog before the notice delay"
+            );
+            std::thread::sleep(PREPARING_NOTICE_DELAY + Duration::from_millis(50));
+            let mut painted = frame_texts(&mut app, &ctx, Vec::new());
+            painted = if painted.iter().any(|(t, _)| t == "Preparing the review…") {
+                painted
+            } else {
+                frame_texts(&mut app, &ctx, Vec::new())
+            };
+            assert!(
+                painted.iter().any(|(t, _)| t == "Preparing the review…"),
+                "the dialog is shown while the review is prepared"
+            );
+            if use_escape {
+                let key = |pressed| egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: Some(egui::Key::Escape),
+                    pressed,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                };
+                frame_texts(&mut app, &ctx, vec![key(true)]);
+                frame_texts(&mut app, &ctx, vec![key(false)]);
+            } else {
+                let cancel = painted
+                    .iter()
+                    .find(|(t, _)| t == "Cancel")
+                    .map(|(_, rect)| rect.center())
+                    .expect("the dialog's Cancel button");
+                let button = |pressed| egui::Event::PointerButton {
+                    pos: cancel,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                };
+                frame_texts(&mut app, &ctx, vec![egui::Event::PointerMoved(cancel)]);
+                frame_texts(&mut app, &ctx, vec![button(true)]);
+                frame_texts(&mut app, &ctx, vec![button(false)]);
+            }
+            assert!(
+                app.preparing_review.is_none(),
+                "the preparation was cancelled (escape: {use_escape})"
+            );
+            release.send(()).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(20);
+            while !finished.load(std::sync::atomic::Ordering::SeqCst) {
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            for _ in 0..20 {
+                frame_texts(&mut app, &ctx, Vec::new());
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert!(
+                app.review_modal.staged.is_none(),
+                "no review opens after cancel"
+            );
+            assert!(
+                !frame_texts(&mut app, &ctx, Vec::new())
+                    .iter()
+                    .any(|(t, _)| t == "Preparing the review…"),
+                "the dialog is gone"
+            );
+        }
+    }
+
     #[test]
     fn a_prepared_review_opens_when_its_worker_finishes() {
         let ctx = egui::Context::default();

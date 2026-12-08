@@ -687,3 +687,119 @@ fn page_actions_stay_inside_a_narrow_window() {
         );
     }
 }
+
+/// A narrow scaled screen, every module: in a 640×600 window (the compact sidebar, the narrowest
+/// page layout), with synthetic data in the home and the scans that need no input run, no text is
+/// painted beyond the window's right edge. A control pushed off the side (as the process table's
+/// Stop buttons were) fails this.
+#[test]
+fn no_module_paints_beyond_a_narrow_window() {
+    const TEST_NAME: &str = "no_module_paints_beyond_a_narrow_window";
+    if !isolated_home::run_in_child(TEST_NAME) {
+        return;
+    }
+    use tuxmaid_core::i18n::{translate, Language};
+    let home = isolated_home::home();
+    for dir in [
+        ".local/share",
+        ".local/state",
+        ".config",
+        "Documents",
+        "Downloads",
+        "Projects/demo/target/debug",
+    ] {
+        fs::create_dir_all(home.join(dir)).unwrap();
+    }
+    fs::write(
+        home.join("Projects/demo/Cargo.toml"),
+        "[package]\nname = \"demo\"\n",
+    )
+    .unwrap();
+    fs::write(
+        home.join("Projects/demo/target/debug/demo"),
+        vec![1u8; 4096],
+    )
+    .unwrap();
+    for (dir, n) in [
+        (".cache/fixture-app/part", 8),
+        (".cache/thumbnails/normal", 4),
+    ] {
+        fs::create_dir_all(home.join(dir)).unwrap();
+        for i in 0..n {
+            fs::write(home.join(format!("{dir}/f{i}.bin")), vec![3u8; 8192]).unwrap();
+        }
+    }
+    let duplicate = vec![7u8; 2 * 1024 * 1024];
+    fs::write(home.join("Documents/a.bin"), &duplicate).unwrap();
+    fs::write(home.join("Documents/a-copy.bin"), &duplicate).unwrap();
+    let installer = home.join("Downloads/old-tool-with-a-long-name.deb");
+    fs::write(&installer, vec![1u8; 20_000]).unwrap();
+    make_old(&installer, 60);
+
+    for tab in tuxmaid_gui::views::sidebar::navigation_tabs() {
+        let mut driver = Driver::new(tab);
+        driver.app.language = Language::Turkish;
+        driver.size = egui::vec2(640.0, 600.0);
+        for _ in 0..3 {
+            driver.frame(Vec::new());
+        }
+        // Start the scans that need no choice, so their results are on screen too.
+        for action in [
+            "Scan Downloads",
+            "Find Duplicates",
+            "Scan Projects",
+            "Scan Developer Storage",
+            "Review Browsers",
+        ] {
+            let label = translate(action, Language::Turkish);
+            if driver.find(label).is_some() {
+                driver.click(label);
+            }
+        }
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < deadline {
+            driver.frame(Vec::new());
+            let app = &driver.app;
+            if !(app.smart_clean_state.is_scanning
+                || app.downloads_state.is_scanning
+                || app.duplicates_state.is_scanning
+                || app.project_purge_state.is_scanning
+                || app.developer_state.is_scanning
+                || app.browser_state.is_scanning)
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if tab == NavTab::MemoryManagement {
+            driver.wait_until("the process list", |app| {
+                !app.memory_state.processes.is_empty()
+            });
+        }
+        for _ in 0..3 {
+            driver.frame(Vec::new());
+        }
+        let window = Rect::from_min_size(Pos2::ZERO, driver.size);
+        if tab == NavTab::MemoryManagement {
+            // Off-window text is not painted at all, so the process table's last column is
+            // asserted by name: its header must be on screen whole.
+            let action = translate("Action", Language::Turkish);
+            let rect = driver
+                .find(action)
+                .unwrap_or_else(|| panic!("the process table's {action:?} column is painted"));
+            assert!(
+                window.contains_rect(rect),
+                "the {action:?} column leaves the window: {rect:?}"
+            );
+        }
+        for (text, rect) in texts(driver.last.as_ref().unwrap()) {
+            if text.trim().is_empty() {
+                continue;
+            }
+            assert!(
+                rect.right() <= window.right() + 1.0,
+                "{tab:?}: {text:?} is painted beyond the {window:?} window: {rect:?}"
+            );
+        }
+    }
+}

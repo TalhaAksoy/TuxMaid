@@ -15,8 +15,9 @@ pub const DEFAULT_WINDOW: egui::Vec2 = egui::vec2(1180.0, 790.0);
 /// this size: they scroll, and the review's Cancel and Authorize buttons stay pinned.
 pub const MIN_WINDOW: egui::Vec2 = egui::vec2(560.0, 290.0);
 /// The smallest page the views lay out for. Narrower, the page scrolls sideways; lower, it
-/// scrolls down. The width is the narrowest at which every view was checked (all 19 modules in
-/// Turkish); the height is the content area of the former 960×640 minimum window.
+/// scrolls down. The width was checked on all 19 modules in Turkish, empty and with data
+/// (`no_module_paints_beyond_a_narrow_window`); the height is the content area of the former
+/// 960×640 minimum window.
 pub const MIN_PAGE: egui::Vec2 = egui::vec2(MIN_PAGE_WIDTH, 532.0);
 const MIN_PAGE_WIDTH: f32 = 540.0;
 

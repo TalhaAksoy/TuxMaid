@@ -164,11 +164,19 @@ pub fn render_large_files_view(
             );
         } else {
             card_frame(theme, 10).show(ui, |ui| {
+                // The name column gives way on a narrow window so the size and date stay inside.
+                let name_width = (ui.available_width()
+                    - 26.0
+                    - 120.0
+                    - 78.0
+                    - 86.0
+                    - 5.0 * ui.spacing().item_spacing.x)
+                    .clamp(100.0, 180.0);
                 TableBuilder::new(ui)
                     .striped(true)
                     .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
                     .column(Column::exact(26.0))
-                    .column(Column::exact(180.0))
+                    .column(Column::exact(name_width))
                     .column(Column::remainder().at_least(120.0))
                     .column(Column::exact(78.0))
                     .column(Column::exact(86.0))

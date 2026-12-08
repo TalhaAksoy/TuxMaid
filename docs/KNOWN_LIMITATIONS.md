@@ -71,7 +71,8 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
   usually in English. (U6, partly fixed in Phase 5)
 - Small and scaled screens (fixed in the pre-beta polish; see
   [SMALL_SCREEN_VERIFICATION](SMALL_SCREEN_VERIFICATION.md)): the window opens fitted to its
-  monitor, can shrink to 560×290 logical pixels, and pages scroll below the former 960×640 layout.
+  monitor (maximised on a very small screen), can shrink to 560×290 logical pixels, and pages lay
+  out down to 540×532 points and scroll below that.
   What remains:
   - winit reports neither the desktop's work area nor, on Wayland, the window's position. The
     window therefore keeps 160 points free vertically and opens maximised when less than 760×400
@@ -80,7 +81,9 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
   - Very small logical screens (1366×768 at 200 %, 683×384 logical) leave the review dialog only a
     few lines for its list; it scrolls.
   - GNOME on X11 offers fractional scales only with Ubuntu's `x11-randr-fractional-scaling`
-    feature; that is how they were tested.
+    feature; that is how they were tested. KDE Plasma on X11 was not tested.
+  - At the narrowest widths the process table leaves out its history sparkline, and long names
+    are shortened with an ellipsis.
 - Some very long lists (thousands of processes or files) are drawn in full rather than
   virtualised; they stay responsive at the sizes measured in [PERFORMANCE](PERFORMANCE.md). (U8)
 

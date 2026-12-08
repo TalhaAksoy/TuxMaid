@@ -89,6 +89,24 @@ drawing, a "Preparing the review…" dialog with Cancel appears after 150 ms, an
 walk at the next folder. The recording itself is unchanged apart from that check, so its cost is
 the same.
 
+## Pre-beta polish re-run on ab381c5 (2026-12-08, idle machine)
+
+| Metric | ae36fce | ab381c5 |
+|---|---|---|
+| Analyzer, synthetic tree (200 000 files) | 702 000 files/s (285 ms) | 697 000 files/s (287 ms) |
+| Analyzer cancellation latency (7 runs) | median 10.1 ms, max 10.5 ms | median 9.9 ms, max 10.3 ms |
+| Treemap of the real home | 24.3 s (505 GB); cancel 188 ms | 23.9 s (506 GB); cancel 203 ms |
+| Large & old files / Smart Clean scan of the real home | 0.4 s / 0.4 s (53 items) | 0.4 s / 0.4 s (53 items) |
+| Duplicates, 2 000 files, 500 MiB | 0.30 s | 0.30 s |
+| Memory after 20 repeated scans | +1.2 MiB | +1.2 MiB |
+| Packages table, 20 000 rows | 0.29 ms per frame | 0.28 ms per frame |
+| Slowest first frame of a view | 1.47 ms (Settings) | 1.51 ms (Settings) |
+| Navigation through every view, 60 rounds | 23 760 → 29 792 KiB | 22 652 → 29 408 KiB; 29 096 KiB from round 10 to 50 |
+
+The scans and the rendering of the views did not change in the polish (the page now sits in a
+scroll area only when the window is smaller than the layout); the differences are within
+run-to-run variation. The long monitoring runs and start-up were not repeated.
+
 ## Phase 5 re-run on ae36fce (2026-12-07, idle machine)
 
 | Metric | Phase 4 | Phase 5 (ae36fce) |

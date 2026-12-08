@@ -483,6 +483,49 @@ pub fn tree_order<'a>(processes: &[&'a ProcessInfo]) -> Vec<(&'a ProcessInfo, us
     ordered
 }
 
+/// Column widths of the process table for the width it has. The name and status columns give
+/// way first; below [`ProcessColumns::HISTORY_FROM`] the history sparkline is left out, so the
+/// action column (Stop, Force Stop) always stays inside the table.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ProcessColumns {
+    pub name: f32,
+    pub status: f32,
+    pub history: bool,
+}
+
+impl ProcessColumns {
+    /// The action column's least width: both buttons in Turkish.
+    pub const ACTION: f32 = 130.0;
+    /// The table width from which the history column is shown.
+    pub const HISTORY_FROM: f32 = 620.0;
+
+    pub fn for_width(available: f32, spacing: f32) -> Self {
+        let history = available >= Self::HISTORY_FROM;
+        let columns = if history { 6.0 } else { 5.0 };
+        let fixed = 64.0 + 44.0 + Self::ACTION + if history { 72.0 } else { 0.0 };
+        let flexible = (available - fixed - columns * spacing).max(170.0);
+        let name = (flexible * 0.56).clamp(100.0, 180.0);
+        let status = (flexible - name).clamp(70.0, 140.0);
+        Self {
+            name,
+            status,
+            history,
+        }
+    }
+
+    /// The table's width with these columns and the least action column.
+    pub fn total(&self, spacing: f32) -> f32 {
+        let columns = if self.history { 6.0 } else { 5.0 };
+        self.name
+            + self.status
+            + 64.0
+            + 44.0
+            + if self.history { 72.0 } else { 0.0 }
+            + Self::ACTION
+            + columns * spacing
+    }
+}
+
 /// One table of processes; each row carries its tree depth (0 outside the tree view).
 fn process_table(
     ui: &mut egui::Ui,
@@ -495,23 +538,29 @@ fn process_table(
 ) {
     let t = |key| translate(key, language);
     let accent = theme.accent();
-    TableBuilder::new(ui)
+    let widths = ProcessColumns::for_width(ui.available_width(), ui.spacing().item_spacing.x);
+    let mut table = TableBuilder::new(ui)
         .striped(true)
         // No resize handles: each per-group table would add five unnamed keyboard stops.
         .resizable(false)
         .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
-        .column(Column::initial(180.0).at_least(110.0))
-        .column(Column::initial(140.0).at_least(100.0))
+        .column(Column::exact(widths.name))
+        .column(Column::exact(widths.status))
         .column(Column::exact(64.0))
-        .column(Column::exact(44.0))
-        .column(Column::exact(72.0))
-        .column(Column::remainder().at_least(130.0))
+        .column(Column::exact(44.0));
+    if widths.history {
+        table = table.column(Column::exact(72.0));
+    }
+    table
+        .column(Column::remainder().at_least(ProcessColumns::ACTION))
         .header(26.0, |mut header| {
             header.col(|ui| header_label(ui, theme, t("Name")));
             header.col(|ui| header_label(ui, theme, t("Status")));
             header.col(|ui| header_label_right(ui, theme, t("RSS")));
             header.col(|ui| header_label_right(ui, theme, t("CPU")));
-            header.col(|ui| header_label(ui, theme, t("History")));
+            if widths.history {
+                header.col(|ui| header_label(ui, theme, t("History")));
+            }
             header.col(|ui| header_label(ui, theme, t("Action")));
         })
         .body(|body| {
@@ -590,17 +639,20 @@ fn process_table(
                         RichText::new(format!("{:.1}%", process.cpu_percent)).size(11.0),
                     );
                 });
-                row.col(|ui| {
-                    let cell = ui.available_rect_before_wrap();
-                    let rect = egui::Rect::from_center_size(cell.center(), egui::vec2(76.0, 26.0));
-                    paint_sparkline(
-                        ui.painter(),
-                        theme,
-                        &process.memory_history,
-                        process.growing,
-                        rect,
-                    );
-                });
+                if widths.history {
+                    row.col(|ui| {
+                        let cell = ui.available_rect_before_wrap();
+                        let rect =
+                            egui::Rect::from_center_size(cell.center(), egui::vec2(76.0, 26.0));
+                        paint_sparkline(
+                            ui.painter(),
+                            theme,
+                            &process.memory_history,
+                            process.growing,
+                            rect,
+                        );
+                    });
+                }
                 row.col(|ui| {
                     if process.is_protected {
                         icon(ui, Icon::Lock, theme.warning(), 13.0);
@@ -1033,5 +1085,29 @@ mod tests {
         let mut pids: Vec<u32> = ordered.iter().map(|(pid, _)| *pid).collect();
         pids.sort();
         assert_eq!(pids, [10, 11, 12]);
+    }
+}
+
+#[cfg(test)]
+mod column_tests {
+    use super::ProcessColumns;
+
+    /// From the narrowest page to a wide window the columns, with the action column at its least
+    /// width, fit the table; a wide table keeps the original 180/140 columns and the history.
+    #[test]
+    fn the_action_column_always_fits_and_wide_tables_are_unchanged() {
+        let spacing = 8.0;
+        for width in (480..=1400).step_by(10) {
+            let width = width as f32;
+            let columns = ProcessColumns::for_width(width, spacing);
+            assert!(
+                columns.total(spacing) <= width + 0.5,
+                "{width}: {columns:?} needs {}",
+                columns.total(spacing)
+            );
+        }
+        let wide = ProcessColumns::for_width(1000.0, spacing);
+        assert_eq!((wide.name, wide.status, wide.history), (180.0, 140.0, true));
+        assert!(!ProcessColumns::for_width(560.0, spacing).history);
     }
 }

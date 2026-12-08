@@ -1,8 +1,10 @@
 # Small screens and display scaling
 
 Verification of the pre-beta polish on candidate `ab381c5`, in disposable desktop VMs with
-real compositors. Nothing here was run on the developer's own display; nothing in it was
-filled in by hand.
+real compositors. Nothing in it was filled in by hand. Two checks ran on the developer's own
+display, with the developer-only capture example and a disposable home (it reads nothing else
+and changes nothing): the narrow-width captures of every module and the before/after pixel
+comparison on a large window.
 
 ## What changed
 
@@ -11,13 +13,15 @@ filled in by hand.
 | Minimum window 960×640 logical pixels; on 1280×800 at 125–150 % or 1366×768 at 125 % larger than the usable screen | Minimum 560×290 |
 | Initial size 1180×790, clamped by eframe to the whole monitor (on Wayland with the output's integer scale: a 1536×960 logical screen got a 960×600 window) | Fitted to the monitor once it is known: the default where it fits, otherwise the monitor less 48×160 points; maximised when less than 760×400 points of room remain |
 | Pages clipped below 640 px; the sidebar's modules below the fold had no visible scroll bar | Pages lay out down to 540×532 points and scroll below that (a thin scroll bar stays visible); sidebar scroll bar visible |
+| Process table: fixed 180/140-point name and status columns | Columns sized from the table's width; the history sparkline is left out below 620 points, so Stop and Force Stop stay inside the window |
 | Sidebar always 204 px with names | Icons only below 960 px (names as tooltips and as accessible labels); a top-bar button hides or shows the names |
 | Page padding 36×28 | 16 points on a window narrower than 960 or lower than 500 |
 | Review dialog body `height − 300`, at least 140 px; at least 400 px wide | Body sized from the measured title and footer; the title, the warnings, the opt-in and Cancel/Authorize stay inside the window; tighter margins below 420 px |
 | Processes: totals overlapped the view buttons on a narrow window | Totals move to their own line when they do not fit |
 
 On a large display nothing changes: at 1200×750 logical points the Settings, Smart Clean and
-Hosts pages were pixel-identical before and after except the new top-bar button.
+Hosts pages of ae36fce and of the final candidate's code were pixel-identical except the new
+top-bar button (the 156×12-point region of the breadcrumb).
 
 ## Method
 
@@ -211,3 +215,4 @@ machine that ran it.
 - QEMU's screenshot of the 1366×768 mode under GNOME X11 is garbled (a line-stride mismatch); for
   that configuration the window's own X11 geometry is the evidence.
 - A person resizing the window interactively is checklist step D1, not automated.
+- KDE Plasma on X11 was not run.
