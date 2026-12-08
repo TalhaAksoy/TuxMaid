@@ -749,7 +749,7 @@ fn headers_and_status_banners_stay_inside_a_narrow_center_column() {
                 page_header(
                     ui,
                     &theme,
-                    "Büyük ve Eski Dosyalar",
+                    "Büyük/Eski Dosyalar",
                     translate(
                         "Selected files are moved to Trash and remain recoverable.",
                         Language::Turkish,

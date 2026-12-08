@@ -12,8 +12,10 @@ use std::time::{Duration, Instant};
 /// The size the window opens at when the monitor has room for it.
 pub const DEFAULT_WINDOW: egui::Vec2 = egui::vec2(1180.0, 790.0);
 /// The smallest window the user can resize to. Every page and the review dialog stay usable at
-/// this size: they scroll, and the review's Cancel and Authorize buttons stay pinned.
-pub const MIN_WINDOW: egui::Vec2 = egui::vec2(560.0, 290.0);
+/// this size: they scroll down, and the review's Cancel and Authorize buttons stay pinned. It is
+/// wide enough for [`MIN_PAGE`] beside the compact sidebar, so nothing needs sideways scrolling,
+/// and no wider than the narrowest verified screen (1280×720 at 200 %: 640 points).
+pub const MIN_WINDOW: egui::Vec2 = egui::vec2(640.0, 290.0);
 /// The smallest page the views lay out for. Narrower, the page scrolls sideways; lower, it
 /// scrolls down. The width was checked on all 19 modules in Turkish, empty and with data
 /// (`no_module_paints_beyond_a_narrow_window`); the height is the content area of the former
@@ -41,8 +43,10 @@ pub fn content_padding(window: egui::Vec2) -> egui::Vec2 {
 pub const COMPACT_SIDEBAR_BELOW: f32 = 960.0;
 /// Room kept free around a window fitted to the monitor: panels, docks, the title bar and the
 /// offset at which the desktop places the window. The monitor size is all winit reports; neither
-/// the work area nor (on Wayland) the window's position is available to the window.
-pub const MONITOR_MARGIN: egui::Vec2 = egui::vec2(48.0, 160.0);
+/// the work area nor (on Wayland) the window's position is available to the window. Ubuntu's dock
+/// takes about 75 points on the left and GNOME places a new window right beside it, then grows it
+/// to the right: 48 points of width were not enough at 125 % on 1280×800.
+pub const MONITOR_MARGIN: egui::Vec2 = egui::vec2(160.0, 160.0);
 
 /// The viewport the application opens with; `main` and the capture example share it.
 pub fn viewport_builder() -> egui::ViewportBuilder {
@@ -90,6 +94,18 @@ pub fn fit_for(monitor: egui::Vec2) -> Fit {
     }
 }
 
+/// After asking for a size, whether the desktop's answer means the window does not fit where it
+/// was placed. A compositor that keeps a window inside its work area gives it less than it asked
+/// for, but does not move it: the window then reaches the screen's edge, and maximising lets the
+/// desktop fit it to the work area exactly. A size that has not changed yet is no answer.
+pub fn clamped_by_desktop(before: egui::Vec2, wanted: egui::Vec2, now: egui::Vec2) -> bool {
+    let answered = (now - before).abs().max_elem() > 2.0;
+    answered && (wanted.x - now.x > CLAMP_TOLERANCE || wanted.y - now.y > CLAMP_TOLERANCE)
+}
+
+/// Less than this many points short of the requested size counts as rounding, not clamping.
+const CLAMP_TOLERANCE: f32 = 8.0;
+
 /// Fits the window to its monitor once, shortly after it opens. eframe clamps the first size to
 /// the whole monitor (on Wayland with the output's integer scale), which leaves no room for panels
 /// and, at fractional scales, can be smaller or larger than the screen really is.
@@ -97,11 +113,15 @@ pub fn fit_for(monitor: egui::Vec2) -> Fit {
 pub struct WindowFit {
     first_frame: Option<Instant>,
     done: bool,
+    /// The size asked for, the size before asking, and when.
+    requested: Option<(egui::Vec2, egui::Vec2, Instant)>,
     last_logged: Option<String>,
 }
 
 /// How long the fit waits for the compositor to report the monitor.
 const FIT_WINDOW: Duration = Duration::from_secs(3);
+/// How long the fit watches the desktop's answer to the size it asked for.
+const ANSWER_WINDOW: Duration = Duration::from_millis(1500);
 
 impl WindowFit {
     /// A fit that never resizes (the capture example opens at an exact size); geometry logging
@@ -129,6 +149,17 @@ impl WindowFit {
         // inner rectangle there; the size of the area egui lays out is the inner size.
         let size = ctx.content_rect().size();
         self.log_geometry(ctx, size, monitor, inner, outer, native_ppp);
+        if let Some((wanted, before, at)) = self.requested {
+            if clamped_by_desktop(before, wanted, size) {
+                self.requested = None;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+            } else if (size - wanted).abs().max_elem() <= 2.0 || at.elapsed() > ANSWER_WINDOW {
+                self.requested = None;
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(50));
+            }
+            return;
+        }
         if self.done {
             return;
         }
@@ -150,6 +181,8 @@ impl WindowFit {
             Fit::Size(wanted) => {
                 if (size - wanted).abs().max_elem() > 2.0 {
                     ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(wanted));
+                    self.requested = Some((wanted, size, Instant::now()));
+                    ctx.request_repaint_after(Duration::from_millis(50));
                 }
             }
         }
@@ -204,7 +237,11 @@ pub fn sidebar_is_compact(user_choice: Option<bool>, window_width: f32) -> bool 
 
 /// Lay out `content` in a page of at least [`MIN_PAGE`]; a smaller area scrolls in both directions.
 /// A larger area is used as it is, so a normal window looks exactly as before.
-pub fn scrollable_page(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
+pub fn scrollable_page(
+    ui: &mut egui::Ui,
+    page_id: impl std::hash::Hash + std::fmt::Debug,
+    content: impl FnOnce(&mut egui::Ui),
+) {
     let available = ui.available_size();
     if available.x >= MIN_PAGE.x && available.y >= MIN_PAGE.y {
         content(ui);
@@ -226,7 +263,7 @@ pub fn scrollable_page(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
     );
     show_scroll_handles(ui);
     egui::ScrollArea::new([available.x < MIN_PAGE.x, available.y < MIN_PAGE.y])
-        .id_salt("tuxmaid_page")
+        .id_salt(("tuxmaid_page", page_id))
         .auto_shrink([false, false])
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
         .show(ui, |ui| {
@@ -259,6 +296,54 @@ mod tests {
         assert_eq!(fitted_window(egui::vec2(2560.0, 1440.0)), DEFAULT_WINDOW);
         // A tiny one never goes below the minimum.
         assert_eq!(fitted_window(egui::vec2(500.0, 300.0)), MIN_WINDOW);
+    }
+
+    #[test]
+    fn a_window_beside_ubuntus_dock_stays_on_a_scaled_screen() {
+        // 1280×800 at 125 % is 1024×640 points. GNOME puts a new window right of Ubuntu's dock
+        // (about 75 points) and grows it to the right; the window, its frame and its shadow must
+        // end inside the screen.
+        let monitor = egui::vec2(1024.0, 640.0);
+        let Fit::Size(window) = fit_for(monitor) else {
+            panic!("1024×640 has room for a free window");
+        };
+        const DOCK_AND_PLACEMENT: f32 = 80.0;
+        const FRAME: f32 = 30.0;
+        assert!(
+            DOCK_AND_PLACEMENT + window.x + FRAME <= monitor.x,
+            "{window:?}"
+        );
+    }
+
+    #[test]
+    fn a_window_the_desktop_shrinks_is_maximised() {
+        let before = egui::vec2(640.0, 400.0);
+        let wanted = egui::vec2(976.0, 480.0);
+        // The answer observed on GNOME: 26 points narrower than asked, not moved.
+        assert!(clamped_by_desktop(before, wanted, egui::vec2(950.0, 480.0)));
+        // Granted, rounded, or not answered yet: nothing to do.
+        assert!(!clamped_by_desktop(before, wanted, wanted));
+        assert!(!clamped_by_desktop(
+            before,
+            wanted,
+            egui::vec2(973.0, 478.0)
+        ));
+        assert!(!clamped_by_desktop(before, wanted, before));
+    }
+
+    #[test]
+    fn the_minimum_window_lays_out_the_page_without_sideways_scrolling() {
+        // The compact sidebar, the narrow window's padding and a vertical scroll bar's gutter.
+        let gutter = egui::Style::default().spacing.scroll.bar_width + 2.0;
+        let page = MIN_WINDOW.x
+            - crate::views::sidebar::SIDEBAR_COMPACT_WIDTH
+            - 2.0 * content_padding(MIN_WINDOW).x
+            - gutter;
+        assert!(
+            page >= MIN_PAGE.x,
+            "{page} points for a {} point page",
+            MIN_PAGE.x
+        );
     }
 
     #[test]

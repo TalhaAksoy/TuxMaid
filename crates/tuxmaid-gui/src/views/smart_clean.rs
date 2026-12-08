@@ -267,10 +267,15 @@ fn hero_summary(
             egui::Layout::top_down(egui::Align::RIGHT),
             |ui| {
                 ui.label(
-                    RichText::new(format!("{category_count} {}", t("categories")))
-                        .size(18.0)
-                        .strong()
-                        .color(theme.text_primary()),
+                    RichText::new(crate::views::widgets::count_label(
+                        category_count,
+                        "category",
+                        "categories",
+                        language,
+                    ))
+                    .size(18.0)
+                    .strong()
+                    .color(theme.text_primary()),
                 );
                 ui.add_space(2.0);
                 ui.label(
@@ -417,6 +422,7 @@ fn category_row(
         egui::WidgetInfo::labeled(egui::Role::Button, true, category_name.to_string())
     });
     for focused in [&response, &box_response] {
+        crate::views::widgets::follow_focus(focused);
         if focused.has_focus() {
             ui.painter().rect_stroke(
                 focused.rect.expand(1.5),

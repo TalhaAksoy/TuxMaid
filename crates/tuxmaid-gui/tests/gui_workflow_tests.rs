@@ -331,10 +331,9 @@ fn a_partial_cleanup_is_reported_in_turkish_at_the_minimum_window() {
     let (message, is_error) = driver.app.global_status.clone().expect("a result banner");
     assert!(is_error, "a partial result is not shown as a plain success");
     assert!(
-        message.starts_with(translate(
-            "Operation partially completed.",
-            Language::Turkish
-        )),
+        message.starts_with(
+            translate("Operation partially completed.", Language::Turkish).trim_end_matches('.')
+        ),
         "{message}"
     );
     assert!(
@@ -462,6 +461,24 @@ fn downloads_trash_and_history_restore_round_trip_through_the_gui() {
     assert!(!home
         .join(".local/share/Trash/info/old-tool.deb.trashinfo")
         .exists());
+
+    // 12. History names the restored move "Restored" and counts two operations (the move and the
+    // restore), not one per audit record (it showed 4 before).
+    driver.click("Refresh");
+    driver.wait_until("history after the restore", |app| {
+        !app.history_state.is_loading && !app.history_state.restorable.is_empty()
+    });
+    assert!(driver.app.history_state.restorable[0].restored);
+    driver.frame(Vec::new());
+    assert!(
+        driver.find("Restored").is_some(),
+        "the restore view says Restored"
+    );
+    assert!(driver.find("No longer in Trash").is_none());
+    driver.click("Operations");
+    driver.frame(Vec::new());
+    assert!(driver.find("2").is_some(), "two operations are counted");
+    assert!(driver.find("3").is_none() && driver.find("4").is_none());
 }
 
 /// A small or scaled screen: at the minimum window, in Turkish, the sidebar shows icons only, the
@@ -529,8 +546,9 @@ fn the_review_dialog_fits_the_minimum_window_in_turkish() {
             "{label:?} leaves the {window:?} window: {rect:?}"
         );
     }
-    let warning =
-        tr("Pressing Enter will not authorize deletion. Click Authorize & Execute explicitly.");
+    let warning = tuxmaid_gui::modals::review_modal::enter_warning(Language::Turkish);
+    // The warning names the button by its own caption (they used to disagree in Turkish).
+    assert!(warning.contains(tr("Authorize & Execute")), "{warning}");
     let painted = texts(driver.last.as_ref().unwrap());
     let warning_rects: Vec<Rect> = painted
         .iter()

@@ -3,7 +3,9 @@
 
 use crate::icons::{icon, Icon};
 use crate::theme::{metrics, space, text, ThemeMode};
-use crate::views::widgets::{action_button, badge_pill, checkbox, separator, trailing_label};
+use crate::views::widgets::{
+    action_button, badge_pill, checkbox, quiet_button, separator, trailing_label,
+};
 use eframe::egui::{self, Color32, RichText, Stroke};
 use std::time::{Duration, Instant};
 use tuxmaid_core::i18n::{translate, Language};
@@ -110,10 +112,7 @@ pub fn render_review_modal(
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
                 let (token_color, token_label) = if expired {
-                    (
-                        theme.danger(),
-                        t("Token expired — stage again").to_string(),
-                    )
+                    (theme.danger(), t("Token expired — stage again").to_string())
                 } else {
                     (
                         theme.text_secondary(),
@@ -147,113 +146,126 @@ pub fn render_review_modal(
         // so the modal always fits, down to the minimum window size.
         crate::layout::show_scroll_handles(ui);
         egui::ScrollArea::vertical()
-            .id_salt("safety_review_body")
+            // A new review starts at its top: the previous review's scroll position is not
+            // carried over to a different plan.
+            .id_salt((
+                "safety_review_body",
+                &plan.scope,
+                &plan.title,
+                plan.items.len(),
+                plan.total_bytes,
+            ))
             .max_height(body_max)
             .show(ui, |ui| {
-        ui.add_space(space::SM);
-        ui.add(
-            egui::Label::new(
-                RichText::new(t(
-                    "Review the proposed cleanup before authorizing changes.",
-                ))
-                .size(text::DESCRIPTION)
-                .color(theme.text_secondary()),
-            )
-            .wrap(),
-        );
-
-        ui.add_space(space::MD);
-        // One neutral notice: what is selected, how much, and how it can be recovered.
-        egui::Frame::NONE
-            .fill(theme.subtle_surface())
-            .corner_radius(theme.corner_radius_sm())
-            .inner_margin(egui::Margin::symmetric(12, 10))
-            .show(ui, |ui| {
+                ui.add_space(space::SM);
                 ui.add(
                     egui::Label::new(
-                        RichText::new(format!(
-                            "{} {} · {} · {}",
-                            plan.items.len(),
-                            if plan.items.len() == 1 {
-                                t("item")
-                            } else {
-                                t("items")
-                            },
-                            human_bytes(plan.total_bytes),
-                            plan_recovery_label(plan, language)
-                        ))
+                        RichText::new(t(if plan.reclaims_space() {
+                            "Review the proposed cleanup before authorizing changes."
+                        } else {
+                            "Review the proposed change before authorizing it."
+                        }))
                         .size(text::DESCRIPTION)
-                        .color(theme.text_primary()),
+                        .color(theme.text_secondary()),
                     )
                     .wrap(),
                 );
-                if !plan.impact.is_empty() {
-                    ui.add_space(space::XS);
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(t(&plan.impact))
-                                .size(text::META)
-                                .color(theme.text_secondary()),
-                        )
-                        .wrap(),
+
+                ui.add_space(space::MD);
+                // One neutral notice: what is selected, how much, and how it can be recovered.
+                egui::Frame::NONE
+                    .fill(theme.subtle_surface())
+                    .corner_radius(theme.corner_radius_sm())
+                    .inner_margin(egui::Margin::symmetric(12, 10))
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!(
+                                    "{} {} · {} · {}",
+                                    plan.items.len(),
+                                    if plan.items.len() == 1 {
+                                        t("item")
+                                    } else {
+                                        t("items")
+                                    },
+                                    human_bytes(plan.total_bytes),
+                                    plan_recovery_label(plan, language)
+                                ))
+                                .size(text::DESCRIPTION)
+                                .color(theme.text_primary()),
+                            )
+                            .wrap(),
+                        );
+                        if !plan.impact.is_empty() {
+                            ui.add_space(space::XS);
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(t(&plan.impact))
+                                        .size(text::META)
+                                        .color(theme.text_secondary()),
+                                )
+                                .wrap(),
+                            );
+                        }
+                    });
+
+                ui.add_space(space::SM);
+                review_meta_row(
+                    ui,
+                    theme,
+                    t("Targets"),
+                    &format!(
+                        "{} {}",
+                        plan.items.len(),
+                        if plan.items.len() == 1 {
+                            t("item")
+                        } else {
+                            t("items")
+                        }
+                    ),
+                );
+                if plan.reclaims_space() {
+                    review_meta_row(
+                        ui,
+                        theme,
+                        t("Estimated Reclaim"),
+                        &human_bytes(plan.total_bytes),
                     );
                 }
-            });
+                let recovery = plan_recovery_label(plan, language);
+                let recovery_color = match plan.recovery_summary() {
+                    _ if plan.scope == "hosts" || plan.scope == "repositories" => theme.warning(),
+                    RecoverySummary::AllRecoverable if plan.scope != "memory" => theme.success(),
+                    RecoverySummary::Mixed { .. } | RecoverySummary::AllRecoverable => {
+                        theme.warning()
+                    }
+                    RecoverySummary::AllPermanent => theme.danger(),
+                };
+                review_meta_row_colored(ui, theme, t("Recovery Mode"), &recovery, recovery_color);
 
-        ui.add_space(space::SM);
-        review_meta_row(
-            ui,
-            theme,
-            t("Targets"),
-            &format!(
-                "{} {}",
-                plan.items.len(),
-                if plan.items.len() == 1 {
-                    t("item")
-                } else {
-                    t("items")
+                if plan.reclaims_space() {
+                    ui.add_space(space::SM);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        icon(ui, Icon::Info, theme.warning(), 12.0);
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(t(
+                                    "Estimated size is not a guarantee of reclaimed space.",
+                                ))
+                                .size(text::META)
+                                .color(theme.warning()),
+                            )
+                            .wrap(),
+                        );
+                    });
                 }
-            ),
-        );
-        review_meta_row(
-            ui,
-            theme,
-            t("Estimated Reclaim"),
-            &human_bytes(plan.total_bytes),
-        );
-        let recovery = plan_recovery_label(plan, language);
-        let recovery_color = match plan.recovery_summary() {
-            RecoverySummary::AllRecoverable if plan.scope != "memory" => theme.success(),
-            RecoverySummary::Mixed { .. } | RecoverySummary::AllRecoverable => theme.warning(),
-            RecoverySummary::AllPermanent => theme.danger(),
-        };
-        review_meta_row_colored(
-            ui,
-            theme,
-            t("Recovery Mode"),
-            &recovery,
-            recovery_color,
-        );
 
-        ui.add_space(space::SM);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            icon(ui, Icon::Info, theme.warning(), 12.0);
-            ui.add(
-                egui::Label::new(
-                    RichText::new(t("Estimated size is not a guarantee of reclaimed space."))
-                        .size(text::META)
-                        .color(theme.warning()),
-                )
-                .wrap(),
-            );
-        });
+                ui.add_space(space::MD);
+                separator(ui, theme);
+                ui.add_space(space::SM);
 
-        ui.add_space(space::MD);
-        separator(ui, theme);
-        ui.add_space(space::SM);
-
-        for item in &plan.items {
+                for item in &plan.items {
                     let badge_color = match item.risk.as_str() {
                         "SAFE" => theme.success(),
                         "MODERATE" => theme.warning(),
@@ -328,8 +340,8 @@ pub fn render_review_modal(
                                         .collect::<Vec<_>>()
                                         .join(" · "),
                                 )
-                                    .size(text::META)
-                                    .color(theme.text_secondary()),
+                                .size(text::META)
+                                .color(theme.text_secondary()),
                             )
                             .wrap(),
                         );
@@ -352,8 +364,8 @@ pub fn render_review_modal(
                     ui.add_space(space::SM);
                     separator(ui, theme);
                     ui.add_space(space::SM);
-        }
-        });
+                }
+            });
 
         let footer_top = ui.cursor().top();
         // A short window tightens the gaps between the fixed parts, never what they say.
@@ -392,11 +404,9 @@ pub fn render_review_modal(
             icon(ui, Icon::Lock, theme.text_secondary(), 12.0);
             ui.add(
                 egui::Label::new(
-                    RichText::new(t(
-                        "Pressing Enter will not authorize deletion. Click Authorize & Execute explicitly.",
-                    ))
-                    .size(text::META)
-                    .color(theme.text_secondary()),
+                    RichText::new(enter_warning(language))
+                        .size(text::META)
+                        .color(theme.text_secondary()),
                 )
                 .wrap(),
             );
@@ -414,38 +424,24 @@ pub fn render_review_modal(
                 || input.key_down(egui::Key::Space)
         });
         ui.horizontal(|ui| {
-            if ui
-                .add_enabled(
-                    !state.is_executing,
-                    egui::Button::new(
-                        RichText::new(t("Cancel"))
-                            .size(text::NAV)
-                            .color(theme.text_primary()),
-                    )
-                    .fill(theme.bg())
-                    .stroke(theme.hairline())
-                    .corner_radius(theme.corner_radius_sm()),
-                )
-                .clicked()
-            {
+            // The outline button draws a focus ring and scrolls into view when Tab reaches it.
+            if quiet_button(ui, theme, t("Cancel"), !state.is_executing).clicked() {
                 action = ModalAction::Cancel;
             }
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if state.is_executing {
                     ui.spinner();
-                    trailing_label(ui, RichText::new(t("Loading...")).color(theme.text_secondary()));
+                    trailing_label(
+                        ui,
+                        RichText::new(t("Loading...")).color(theme.text_secondary()),
+                    );
                     return;
                 }
-                let can_confirm = armed
-                    && !expired
-                    && (!plan.requires_extra_opt_in || state.allow_extra_opt_in);
-                let confirm = action_button(
-                    theme,
-                    t("Authorize & Execute"),
-                    can_confirm,
-                    theme.danger(),
-                );
+                let can_confirm =
+                    armed && !expired && (!plan.requires_extra_opt_in || state.allow_extra_opt_in);
+                let confirm =
+                    action_button(theme, t("Authorize & Execute"), can_confirm, theme.danger());
                 let confirm_resp = ui.add_enabled(can_confirm, confirm);
                 if confirm_resp.has_focus() {
                     confirm_resp.surrender_focus();
@@ -503,11 +499,26 @@ fn review_meta_row_colored(
     });
 }
 
+/// The warning beside the action row. It names the confirm button by its own label, so the two
+/// can never drift apart in a translation.
+pub fn enter_warning(language: Language) -> String {
+    translate(
+        "Pressing Enter does not authorize. Click “{button}” explicitly.",
+        language,
+    )
+    .replace("{button}", translate("Authorize & Execute", language))
+}
+
 /// The recovery wording comes from every item's typed reversibility. A plan in which only some
 /// items can be restored is never called reversible.
 pub fn plan_recovery_label(plan: &ReviewPlan, language: Language) -> String {
     if plan.scope == "memory" {
         return translate("Process Signal", language).to_string();
+    }
+    // The hosts file and repository definitions are changed by the root helper, which keeps a
+    // backup of the previous file that the page can restore.
+    if plan.scope == "hosts" || plan.scope == "repositories" {
+        return translate("Backup kept", language).to_string();
     }
     match plan.recovery_summary() {
         RecoverySummary::AllRecoverable => translate("Reversible via Trash", language).to_string(),
@@ -643,19 +654,7 @@ pub fn render_preparing_modal(ctx: &egui::Context, theme: &ThemeMode, language: 
                 .wrap(),
             );
             ui.add_space(space::MD);
-            if ui
-                .add(
-                    egui::Button::new(
-                        RichText::new(t("Cancel"))
-                            .size(text::NAV)
-                            .color(theme.text_primary()),
-                    )
-                    .fill(theme.bg())
-                    .stroke(theme.hairline())
-                    .corner_radius(theme.corner_radius_sm()),
-                )
-                .clicked()
-            {
+            if quiet_button(ui, theme, t("Cancel"), true).clicked() {
                 cancelled = true;
             }
         });

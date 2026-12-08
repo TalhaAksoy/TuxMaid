@@ -104,6 +104,13 @@ impl ReviewPlan {
         format!("{:x}", hash)
     }
 
+    /// Whether this plan frees disk space (a cleanup), as opposed to changing a setting, a unit,
+    /// a package set or the system's files, where a size to reclaim means nothing.
+    pub fn reclaims_space(&self) -> bool {
+        scope_reclaims_space(&self.scope)
+            || (self.scope == "packages" && self.title.starts_with("Clean the "))
+    }
+
     /// Whether every item, some items or no item of this plan can be undone from the Trash.
     pub fn recovery_summary(&self) -> RecoverySummary {
         let permanent = self
@@ -119,6 +126,24 @@ impl ReviewPlan {
             RecoverySummary::Mixed { permanent }
         }
     }
+}
+
+/// The review scopes whose operations free disk space. Package cache cleaning also does; its plan
+/// shares the "packages" scope with removals and is told apart by [`ReviewPlan::reclaims_space`].
+pub fn scope_reclaims_space(scope: &str) -> bool {
+    matches!(
+        scope,
+        "clean"
+            | "purge"
+            | "developer"
+            | "analyzer"
+            | "duplicates"
+            | "large-files"
+            | "downloads"
+            | "browser"
+            | "journal"
+            | "docker"
+    )
 }
 
 fn reversibility_of(kind: ActionType) -> Reversibility {

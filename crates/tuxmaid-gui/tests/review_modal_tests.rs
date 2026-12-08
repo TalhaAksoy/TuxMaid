@@ -713,6 +713,7 @@ fn populated_history_state() -> HistoryViewState {
             label: "Installer.deb".into(),
             bytes: 200_000_000,
             exists_in_trash: true,
+            restored: false,
         }],
     }
 }

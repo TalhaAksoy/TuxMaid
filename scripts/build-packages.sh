@@ -93,7 +93,7 @@ for kind in $kinds; do
             strip --strip-unneeded "$pkg/usr/bin/tuxmaid" "$pkg/usr/lib/tuxmaid/tuxmaid-helper"
             mkdir -p "$pkg/DEBIAN"
             size=$(du -sk --exclude=DEBIAN "$pkg" | cut -f1)
-            # Debian sorts "~" before everything, so 0.1.0~beta.1 comes before the stable 0.1.0.
+            # Debian sorts "~" before everything, so 0.1.0~beta.2 comes before the stable 0.1.0.
             deb_version=$(echo "$version" | sed "s/-/~/")
             sed -e "s/@VERSION@/$deb_version-1/" -e "s/@SIZE@/$size/" /packaging/deb/control > "$pkg/DEBIAN/control"
             dpkg-deb --build --root-owner-group "$pkg" >/dev/null

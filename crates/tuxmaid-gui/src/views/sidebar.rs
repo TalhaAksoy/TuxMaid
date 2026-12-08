@@ -11,6 +11,12 @@ use tuxmaid_core::i18n::{translate, Language};
 pub const SIDEBAR_WIDTH: f32 = 204.0;
 /// The sidebar with icons only, on a narrow window or when the user collapsed it.
 pub const SIDEBAR_COMPACT_WIDTH: f32 = 56.0;
+/// The sidebar's horizontal padding, expanded and compact.
+pub const SIDEBAR_PADDING_X: i8 = 14;
+pub const SIDEBAR_COMPACT_PADDING_X: i8 = 8;
+/// The width a module name has in the expanded sidebar.
+pub const NAV_LABEL_WIDTH: f32 =
+    SIDEBAR_WIDTH - 2.0 * SIDEBAR_PADDING_X as f32 - NAV_TEXT_INSET - space::SM;
 const NAV_ICON_SIZE: f32 = 15.0;
 const NAV_ICON_INSET: f32 = 9.0;
 const NAV_TEXT_INSET: f32 = 32.0;
@@ -337,6 +343,7 @@ fn appearance_toggle(
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::Role::Button, true, translate(label, language))
     });
+    crate::views::widgets::follow_focus(&response);
     if response.has_focus() {
         ui.painter().rect_stroke(
             rect,
@@ -472,6 +479,7 @@ fn nav_row(
         ui.painter()
             .rect_filled(rect, CornerRadius::same(4), theme_mode.hover_fill());
     }
+    crate::views::widgets::follow_focus(&response);
     if response.has_focus() {
         ui.painter().rect_stroke(
             rect,
@@ -570,6 +578,7 @@ pub fn sidebar_toggle(
             .rect_filled(rect, CornerRadius::same(4), theme_mode.hover_fill());
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
+    crate::views::widgets::follow_focus(&response);
     if response.has_focus() {
         ui.painter().rect_stroke(
             rect,
@@ -585,4 +594,63 @@ pub fn sidebar_toggle(
         theme_mode.text_secondary(),
     );
     response.on_hover_text(label).clicked()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every module, in sidebar order.
+    const ALL: [NavTab; 19] = [
+        NavTab::Dashboard,
+        NavTab::SystemMonitor,
+        NavTab::Hardware,
+        NavTab::SmartClean,
+        NavTab::ProjectPurge,
+        NavTab::DeveloperStorage,
+        NavTab::MemoryManagement,
+        NavTab::StorageTreemap,
+        NavTab::DuplicateFinder,
+        NavTab::LargeFiles,
+        NavTab::SmartDownloads,
+        NavTab::BrowserPrivacy,
+        NavTab::History,
+        NavTab::Services,
+        NavTab::Startup,
+        NavTab::Packages,
+        NavTab::Hosts,
+        NavTab::Snapshots,
+        NavTab::Settings,
+    ];
+
+    #[test]
+    fn every_module_name_fits_the_sidebar_in_both_languages() {
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(Default::default(), |_| {});
+        output.textures_delta.clear();
+        // egui's bundled face; desktop faces such as Noto Sans run up to about 8 % wider, so the
+        // name must leave that much room. The selected row is drawn 0.2 points larger.
+        let room = NAV_LABEL_WIDTH / 1.1;
+        for language in [Language::English, Language::Turkish] {
+            for tab in ALL {
+                let title = tab.title(language);
+                let width = ctx.fonts_mut(|fonts| {
+                    fonts
+                        .layout_no_wrap(
+                            title.to_string(),
+                            egui::FontId::proportional(text::NAV + 0.2),
+                            Color32::WHITE,
+                        )
+                        .size()
+                        .x
+                });
+                assert!(
+                    width <= room,
+                    "{title:?} is {width:.0} points; room {room:.0}"
+                );
+            }
+        }
+        let mut output = ctx.run_ui(Default::default(), |_| {});
+        output.textures_delta.clear();
+    }
 }

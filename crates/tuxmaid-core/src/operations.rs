@@ -1066,10 +1066,13 @@ impl OperationService {
                         ));
                     }
                     crate::services::review_action(scope, &unit, action, &current)?;
-                    let reply = tuxmaid_linux::systemd::apply(scope, &unit, action)?;
-                    report
-                        .details
-                        .push(format!("{} {unit}: {reply}", action.name()));
+                    // systemd's reply (a job path, the unit file changes) is not for people; the
+                    // state read back below is what the change did.
+                    if let Some(note) = tuxmaid_linux::systemd::apply(scope, &unit, action)? {
+                        report
+                            .details
+                            .push(format!("{} {unit}: {note}", action.name()));
+                    }
                     if let Ok(after) = tuxmaid_linux::systemd::unit_details(scope, &unit) {
                         report.details.push(format!(
                             "{unit} is now {} / {}",

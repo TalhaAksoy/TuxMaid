@@ -195,13 +195,20 @@ pub fn pacman_removal_preview(names: &[String]) -> Result<Vec<(String, String)>,
     let output = query("pacman", &args)?;
     if !output.success() {
         // pacman prints the reason ("removing X breaks dependency X required by Y") on stdout.
-        return Err(
-            format!("{}\n{}", output.stderr.trim(), output.stdout.trim())
-                .trim()
-                .to_string(),
-        );
+        return Err(pacman_refusal(&output.stderr, &output.stdout));
     }
     Ok(parse_name_version_lines(&output.stdout))
+}
+
+/// pacman's refusal, without its "error: " prefixes: the interface adds its own.
+fn pacman_refusal(stderr: &str, stdout: &str) -> String {
+    format!("{}\n{}", stderr.trim(), stdout.trim())
+        .lines()
+        .map(|line| line.strip_prefix("error: ").unwrap_or(line))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string()
 }
 
 pub fn parse_name_version_lines(text: &str) -> Vec<(String, String)> {
@@ -220,22 +227,29 @@ pub fn dpkg_removal_preview(names: &[String]) -> Result<Vec<String>, String> {
     let mut args = vec!["--simulate", "--remove"];
     args.extend(names.iter().map(String::as_str));
     let output = query("dpkg", &args)?;
-    let messages = without_dpkg_log_warning(&output.stderr);
+    let messages = dpkg_refusal(&output.stderr);
     if !output.success() {
         return Err(messages);
     }
     Ok(parse_dpkg_simulated_removals(&output.stdout))
 }
 
-/// An unprivileged `dpkg --simulate` cannot open its log; that line is noise, not a refusal.
-fn without_dpkg_log_warning(stderr: &str) -> String {
-    stderr
+/// dpkg's own refusal from `dpkg --simulate`'s error output. An unprivileged simulation cannot
+/// open dpkg's log, and hooks the distribution installs (needrestart on Ubuntu) complain about
+/// files only root may touch; those lines are noise, not the reason. dpkg's lines start with
+/// "dpkg" and their details are indented. If nothing is left, the whole output is the reason.
+fn dpkg_refusal(stderr: &str) -> String {
+    let own: Vec<&str> = stderr
         .lines()
         .filter(|line| !line.contains("could not open log"))
-        .collect::<Vec<_>>()
-        .join("\n")
-        .trim()
-        .to_string()
+        .filter(|line| line.starts_with("dpkg") || line.starts_with(' '))
+        .collect();
+    let text = if own.is_empty() {
+        stderr.trim().to_string()
+    } else {
+        own.join("\n")
+    };
+    text.trim().to_string()
 }
 
 /// `Would remove or purge nano (7.2-2ubuntu0.2) ...` → `nano`.
@@ -540,9 +554,38 @@ mod tests {
             ["nano"]
         );
         assert_eq!(
-            without_dpkg_log_warning("dpkg: could not open log '/var/log/dpkg.log': Permission denied\ndpkg: dependency problems prevent removal of libtinfo6:amd64:"),
+            dpkg_refusal("dpkg: could not open log '/var/log/dpkg.log': Permission denied\ndpkg: dependency problems prevent removal of libtinfo6:amd64:"),
             "dpkg: dependency problems prevent removal of libtinfo6:amd64:"
         );
+    }
+
+    #[test]
+    fn a_package_refusal_keeps_the_managers_reason_and_drops_hook_noise() {
+        // Ubuntu 24.04 in the acceptance VM: needrestart's hook complains during the simulation.
+        let ubuntu = "touch: cannot touch '/run/needrestart/errored': Permission denied\n\
+dpkg: dependency problems prevent removal of tuxmaid-vm-leaf:\n \
+tuxmaid-vm-dependent depends on tuxmaid-vm-leaf.\n\n\
+dpkg: error processing package tuxmaid-vm-leaf (--remove):\n \
+dependency problems - not removing\n";
+        let reason = dpkg_refusal(ubuntu);
+        assert!(!reason.contains("needrestart"), "{reason}");
+        assert!(reason.starts_with("dpkg: dependency problems prevent removal of tuxmaid-vm-leaf:"));
+        assert!(reason.contains("tuxmaid-vm-dependent depends on tuxmaid-vm-leaf."));
+        // Output without dpkg's own lines is never reduced to nothing.
+        assert_eq!(
+            dpkg_refusal("something else failed\n"),
+            "something else failed"
+        );
+        // pacman (Arch acceptance VM): the interface adds "Error: " itself.
+        let pacman = pacman_refusal(
+            "error: failed to prepare transaction (could not satisfy dependencies)\n",
+            ":: removing acl breaks dependency 'acl' required by coreutils\n",
+        );
+        assert!(
+            pacman.starts_with("failed to prepare transaction"),
+            "{pacman}"
+        );
+        assert!(pacman.contains("required by coreutils"), "{pacman}");
     }
 
     #[test]

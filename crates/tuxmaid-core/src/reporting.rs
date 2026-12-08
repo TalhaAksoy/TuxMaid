@@ -366,6 +366,35 @@ impl AuditLogger {
     }
 }
 
+/// The summary title the cleanup engine writes for its own part of an operation. The operation
+/// that ran it writes the summary the user reviewed as well, so this one is not counted again.
+pub const ENGINE_SUMMARY_TITLE: &str = "Cleanup operation";
+
+/// How many operations `records` describe and how many bytes they reclaimed. Every reviewed
+/// operation ends with one summary record (`OperationService`), whose `freed` is what it
+/// reclaimed; item records, restore records and the cleanup engine's own summary are its details.
+pub fn history_totals(records: &[OperationRecord]) -> (usize, u64) {
+    let summaries = records.iter().filter(|record| {
+        record.event_type.as_deref() == Some("operation_summary")
+            && record.label.as_deref() != Some(ENGINE_SUMMARY_TITLE)
+    });
+    summaries.fold((0, 0u64), |(count, bytes), record| {
+        (
+            count + 1,
+            bytes.saturating_add(record.freed.unwrap_or(record.estimated_reclaimed_bytes)),
+        )
+    })
+}
+
+/// The size a History row shows: what the record handled (a Trash move reclaims nothing until
+/// the Trash is emptied, but it did move that much), or `None` for a record that handled no data.
+pub fn record_size(record: &OperationRecord) -> Option<u64> {
+    let size = record
+        .processed_estimated_bytes
+        .max(record.freed.unwrap_or(record.estimated_reclaimed_bytes));
+    (size > 0).then_some(size)
+}
+
 /// Whether a non-empty file's last byte is not a newline.
 fn ends_without_newline(file: &mut fs::File) -> io::Result<bool> {
     use std::io::{Seek, SeekFrom};
@@ -389,4 +418,43 @@ fn ends_without_newline(file: &mut fs::File) -> io::Result<bool> {
 /// the filesystem offers neither and reuses the number.
 pub fn trash_identity_of(path: &Path) -> Option<String> {
     crate::fs_ops::identity_of(path).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(operation: &str, event: &str, processed: u64, freed: Option<u64>) -> OperationRecord {
+        serde_json::from_value(serde_json::json!({
+            "timestamp": "2026-12-08T12:00:00Z",
+            "operation_id": operation,
+            "event_type": event,
+            "status": "success",
+            "processed_estimated_bytes": processed,
+            "estimated_reclaimed_bytes": freed.unwrap_or(0),
+            "freed": freed,
+        }))
+        .expect("record")
+    }
+
+    #[test]
+    fn history_counts_each_operation_once() {
+        let mut engine_summary = record("engine", "operation_summary", 3_000_000, Some(3_000_000));
+        engine_summary.label = Some(ENGINE_SUMMARY_TITLE.into());
+        let records = vec![
+            // A permanent deletion of 3 MB: the engine's item and summary, the operation's summary.
+            record("engine", "item", 3_000_000, Some(3_000_000)),
+            engine_summary,
+            record("delete", "operation_summary", 3_000_000, Some(3_000_000)),
+            // A Trash move of 20 MB: reclaims nothing yet.
+            record("move-item", "item", 20_000_000, None),
+            record("trash", "operation_summary", 20_000_000, Some(0)),
+            // A restore operation: its summary, and the restore record under an id of its own.
+            record("restore-op", "operation_summary", 0, Some(0)),
+            record("restore-record", "restore", 0, None),
+        ];
+        assert_eq!(history_totals(&records), (3, 3_000_000));
+        assert_eq!(record_size(&records[3]), Some(20_000_000));
+        assert_eq!(record_size(&records[6]), None);
+    }
 }

@@ -194,6 +194,9 @@ pub struct TuxMaidGuiApp {
 
     pub review_modal: ReviewModalState,
     pub global_status: Option<(String, bool)>,
+    /// The module an operation's result banner belongs to. A successful result is shown on that
+    /// page only; an error or a partial result is shown on every page until dismissed.
+    pub status_tab: Option<NavTab>,
     /// A review being prepared on a worker (see [`PreparingReview`]).
     pub preparing_review: Option<PreparingReview>,
     next_preparation: u64,
@@ -294,6 +297,7 @@ impl TuxMaidGuiApp {
             window_fit: crate::layout::WindowFit::default(),
             sidebar_compact_choice: None,
             global_status: None,
+            status_tab: None,
             scan_progress: ScanProgressRegistry::default(),
             treemap_cache: TreemapSessionCache::default(),
             treemap_job: None,
@@ -354,6 +358,7 @@ impl TuxMaidGuiApp {
     }
 
     fn set_error(&mut self, message: impl Into<String>) {
+        self.status_tab = None;
         let message = crate::localize::localized(&message.into(), self.language);
         self.global_status = Some((format!("{}: {message}", self.t("Error")), true));
     }
@@ -1556,6 +1561,7 @@ impl TuxMaidGuiApp {
                                 message,
                                 report.failed > 0 || report.skipped > 0 || report.partial > 0,
                             ));
+                            self.status_tab = tab_for_scope(&report.scope);
                             if !(report.scope == "analyzer" && treemap_patched) {
                                 self.refresh_after_operation(&report.scope, ctx);
                             }
@@ -2010,15 +2016,43 @@ const MAX_STATUS_DETAILS: usize = 4;
 /// The result banner of a finished operation: headline, sizes, counts and the reasons.
 /// Entries kept because they were added after the review are named only when there were some; a
 /// partial result whose only problem was metadata cleanup does not mention kept entries.
+/// The page whose operation reports `scope`, for its result banner.
+fn tab_for_scope(scope: &str) -> Option<NavTab> {
+    Some(match scope {
+        "clean" => NavTab::SmartClean,
+        "purge" => NavTab::ProjectPurge,
+        "developer" | "journal" | "docker" => NavTab::DeveloperStorage,
+        "analyzer" => NavTab::StorageTreemap,
+        "duplicates" => NavTab::DuplicateFinder,
+        "large-files" => NavTab::LargeFiles,
+        "downloads" => NavTab::SmartDownloads,
+        "browser" => NavTab::BrowserPrivacy,
+        "memory" => NavTab::MemoryManagement,
+        "restore" => NavTab::History,
+        "services" => NavTab::Services,
+        "startup" => NavTab::Startup,
+        "packages" | "repositories" => NavTab::Packages,
+        "hosts" => NavTab::Hosts,
+        "snapshots" => NavTab::Snapshots,
+        "smart" => NavTab::Hardware,
+        _ => return None,
+    })
+}
+
 fn operation_result_message(report: &OperationReport, language: Language) -> String {
     let t = |key| translate(key, language);
     let headline = operation_headline(report);
-    let mut message = format!(
-        "{} · {} {}",
-        t(headline),
-        human_bytes(report.reclaimed_bytes),
-        t("reclaimed")
-    );
+    // The headline is a sentence; the figures after it are joined with " · ", so its full stop
+    // goes. A size reclaimed is reported for cleanups (also when it is 0 B: a Trash move frees
+    // nothing yet), never for a hosts edit, a service or a package change.
+    let mut message = t(headline).trim_end_matches('.').to_string();
+    if report.reclaimed_bytes > 0 || tuxmaid_core::review::scope_reclaims_space(&report.scope) {
+        message.push_str(&format!(
+            " · {} {}",
+            human_bytes(report.reclaimed_bytes),
+            t("reclaimed")
+        ));
+    }
     if report.trashed_bytes > 0 {
         message.push_str(&format!(
             " · {} {}",
@@ -2186,7 +2220,11 @@ impl TuxMaidGuiApp {
                 egui::Frame::NONE
                     .fill(self.theme_mode.sidebar_bg())
                     .inner_margin(egui::Margin::symmetric(
-                        if sidebar_compact { 8 } else { 14 },
+                        if sidebar_compact {
+                            crate::views::sidebar::SIDEBAR_COMPACT_PADDING_X
+                        } else {
+                            crate::views::sidebar::SIDEBAR_PADDING_X
+                        },
                         0,
                     )),
             )
@@ -2215,16 +2253,26 @@ impl TuxMaidGuiApp {
                 ),
             ))
             .show(root, |ui| {
-                if let Some((message, is_error)) = self.global_status.clone() {
+                let banner_here = self
+                    .global_status
+                    .as_ref()
+                    .is_some_and(|(_, is_error)| {
+                        *is_error || self.status_tab.is_none_or(|tab| tab == self.current_tab)
+                    });
+                if let Some((message, is_error)) =
+                    self.global_status.clone().filter(|_| banner_here)
+                {
                     if status_banner(ui, &self.theme_mode, &message, is_error, self.t("Dismiss")) {
                         self.global_status = None;
+                        self.status_tab = None;
                     }
                     ui.add_space(8.0);
                 }
 
                 // The status banner above stays in view; the page below scrolls when the window
                 // is smaller than the layout needs.
-                crate::layout::scrollable_page(ui, |ui| match self.current_tab {
+                // Each page keeps its own scroll position.
+                crate::layout::scrollable_page(ui, self.current_tab, |ui| match self.current_tab {
                     NavTab::Dashboard => {
                         let reclaimable = ReclaimableSummary {
                             scanned: self.smart_clean_state.has_scanned
@@ -2641,7 +2689,7 @@ mod tests {
         };
         let message = operation_result_message(&metadata_only, Language::English);
         assert!(
-            message.starts_with("Operation partially completed."),
+            message.starts_with("Operation partially completed ·"),
             "{message}"
         );
         assert!(!message.contains(kept), "{message}");
@@ -2666,7 +2714,7 @@ mod tests {
             ..OperationReport::default()
         };
         let message = operation_result_message(&failed, Language::English);
-        assert!(message.starts_with("Nothing was changed."), "{message}");
+        assert!(message.starts_with("Nothing was changed"), "{message}");
         assert!(message.contains("1 Failed"), "{message}");
         assert!(!message.contains(kept), "{message}");
 
@@ -2676,8 +2724,36 @@ mod tests {
             ..OperationReport::default()
         };
         let message = operation_result_message(&completed, Language::English);
-        assert!(message.starts_with("Operation completed."), "{message}");
+        assert!(message.starts_with("Operation completed ·"), "{message}");
         assert!(!message.contains(kept), "{message}");
+    }
+
+    /// A change that frees no space (a service, the hosts file, a package removal) reports no
+    /// "0 B reclaimed", and no headline is followed by a full stop and a separator.
+    #[test]
+    fn the_result_banner_reports_reclaimed_space_only_for_cleanups() {
+        for scope in ["services", "hosts", "startup", "restore", "packages"] {
+            let report = OperationReport {
+                scope: scope.into(),
+                ..OperationReport::default()
+            };
+            for language in [Language::English, Language::Turkish] {
+                let message = operation_result_message(&report, language);
+                assert!(
+                    !message.contains(translate("reclaimed", language)),
+                    "{scope}: {message}"
+                );
+                assert!(!message.contains(". ·"), "{scope}: {message}");
+            }
+        }
+        let trash_move = OperationReport {
+            scope: "large-files".into(),
+            trashed_bytes: 520_000_000,
+            ..OperationReport::default()
+        };
+        let message = operation_result_message(&trash_move, Language::English);
+        assert!(message.contains("0 B reclaimed"), "{message}");
+        assert!(!message.contains(". ·"), "{message}");
     }
 
     #[test]
@@ -3471,6 +3547,92 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    /// Keyboard only: Tab reaches the review's Cancel, which then shows a focus ring, and never
+    /// gives focus to Authorize & Execute (Enter and Space can never authorize).
+    #[test]
+    fn tab_reaches_a_reviews_cancel_with_a_visible_ring_and_never_authorize() {
+        let mut app = TuxMaidGuiApp::new();
+        app.language = Language::English;
+        let ctx = egui::Context::default();
+        app.open_review(Ok(staged_startup_add("Keyboard Check")), false);
+        frame_texts(&mut app, &ctx, Vec::new());
+        std::thread::sleep(
+            crate::modals::review_modal::CONFIRM_ARM_DELAY + std::time::Duration::from_millis(100),
+        );
+        let tab = egui::Event::Key {
+            key: egui::Key::Tab,
+            physical_key: Some(egui::Key::Tab),
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut cancel_ringed = false;
+        // egui moves focus at the end of the pass that saw Tab; every other frame has no input
+        // and shows the result.
+        for frame in 0..60 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(960.0, 640.0),
+                )),
+                events: if frame % 2 == 0 {
+                    vec![tab.clone()]
+                } else {
+                    Vec::new()
+                },
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |root| app.run_frame(root));
+            output.textures_delta.clear();
+            let mut shapes = Vec::new();
+            fn flatten<'a>(shape: &'a egui::epaint::Shape, out: &mut Vec<&'a egui::epaint::Shape>) {
+                match shape {
+                    egui::epaint::Shape::Vec(shapes) => shapes.iter().for_each(|s| flatten(s, out)),
+                    other => out.push(other),
+                }
+            }
+            for clipped in &output.shapes {
+                flatten(&clipped.shape, &mut shapes);
+            }
+            let text_rect = |label: &str| {
+                shapes.iter().find_map(|shape| match shape {
+                    egui::epaint::Shape::Text(text) if text.galley.text() == label => {
+                        Some(text.galley.rect.translate(text.pos.to_vec2()))
+                    }
+                    _ => None,
+                })
+            };
+            let focused = ctx
+                .memory(|memory| memory.focused())
+                .and_then(|id| ctx.read_response(id));
+            if let (Some(focused), Some(authorize)) =
+                (focused.as_ref(), text_rect("Authorize & Execute"))
+            {
+                assert!(
+                    !focused.rect.contains_rect(authorize),
+                    "Authorize & Execute received keyboard focus"
+                );
+            }
+            let cancel = text_rect("Cancel").expect("the review shows Cancel");
+            let focused_on_cancel = focused
+                .as_ref()
+                .is_some_and(|f| f.rect.contains_rect(cancel));
+            let ringed = shapes.iter().any(|shape| match shape {
+                // The dialog fades in, so the ring's colour is the focus colour at some opacity;
+                // its width is the focus ring's own.
+                egui::epaint::Shape::Rect(rect) => {
+                    rect.stroke.width == 1.5 && rect.rect.contains_rect(cancel)
+                }
+                _ => false,
+            });
+            if focused_on_cancel && frame % 2 == 1 {
+                assert!(ringed, "the focused Cancel shows no focus ring");
+                cancel_ringed = true;
+            }
+        }
+        assert!(cancel_ringed, "Tab never reached Cancel");
     }
 
     /// A preparation that takes longer than the notice delay shows "Preparing the review…" over

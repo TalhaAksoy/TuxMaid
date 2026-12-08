@@ -15,48 +15,22 @@ pub struct RestorableItem {
     pub label: String,
     pub bytes: u64,
     pub exists_in_trash: bool,
+    /// TuxMaid restored this very move: a restore of its Trash path was recorded after it and
+    /// before any later move reused that path.
+    #[serde(default)]
+    pub restored: bool,
 }
 
 pub struct RecoveryCenter;
 
 impl RecoveryCenter {
     pub fn list_restorable(limit: usize) -> Vec<RestorableItem> {
-        let logger = AuditLogger::default();
-        let records = logger.read_history(limit * 3);
-        let mut restorable = Vec::new();
-
-        for record in records {
-            if record.event_type.as_deref() != Some("item") || record.status != "success" {
-                continue;
-            }
-            if let (Some(trash_str), Some(orig_str)) = (&record.trash_path, &record.path) {
-                let trash_path = PathBuf::from(trash_str);
-                // Only the item TuxMaid moved there counts: a later item that reused the same
-                // Trash name is not offered for restore to this record's original location.
-                let exists = trash_path.exists()
-                    && identity_matches(record.trash_identity.as_deref(), &trash_path);
-                restorable.push(RestorableItem {
-                    operation_id: record.operation_id,
-                    timestamp: record.timestamp,
-                    original_path: orig_str.clone(),
-                    trash_path: trash_str.clone(),
-                    label: record.label.unwrap_or_else(|| {
-                        trash_path
-                            .file_name()
-                            .unwrap_or_default()
-                            .to_string_lossy()
-                            .to_string()
-                    }),
-                    bytes: record.processed_estimated_bytes,
-                    exists_in_trash: exists,
-                });
-                if restorable.len() >= limit {
-                    break;
-                }
-            }
-        }
-
-        restorable
+        let records = AuditLogger::default().read_history(limit * 3);
+        restorable_from(records, limit, |trash_path, identity| {
+            // Only the item TuxMaid moved there counts: a later item that reused the same Trash
+            // name is not offered for restore to this record's original location.
+            trash_path.exists() && identity_matches(identity, trash_path)
+        })
     }
 
     pub fn restore(trash_path: &Path, original_path: &Path) -> Result<PathBuf, String> {
@@ -138,6 +112,56 @@ impl RecoveryCenter {
     }
 }
 
+/// The Trash moves among `records` (newest first, as [`AuditLogger::read_history`] returns them),
+/// with whether each is still in the Trash (`in_trash`) and whether TuxMaid restored it.
+pub fn restorable_from(
+    records: Vec<crate::reporting::OperationRecord>,
+    limit: usize,
+    in_trash: impl Fn(&Path, Option<&str>) -> bool,
+) -> Vec<RestorableItem> {
+    let mut restorable = Vec::new();
+    // Trash paths restored by a record newer than the one being read. A move takes the newest
+    // restore of its path that came after it, so a path reused by a later move is never
+    // mistaken for restored.
+    let mut restored_later = std::collections::HashSet::new();
+    for record in records {
+        if record.event_type.as_deref() == Some("restore") && record.status == "success" {
+            if let Some(trash) = &record.trash_path {
+                restored_later.insert(trash.clone());
+            }
+            continue;
+        }
+        if record.event_type.as_deref() != Some("item") || record.status != "success" {
+            continue;
+        }
+        let (Some(trash_str), Some(orig_str)) = (&record.trash_path, &record.path) else {
+            continue;
+        };
+        let trash_path = PathBuf::from(trash_str);
+        let restored = restored_later.remove(trash_str);
+        restorable.push(RestorableItem {
+            operation_id: record.operation_id,
+            timestamp: record.timestamp,
+            original_path: orig_str.clone(),
+            trash_path: trash_str.clone(),
+            label: record.label.unwrap_or_else(|| {
+                trash_path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string()
+            }),
+            bytes: record.processed_estimated_bytes,
+            exists_in_trash: in_trash(&trash_path, record.trash_identity.as_deref()),
+            restored,
+        });
+        if restorable.len() >= limit {
+            break;
+        }
+    }
+    restorable
+}
+
 /// Whether the item at `trash_path` is the one an audit record describes. A record without an
 /// identity proves nothing about the item and never matches.
 fn identity_matches(recorded: Option<&str>, trash_path: &Path) -> bool {
@@ -146,5 +170,42 @@ fn identity_matches(recorded: Option<&str>, trash_path: &Path) -> bool {
         Some(expected) => {
             crate::reporting::trash_identity_of(trash_path).as_deref() == Some(expected)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::reporting::OperationRecord;
+
+    fn record(event: &str, trash: &str) -> OperationRecord {
+        serde_json::from_value(serde_json::json!({
+            "timestamp": "2026-12-08T12:00:00Z",
+            "operation_id": "op",
+            "event_type": event,
+            "path": "/home/u/file",
+            "status": "success",
+            "trash_path": trash,
+            "processed_estimated_bytes": 10,
+            "estimated_reclaimed_bytes": 0,
+        }))
+        .expect("record")
+    }
+
+    #[test]
+    fn a_restored_move_reads_restored_and_a_later_reuse_of_its_path_does_not() {
+        // Oldest first: move A to t1, restore t1, move B to t1 again (the name was free), and a
+        // move to t2 that nobody restored.
+        let mut records = vec![
+            record("item", "/t/t1"),
+            record("restore", "/t/t1"),
+            record("item", "/t/t1"),
+            record("item", "/t/t2"),
+        ];
+        records.reverse();
+        let items = restorable_from(records, 10, |_, _| false);
+        let flags: Vec<bool> = items.iter().map(|item| item.restored).collect();
+        // Newest first: t2 (not restored), B at t1 (not restored), A at t1 (restored).
+        assert_eq!(flags, vec![false, false, true]);
     }
 }

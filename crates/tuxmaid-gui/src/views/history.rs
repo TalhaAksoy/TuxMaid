@@ -52,11 +52,8 @@ pub fn render_history_view(
     }
     ui.add_space(8.0);
 
-    let total_reclaimed: u64 = state
-        .operations
-        .iter()
-        .map(|op| op.freed.unwrap_or(op.estimated_reclaimed_bytes))
-        .sum();
+    let (operation_count, total_reclaimed) =
+        tuxmaid_core::reporting::history_totals(&state.operations);
     let active_restorable = state
         .restorable
         .iter()
@@ -71,8 +68,8 @@ pub fn render_history_view(
                 Icon::History,
                 accent,
                 t("Recent Operations"),
-                &state.operations.len().to_string(),
-                &human_bytes(total_reclaimed),
+                &operation_count.to_string(),
+                &format!("{} {}", human_bytes(total_reclaimed), t("reclaimed")),
             );
             metric_card(
                 &mut cols[1],
@@ -171,12 +168,19 @@ pub fn render_history_view(
                                                 original_path: PathBuf::from(&item.original_path),
                                             };
                                         }
+                                    } else if item.restored {
+                                        badge_pill(
+                                            ui,
+                                            theme.success().gamma_multiply(0.16),
+                                            theme.success(),
+                                            t("Restored"),
+                                        );
                                     } else {
                                         badge_pill(
                                             ui,
                                             theme.surface_subtle(),
                                             theme.text_secondary(),
-                                            t("Emptied"),
+                                            t("No longer in Trash"),
                                         );
                                     }
                                 });
@@ -213,7 +217,13 @@ pub fn render_history_view(
                     }
                 })
                 .body(|mut body| {
-                    for operation in &state.operations {
+                    // The cleanup engine's own summary repeats the operation's summary row.
+                    let shown = state.operations.iter().filter(|operation| {
+                        !(operation.event_type.as_deref() == Some("operation_summary")
+                            && operation.label.as_deref()
+                                == Some(tuxmaid_core::reporting::ENGINE_SUMMARY_TITLE))
+                    });
+                    for operation in shown {
                         body.row(28.0, |mut row| {
                             row.col(|ui| {
                                 ui.label(
@@ -255,15 +265,9 @@ pub fn render_history_view(
                                 badge_pill(ui, color.gamma_multiply(0.16), color, text);
                             });
                             row.col(|ui| {
-                                ui.label(
-                                    RichText::new(human_bytes(
-                                        operation
-                                            .freed
-                                            .unwrap_or(operation.estimated_reclaimed_bytes),
-                                    ))
-                                    .size(10.5)
-                                    .strong(),
-                                );
+                                let size = tuxmaid_core::reporting::record_size(operation)
+                                    .map_or_else(|| "—".to_string(), human_bytes);
+                                ui.label(RichText::new(size).size(10.5).strong());
                             });
                         });
                     }

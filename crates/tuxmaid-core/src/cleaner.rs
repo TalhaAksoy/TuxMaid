@@ -297,9 +297,11 @@ impl Cleaner {
         result.observed_free_bytes_delta = delta;
         result.measurement_notes = notes;
 
-        let _ = self
-            .logger
-            .log_summary("Cleanup operation", &result, &operation_id);
+        let _ = self.logger.log_summary(
+            crate::reporting::ENGINE_SUMMARY_TITLE,
+            &result,
+            &operation_id,
+        );
         Ok(result)
     }
 

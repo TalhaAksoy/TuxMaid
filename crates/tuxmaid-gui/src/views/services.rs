@@ -185,9 +185,14 @@ pub fn render_services_view(
             egui::Layout::top_down(egui::Align::LEFT),
             |ui| {
                 ui.label(
-                    RichText::new(format!("{} {}", visible.len(), t("units")))
-                        .size(text::META)
-                        .color(theme.text_secondary()),
+                    RichText::new(crate::views::widgets::count_label(
+                        visible.len(),
+                        "unit",
+                        "units",
+                        language,
+                    ))
+                    .size(text::META)
+                    .color(theme.text_secondary()),
                 );
                 let row_height = 50.0;
                 egui::ScrollArea::vertical()

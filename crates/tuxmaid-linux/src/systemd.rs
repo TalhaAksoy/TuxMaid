@@ -336,53 +336,53 @@ impl UnitAction {
     }
 }
 
-/// Send one verb for one unit. Returns the job or change description systemd reported.
+/// Send one verb for one unit. systemd's reply (a job path, or the list of unit file changes) is
+/// machine data, not a message; what the caller reports is the unit's state afterwards. Returns a
+/// note only when the change happened but systemd's configuration reload after it failed.
 ///
 /// The caller (core) owns authorization and protection policy; this function only refuses names
 /// that are not a single `.service`/`.timer` unit.
-pub fn apply(scope: Scope, unit: &str, action: UnitAction) -> Result<String, String> {
+pub fn apply(scope: Scope, unit: &str, action: UnitAction) -> Result<Option<String>, String> {
     if !valid_mutable_unit_name(unit) {
         return Err(format!(
             "refusing to act on {unit:?}: not a single service or timer unit"
         ));
     }
-    let reply = match action {
+    match action {
         UnitAction::Start => manager_call(scope, "StartUnit", Some("ss"), &[unit, "replace"])?,
         UnitAction::Stop => manager_call(scope, "StopUnit", Some("ss"), &[unit, "replace"])?,
         UnitAction::Restart => manager_call(scope, "RestartUnit", Some("ss"), &[unit, "replace"])?,
         UnitAction::Enable => {
-            let reply = manager_call(
+            manager_call(
                 scope,
                 "EnableUnitFiles",
                 Some("asbb"),
                 &["1", unit, "false", "false"],
             )?;
-            reload_after_unit_file_change(scope, reply)
+            return Ok(reload_after_unit_file_change(scope));
         }
         UnitAction::Disable => {
-            let reply = manager_call(
+            manager_call(
                 scope,
                 "DisableUnitFiles",
                 Some("asb"),
                 &["1", unit, "false"],
             )?;
-            reload_after_unit_file_change(scope, reply)
+            return Ok(reload_after_unit_file_change(scope));
         }
     };
-    Ok(reply.trim().to_string())
+    Ok(None)
 }
 
 /// Ask systemd to reload after its unit files changed. The change has already happened when this
 /// runs, so a failed reload (a second polkit prompt that was cancelled, for instance) is reported
 /// alongside the change instead of turning it into a failure the user would try to repeat.
-fn reload_after_unit_file_change(scope: Scope, reply: String) -> String {
-    match manager_call(scope, "Reload", None, &[]) {
-        Ok(_) => reply,
-        Err(error) => format!(
-            "{} (unit files changed; systemd's configuration reload failed: {error}; it applies at the next reload or reboot)",
-            reply.trim()
-        ),
-    }
+fn reload_after_unit_file_change(scope: Scope) -> Option<String> {
+    manager_call(scope, "Reload", None, &[]).err().map(|error| {
+        format!(
+            "unit files changed; systemd's configuration reload failed: {error}; it applies at the next reload or reboot"
+        )
+    })
 }
 
 /// The last `lines` journal entries of one unit, oldest first.

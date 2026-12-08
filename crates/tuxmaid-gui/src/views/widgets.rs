@@ -224,6 +224,12 @@ pub fn badge_pill(ui: &mut egui::Ui, fill: Color32, text_color: Color32, label: 
     ui.painter().galley(rect.min + pad, galley, text_color);
 }
 
+/// "1 unit", "3 units": a count with the catalogue's singular or plural noun.
+pub fn count_label(count: usize, singular: &str, plural: &str, language: Language) -> String {
+    let noun = if count == 1 { singular } else { plural };
+    format!("{count} {}", translate(noun, language))
+}
+
 /// Item count label with the language's singular form for exactly one item.
 pub fn item_label(count: usize, language: Language) -> &'static str {
     if count == 1 {
@@ -322,6 +328,7 @@ pub fn checkbox(ui: &mut egui::Ui, theme: &ThemeMode, checked: &mut bool, name: 
     if hovered {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
+    follow_focus(&response);
     if response.has_focus() {
         ui.painter().rect_stroke(
             rect.expand(2.5),
@@ -736,9 +743,19 @@ pub fn privileged_notice(ui: &mut egui::Ui, theme: &ThemeMode, language: Languag
     );
 }
 
+/// Scroll every enclosing scroll area so a control that just received keyboard focus is in view.
+/// egui moves focus with Tab but does not scroll to it; a focused row of a list scrolled out of
+/// view would otherwise be invisible. Call it while the control's scroll area is being laid out.
+pub fn follow_focus(response: &Response) {
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
+}
+
 /// Outline a control that has keyboard focus. The Pure buttons set their own fill and stroke, so
 /// egui's own focus styling does not show on them.
 pub fn with_focus_ring(ui: &egui::Ui, theme: &ThemeMode, response: Response) -> Response {
+    follow_focus(&response);
     if response.has_focus() {
         ui.painter().rect_stroke(
             response.rect.expand(2.0),
