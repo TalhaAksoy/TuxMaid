@@ -1,6 +1,6 @@
 # Packaging verification — Phase 5 beta candidate (0.1.0-beta.1)
 
-> **Current packages: ab381c5** (pre-beta polish). Rebuilt with the same scripts and versions;
+> **Current packages: 3c067e1** (pre-beta polish). Rebuilt with the same scripts and versions;
 > 8/8 lifecycles passed again; checksums in [PRE_BETA_POLISH_REPORT](PRE_BETA_POLISH_REPORT.md)
 > and the release notes. The packaging files have not changed since ae36fce, so the upgrade-order
 > results below still describe them. The rest of this page records the ae36fce build.

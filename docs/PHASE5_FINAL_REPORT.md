@@ -3,7 +3,7 @@
 Date: 2026-12-07. Every result below is from an actual run; nothing marked as passed was skipped.
 **No person has tested this candidate.** No release, tag or upload exists.
 
-> **Superseded candidate.** The final candidate is now **ab381c5** (pre-beta polish, 2026-12-08):
+> **Superseded candidate.** The final candidate is now **3c067e1** (pre-beta polish, 2026-12-08):
 > small screens and scaling, background review preparation and the "0 kept" banner were fixed and the whole matrix was run again on it. See [PRE_BETA_POLISH_REPORT](PRE_BETA_POLISH_REPORT.md).
 
 ## Commits

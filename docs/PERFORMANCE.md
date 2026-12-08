@@ -68,7 +68,7 @@ per entry with a warm cache. Since the pre-beta polish it runs on a cancellable 
 4 000 000 entries is refused at review. Scans, monitoring and start-up are unchanged (no code on
 those paths changed); they were not measured again.
 
-## Review preparation (pre-beta polish, ab381c5, 2026-12-08, idle machine)
+## Review preparation (pre-beta polish, 3c067e1, 2026-12-08, idle machine)
 
 Staging a permanent folder removal records every entry below the folder (S6). Measured with the
 ignored test `review_preparation_time_for_large_folders` on synthetic trees in a temporary
@@ -77,35 +77,36 @@ directory (`/tmp`, tmpfs), warm cache, one run:
 | Entries recorded | Time |
 |---|---|
 | 10 010 | 7 ms |
-| 100 100 | 71 ms |
-| 200 200 | 147 ms |
-| 500 500 | 363 ms |
+| 100 100 | 69 ms |
+| 200 200 | 139 ms |
+| 500 500 | 373 ms |
 
 The same measurement on Btrfs (`/home`) before the change gave 7, 65, 132 and 352 ms. On ae36fce
 this ran on the interface thread, so a large cache paused the window for that long (longer with a
 cold cache, which was not measured: dropping the page cache needs root on this machine). Since
-ab381c5 Smart Clean, Developer Storage and Browser Privacy stage on a worker; the window keeps
+the polish Smart Clean, Developer Storage and Browser Privacy stage on a worker; the window keeps
 drawing, a "Preparing the review…" dialog with Cancel appears after 150 ms, and Cancel stops the
 walk at the next folder. The recording itself is unchanged apart from that check, so its cost is
 the same.
 
-## Pre-beta polish re-run on ab381c5 (2026-12-08, idle machine)
+## Pre-beta polish re-run on 3c067e1 (2026-12-08, idle machine)
 
-| Metric | ae36fce | ab381c5 |
+| Metric | ae36fce | 3c067e1 |
 |---|---|---|
-| Analyzer, synthetic tree (200 000 files) | 702 000 files/s (285 ms) | 697 000 files/s (287 ms) |
-| Analyzer cancellation latency (7 runs) | median 10.1 ms, max 10.5 ms | median 9.9 ms, max 10.3 ms |
-| Treemap of the real home | 24.3 s (505 GB); cancel 188 ms | 23.9 s (506 GB); cancel 203 ms |
+| Analyzer, synthetic tree (200 000 files) | 702 000 files/s (285 ms) | 712 000 files/s (281 ms) |
+| Analyzer cancellation latency (7 runs) | median 10.1 ms, max 10.5 ms | median 9.5 ms, max 9.6 ms |
+| Treemap of the real home | 24.3 s (505 GB); cancel 188 ms | 23.7 s (506 GB); cancel 186 ms |
 | Large & old files / Smart Clean scan of the real home | 0.4 s / 0.4 s (53 items) | 0.4 s / 0.4 s (53 items) |
-| Duplicates, 2 000 files, 500 MiB | 0.30 s | 0.30 s |
+| Duplicates, 2 000 files, 500 MiB | 0.30 s | 0.31 s |
 | Memory after 20 repeated scans | +1.2 MiB | +1.2 MiB |
 | Packages table, 20 000 rows | 0.29 ms per frame | 0.28 ms per frame |
-| Slowest first frame of a view | 1.47 ms (Settings) | 1.51 ms (Settings) |
-| Navigation through every view, 60 rounds | 23 760 → 29 792 KiB | 22 652 → 29 408 KiB; 29 096 KiB from round 10 to 50 |
+| Slowest first frame of a view | 1.47 ms (Settings) | 1.55 ms (Settings) |
+| Navigation through every view, 60 rounds | 23 760 → 29 792 KiB | 22 528 → 29 696 KiB; 29 484 KiB from round 10 to 50 |
 
-The scans and the rendering of the views did not change in the polish (the page now sits in a
-scroll area only when the window is smaller than the layout); the differences are within
-run-to-run variation. The long monitoring runs and start-up were not repeated.
+The scans did not change in the polish; the views changed only on windows smaller than their
+layout (a scroll area, tighter padding, narrower table columns). The differences are within
+run-to-run variation. The long monitoring runs and start-up were not repeated. (An intermediate
+run on ab381c5 gave the same figures within noise.)
 
 ## Phase 5 re-run on ae36fce (2026-12-07, idle machine)
 

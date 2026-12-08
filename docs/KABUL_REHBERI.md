@@ -8,7 +8,7 @@ dosyasındadır.
 
 ## 1. Test ortamını başlatma
 
-Bu adayın VM imajları ve `ab381c5` paketleri `build/` altında hazır. Depo klasöründe tek
+Bu adayın VM imajları ve `3c067e1` paketleri `build/` altında hazır. Depo klasöründe tek
 komut yeterli:
 
 ```sh
@@ -31,7 +31,7 @@ gerekirse önce `scripts/build-packages.sh`, sonra `scripts/test-vm-desktop.sh <
   komutun önüne örneğin `RESOLUTION=1920x1080` yazın (GNOME 1366×768'de yalnızca %100 sunar).
 - **Hangi derleme:** Başlatırken ekrana yazılan `commit=` satırı ve VM'de
   `tuxmaid-accept-verify` çıktısının ilk `build:` satırı, kurulan paketin hangi commit'ten
-  derlendiğini ve sağlama toplamını gösterir. İkisi de `ab381c5` ile başlamalıdır.
+  derlendiğini ve sağlama toplamını gösterir. İkisi de `3c067e1` ile başlamalıdır.
 - **Kullanıcı ve parola:** Sanal makine kendi kendine `tester` kullanıcısıyla oturum açar.
   Yönetici parolası **`tuxmaidvm`**'dir. Bu parola yalnızca bu sanal makineye aittir; kendi
   parolanızı asla girmeyin.

@@ -5,66 +5,84 @@ Every result below comes from an actual run, on the reference system in
 Tests that need a real resource (a user session, real mounts, a systemd container, the host's
 package database) are `#[ignore]`d with a reason, and they **assert** the resource when run.
 
-## Pre-beta polish — final candidate ab381c5 (2026-12-08, 0.1.0-beta.1)
+## Pre-beta polish — final candidate 3c067e1 (2026-12-08, 0.1.0-beta.1)
 
-Everything below ran on ab381c5 (packages built from it, `BUILD commit=ab381c5…` recorded in every
-VM). Nothing from ae36fce is counted here except where a row says so.
+Everything below ran on 3c067e1 (packages built from it, `BUILD commit=3c067e1…` recorded in every
+VM), in one pass with no step repeated. Nothing from an earlier commit is counted here.
 
 ### Gates
 
 | Command | Result |
 |---|---|
 | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo build --release --workspace --locked` | pass |
-| `cargo test --workspace --locked` | **538 passed, 0 failed, 37 ignored** |
-| `scripts/test-isolated.sh` (bubblewrap) | **538 passed, 0 failed, 37 ignored** |
-| `cargo deny check` | pass (CI run 47935850940; not installed locally) |
-| GitHub Actions on ab381c5 | ubuntu-24.04 gate, ubuntu-22.04 gate, dependency and licence audit: all green |
+| `cargo test --workspace --locked` | **541 passed, 0 failed, 37 ignored** |
+| `scripts/test-isolated.sh` (bubblewrap) | **541 passed, 0 failed, 37 ignored** |
+| `cargo deny check` | pass (CI run 47963678523; not installed locally) |
+| GitHub Actions on 3c067e1 | ubuntu-24.04 gate, ubuntu-22.04 gate, dependency and licence audit: all green |
 
-New tests: `layout` unit tests (window fitting, maximising small screens, sidebar rule), the
-review dialog at the minimum window in Turkish (plain and with the opt-in; the second fails with
-the previous dialog sizing), header actions inside a 640×314 window (fails with the previous page
-width and padding), five review-preparation tests (opens when ready; a cancelled preparation
-never opens; a second click starts nothing; a result for a rescanned list is dropped; a rescan
-cancels the preparation), `a_cancelled_review_preparation_yields_no_review` (core: no review and
-no token from a cancelled tree recording; the uncancelled path removes as before), the result
-banner test ("0 kept" only when entries were kept; fails with the previous condition), and the
-ignored measurement `review_preparation_time_for_large_folders`.
+New tests in the polish:
+
+- `layout` unit tests: window fitting, maximising small screens, the sidebar rule.
+- The review dialog at the minimum window in Turkish, plain and with the opt-in. The second fails
+  with the previous dialog sizing.
+- `page_actions_stay_inside_a_narrow_window`: header actions inside a 640×314 window. Fails with
+  the previous page width and padding.
+- `no_module_paints_beyond_a_narrow_window`: all 19 modules at 640×600 in Turkish with data, and
+  the process table's Action column on screen. Fails on ab381c5.
+- `ProcessColumns` column-width test.
+- Five review-preparation tests: opens when ready; a cancelled preparation never opens; a second
+  click starts nothing; a result for a rescanned list is dropped; a rescan cancels it.
+- `a_slow_preparation_shows_its_dialog_and_cancel_and_escape_stop_it`: the dialog is drawn after
+  its delay.
+- `a_cancelled_review_preparation_yields_no_review` (core): no review and no token from a
+  cancelled tree recording; the path without cancellation removes as before.
+- The result banner test: "0 kept" only when entries were kept. Fails with the previous
+  condition.
+- The ignored measurement `review_preparation_time_for_large_folders`.
 
 ### The 37 ignored tests
 
-| Tests | Run on ab381c5 | Result |
+| Tests | Run on 3c067e1 | Result |
 |---|---|---|
 | 11 × `filesystem_tests` | `scripts/test-filesystems.sh`, disposable Arch VM | **ext4 9/9** (two Btrfs-subvolume tests skipped by design), **Btrfs 11/11**; whole suite with fixtures on each passed |
 | 2 × `system_service_tests`, 7 × `privileged_helper_tests`, 2 × `services_tests`, 1 × `systemd_user_unit_tests` | Arch VM (`test-system-services.sh`, every phase) and the desktop VMs | pass |
-| 1 × `race_regression_tests` | host, isolated home, 9 000 and 30 000 iterations | pass (2.1 s, 7.0 s), decoy never lost |
+| 1 × `race_regression_tests` | host, isolated home, 9 000 and 30 000 iterations | pass (2.1 s, 7.5 s), decoy never lost |
 | 4 × `package_inventory_tests`, repositories, managed storage, memory `cpu_history…` | host, read-only | pass |
-| 4 × `performance_tests`, 1 × `performance_gui_tests` | host, idle | see [PERFORMANCE](PERFORMANCE.md) |
+| 4 × `performance_tests`, 1 × `performance_gui_tests` | host, idle | pass; figures in [PERFORMANCE](PERFORMANCE.md) |
 | 1 × `smart_selftest_tests` | **not run**: a real drive, owner approval each time | not run |
 
-36 of 37 ignored tests ran on ab381c5; the SMART self-test did not.
+36 of 37 ignored tests ran on 3c067e1; the SMART self-test did not.
 
 ### Distributions, packages, VMs
 
-| Check | Result on ab381c5 |
+| Check | Result on 3c067e1 |
 |---|---|
-| Containers: Ubuntu 24.04, 22.04, Debian 12, Fedora, openSUSE Tumbleweed, Arch, openSUSE Leap 15.6 | 538 passed, 0 failed, 37 ignored in each (Leap's first attempt stopped at its repositories after 15 minutes; the retry passed) |
+| Containers: Ubuntu 24.04, 22.04, Debian 12, Fedora, openSUSE Tumbleweed, Arch, openSUSE Leap 15.6 | 541 passed, 0 failed, 37 ignored in each |
 | `scripts/test-packages.sh` | 8/8 lifecycles (deb, rpm, Arch, AppImage on Ubuntu and Fedora, archive) |
 | Snapshot VM, system-services VM | pass |
 | Desktop VMs (`scripts/test-vm-desktop.sh`) | Ubuntu GNOME Wayland 16 ok + 4 not applicable, Ubuntu X11 18 + 2, Fedora GNOME Wayland 17 + 4, Arch + Plasma Wayland 21 + 3 (each with one informational backend line), 0 failed |
 | Zypper VM (openSUSE Tumbleweed) | pass |
 | Acceptance VM self-checks (Ubuntu, KDE; 1280×800) | pass: build recorded, fixtures as recorded, nothing else touched |
-| Layout VMs | see [SMALL_SCREEN_VERIFICATION](SMALL_SCREEN_VERIFICATION.md) |
+| Layout VMs | 78 configurations, see [SMALL_SCREEN_VERIFICATION](SMALL_SCREEN_VERIFICATION.md) |
 
-Three desktop runs and the first KDE layout run ended with a shell syntax error after every
-scenario had passed: `scripts/test-vm-desktop.sh` was edited while they ran (`sh` reads a script
-as it goes). One Fedora desktop run never started: two runs built the service-test binary under
-the same temporary name at once (fixed: the name now carries the process id). All four were run
-again on ab381c5 from start to end and passed; the table shows those runs.
+The "window-backend" line reads `wayland` in the X11 session as well, as it did on ae36fce. The
+check looks for `libwayland-client` among the loaded libraries, and winit loads it in both
+sessions. The X11 layout run shows the window is an X11 window: it has a position, which Wayland
+never reports, and `xwininfo` finds it.
 
-The "window-backend" line reads `wayland` in the X11 session as well, as it did on ae36fce: the
-check looks for `libwayland-client` among the loaded libraries, which winit loads in both
-sessions. The X11 layout run shows the window is an X11 window (it has a position, which Wayland
-never reports, and `xwininfo` finds it).
+### The intermediate candidate ab381c5
+
+ab381c5 went through the same matrix first, and everything passed there. Reviewing its evidence
+afterwards found the process table's Stop buttons off the window at 540 points. That defect was
+not visible in a VM screenshot; it was found by capturing the populated view. 3c067e1 fixes it,
+and the matrix above was run again in full on it.
+
+The harness problems met on ab381c5 are fixed, or they did not recur:
+
+- `scripts/test-vm-desktop.sh` was edited while three runs used it.
+- Two runs built the service-test binary under one temporary name; the name now carries the
+  process id.
+- Leap's repositories timed out once.
 
 ## Phase 5 — final candidate ae36fce (2026-12-07, 0.1.0-beta.1)
 

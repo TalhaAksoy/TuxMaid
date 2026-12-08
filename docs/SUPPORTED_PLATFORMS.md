@@ -1,6 +1,6 @@
 # Supported platforms — Phase 5 beta candidate (0.1.0-beta.1)
 
-Every result below is from commit **ab381c5** (2026-12-08, the pre-beta polish candidate) unless a row says otherwise. Results
+Every result below is from commit **3c067e1** (2026-12-08, the pre-beta polish candidate) unless a row says otherwise. Results
 from older commits are not counted for this candidate. "Verified" means the check was run; what
 was not run is listed as not verified. **No person has tested this candidate.**
 
@@ -15,7 +15,7 @@ was not run is listed as not verified. **No person has tested this candidate.**
 
 ## Per environment
 
-| Environment (exact versions in the VM) | Build + 538 tests | Package install → upgrade → uninstall | Desktop session | Polkit with the desktop's agent | Label |
+| Environment (exact versions in the VM) | Build + 541 tests | Package install → upgrade → uninstall | Desktop session | Polkit with the desktop's agent | Label |
 |---|---|---|---|---|---|
 | **Ubuntu 24.04.5, GNOME Shell 46.0, Wayland** | ✅ container | ✅ deb | ✅ VM | ✅ every scenario | **BETA CANDIDATE** |
 | **Ubuntu 24.04.5, GNOME Shell 46.0, X11** | ✅ container | ✅ deb | ✅ VM | ✅ every scenario | **BETA CANDIDATE** |
@@ -25,7 +25,7 @@ was not run is listed as not verified. **No person has tested this candidate.**
 | Ubuntu 22.04 | ✅ container + CI | ✅ deb (container) | ❌ | ❌ | ALPHA READY |
 | Debian 12 | ✅ container | ✅ deb, archive (container) | ❌ | ❌ | ALPHA READY |
 | openSUSE Tumbleweed | ✅ container | no openSUSE package (Fedora RPM used only for the Zypper test) | ❌ | Zypper verbs verified with polkit rules, no agent | ALPHA READY |
-| openSUSE Leap 15.6 | ✅ container (538 passed; the first attempt stopped at its repositories, the second passed) | no package | ❌ | ❌ | ALPHA READY |
+| openSUSE Leap 15.6 | ✅ container (541 passed) | no package | ❌ | ❌ | ALPHA READY |
 | Cinnamon, XFCE, MATE, other compositors; ARM64 | — | — | — | — | NOT TESTED |
 
 The VM desktops are cloud images with the desktop added, not the distributions' installer images.
@@ -34,7 +34,7 @@ CANDIDATE desktops: [SMALL_SCREEN_VERIFICATION](SMALL_SCREEN_VERIFICATION.md).
 The real-filesystem suite (ext4, Btrfs, XFS, vfat, tmpfs, ramfs), Snapper and helper-verb suites
 run in an Arch guest.
 
-## Desktop VM scenarios (scripts/test-vm-desktop.sh, packages of ab381c5)
+## Desktop VM scenarios (scripts/test-vm-desktop.sh, packages of 3c067e1)
 
 The VM user's password is throwaway and typed only into the desktop's own agent.
 

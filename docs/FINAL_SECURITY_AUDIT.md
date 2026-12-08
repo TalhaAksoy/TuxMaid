@@ -207,7 +207,7 @@ SELinux domain could not run the helper (AVC: `cloud_init_t` → `unconfined_t` 
 from a real login session (`unconfined_t`) it runs. Recorded so it is not mistaken for one.
 
 
-## Pre-beta polish addendum (2026-12-08, candidate ab381c5)
+## Pre-beta polish addendum (2026-12-08, candidate 3c067e1)
 
 No security finding was opened or reopened. Changes that touch the safety model, and why the
 reviewed-operation contract still holds:

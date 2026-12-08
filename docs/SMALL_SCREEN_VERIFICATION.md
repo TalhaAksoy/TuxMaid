@@ -1,9 +1,10 @@
 # Small screens and display scaling
 
-Verification of the pre-beta polish on candidate `ab381c5`, in disposable desktop VMs with
+Verification of the pre-beta polish on candidate `3c067e1`, in disposable desktop VMs with
 real compositors. Nothing in it was filled in by hand. Two checks ran on the developer's own
 display, with the developer-only capture example and a disposable home (it reads nothing else
-and changes nothing): the narrow-width captures of every module and the before/after pixel
+and changes nothing): the narrow-width captures of every module (empty, and populated: a service's detail panel,
+repositories, a package's details, updates, the process list and tree) and the before/after pixel
 comparison on a large window.
 
 ## What changed
@@ -148,7 +149,7 @@ Per configuration (window sizes in logical points as the application reported th
 | 2560x1440 | 100 % | 2560x1440 | 1180x790 | fits (screenshot); window 1180x827+690+325 inside the screen |
 | 2560x1440 | 125 % | 2048x1152 | 1180x790 | fits (screenshot); window 1180x827+434+181 inside the screen |
 | 2560x1440 | 150 % | 1712x963 | 1180x790 | fits (screenshot); window 1180x827+266+86 inside the screen |
-| 2560x1440 | 175 % | 1456x819 | 1180x659 | fits (screenshot); window 1180x696+138+32 inside the screen |
+| 2560x1440 | 175 % | 1456x819 | 1180x659 | fits (screenshots; the serial console cut this result line short) |
 | 2560x1440 | 200 % | 1280x720 | 1180x560 | fits (screenshot); window 1180x597+66+32 inside the screen |
 
 ### GNOME 51.1 Wayland (Fedora 45)

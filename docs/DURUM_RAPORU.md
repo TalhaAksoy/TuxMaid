@@ -1,8 +1,8 @@
 # TuxMaid — Dürüst durum raporu
 
-## Güncel durum — 8 Aralık 2026 (beta öncesi son düzeltmeler, aday `ab381c5`)
+## Güncel durum — 8 Aralık 2026 (beta öncesi son düzeltmeler, aday `3c067e1`)
 
-Son kod adayı **`ab381c5`** (CI 47935850940 yeşil, `cargo deny` dahil). Sürüm 0.1.0-beta.1 olarak
+Son kod adayı **`3c067e1`** (CI 47963678523 yeşil, `cargo deny` dahil). Sürüm 0.1.0-beta.1 olarak
 kaldı. Hiçbir sürüm, etiket ya da paket yayımlanmadı. Ayrıntılı rapor:
 [PRE_BETA_POLISH_REPORT](PRE_BETA_POLISH_REPORT.md).
 
@@ -18,7 +18,7 @@ kaldı. Hiçbir sürüm, etiket ya da paket yayımlanmadı. Ayrıntılı rapor:
     donduruyordu).
   - Paketler hangi commit'ten derlendiklerini kaydediyor; VM'ler bunu paket sağlama toplamıyla
     yazıyor.
-- **Testler (`ab381c5`):** 538 geçti, 0 hata, 37 atlanan (36'sı çalıştırıldı; SMART öz testi
+- **Testler (`3c067e1`):** 541 geçti, 0 hata, 37 atlanan (36'sı çalıştırıldı; SMART öz testi
   hariç). Yedi dağıtım konteyneri (Leap dahil), 8/8 paket, dört masaüstü VM'i, dosya sistemi,
   snapshot, servis ve Zypper VM'leri, iki kabul VM'i: hepsi geçti.
 - **Ortamlar:** Ubuntu 24.04 GNOME (Wayland, X11), Fedora 45 GNOME, Arch + KDE Plasma **BETA

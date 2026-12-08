@@ -5,19 +5,20 @@ artifact exists. Version 0.1.0-beta.1 is kept (it was never published).
 
 ## Final candidate
 
-**`ab381c5`** ("Narrow scaled screens: pages lay out down to 540 points, tighter padding"),
-on `main` after Phase 5's `ae36fce`. Later commits change documentation and test scripts only.
-CI run 47935850940 on ab381c5: both quality gates and the dependency and licence audit
-(`cargo deny check`) green.
+**`3c067e1`** ("Process table fits narrow windows; the preparing dialog is tested drawn"), on
+`main` after Phase 5's `ae36fce`; later commits change documentation only. CI run 47963678523 on
+3c067e1: both quality gates and the dependency and licence audit (`cargo deny check`) green.
+An intermediate candidate, ab381c5, passed the same matrix; reviewing its evidence found the
+process table's buttons off a narrow window, fixed in 3c067e1, and the whole matrix ran again.
 
 ## What was fixed
 
 | Item | Before | Now | Evidence |
 |---|---|---|---|
 | Small and scaled screens | 960×640 minimum; larger than the usable screen on 1280×800 at 125–150 % and 1366×768 at 125 %; on Wayland eframe sized the first window from the output's integer scale (960×600 on a 1536×960 logical screen) | window fitted to the monitor (maximised when under 760×400 points of room), 560×290 minimum, pages lay out to 540×532 and scroll below, compact sidebar below 960 px with a toggle, tighter padding on narrow windows, review dialog sized from its measured title and footer | 78 configurations on four desktops, [SMALL_SCREEN_VERIFICATION](SMALL_SCREEN_VERIFICATION.md) |
-| Processes on a narrow window | totals drawn over the view buttons | totals on their own line when they do not fit | captures at 640×400 |
+| Processes on a narrow window | totals drawn over the view buttons; at 540 points the table's Stop and Force Stop were off the window | totals on their own line; columns sized from the table's width, the history sparkline left out below 620 points | captures at 640×400 and 640×600; `no_module_paints_beyond_a_narrow_window` (fails on ab381c5) |
 | "0 kept" | a metadata-only partial result read "0 kept (added or changed after the review)" | kept entries named only when some were kept | unit test, fails with the old condition |
-| Review preparation | recording a folder's entries ran on the interface thread: 352 ms for 500 000 entries (warm cache), longer cold | runs on a cancellable worker; "Preparing the review…" with Cancel after 150 ms; a cancelled or stale preparation issues no review and no token | five GUI tests, one core test, [PERFORMANCE](PERFORMANCE.md) |
+| Review preparation | recording a folder's entries ran on the interface thread: 352 ms for 500 000 entries (warm cache), longer cold | runs on a cancellable worker; "Preparing the review…" with Cancel after 150 ms; a cancelled or stale preparation issues no review and no token | six GUI tests (one draws the dialog and stops it with Cancel and Escape), one core test, [PERFORMANCE](PERFORMANCE.md) |
 | Build provenance | the VMs did not record which commit their package came from | `build/packages/BUILD-INFO`; every VM prints `BUILD commit=… sha256=…` | every VM log of this report |
 | Acceptance VM | default screen; checklist had no small-screen steps | 1280×800 (GNOME offers 125 % and 150 % there; not at 1366×768), checklist D1–D2c, Turkish guide §3a | self-checks below |
 
@@ -29,7 +30,7 @@ header action.
 
 ## Screenshots
 
-[screenshots/small-screen](screenshots/small-screen/), from ab381c5's layout runs:
+[screenshots/small-screen](screenshots/small-screen/), from 3c067e1's layout runs:
 
 | File | Shows |
 |---|---|
@@ -39,42 +40,41 @@ header action.
 | `gnome-wayland-1280x720-150-review.png`, `gnome-x11-1280x800-150-review.png` | GNOME, Wayland and X11 |
 | `gnome-wayland-fedora-1280x800-167-smartclean.png`, `…-167-review.png` | Fedora's GNOME at 167 % |
 
-## Test results on ab381c5
+## Test results on 3c067e1
 
 | Check | Result |
 |---|---|
 | fmt, clippy (`--locked`, `-D warnings`), release build | pass |
-| `cargo test --workspace --locked` | **538 passed, 0 failed, 37 ignored** |
-| `scripts/test-isolated.sh` (bubblewrap) | 538 / 0 / 37 |
+| `cargo test --workspace --locked` | **541 passed, 0 failed, 37 ignored** |
+| `scripts/test-isolated.sh` (bubblewrap) | 541 / 0 / 37 |
 | Ignored tests run | 36 of 37 (VM filesystems ext4 9/9 and Btrfs 11/11, services, helper, race 9 000 and 30 000, host read-only, performance); SMART self-test **not run** |
-| Containers: Ubuntu 24.04, 22.04, Debian 12, Fedora, Tumbleweed, Arch, Leap 15.6 | 538 / 0 / 37 each (Leap passed on its retry) |
+| Containers: Ubuntu 24.04, 22.04, Debian 12, Fedora, Tumbleweed, Arch, Leap 15.6 | 541 / 0 / 37 each |
 | Package lifecycles | 8/8 |
 | Desktop VMs with the desktop's own polkit agent | Ubuntu GNOME Wayland, Ubuntu X11, Fedora GNOME Wayland, Arch + Plasma Wayland: every scenario ok or not applicable, 0 failed |
 | Snapshot, system-services, Zypper VMs | pass |
 | Layout VMs | 78 configurations, 0 windows outside, 0 review dialogs cut off |
 | Acceptance VM self-checks (Ubuntu, KDE) | pass |
-| CI | green (47935850940) |
+| CI | green (47963678523) |
 
-Re-run on ab381c5, not reused: everything above. Reused with the reason stated: the
+Run on 3c067e1 in one pass, not reused: everything above. Reused with the reason stated: the
 beta.1 → 0.1.0 upgrade order with apt, dnf and pacman (verified on ae36fce; the packaging files
-and the version have not changed since). Harness problems during the run (a script edited while
-it ran, a temporary-name race, Leap's repositories) and their clean re-runs are listed in
+and the version have not changed since). The ab381c5 run and its harness problems are in
 [TEST_REPORT](TEST_REPORT.md).
 
 ## Packages (not published)
 
-Built from ab381c5; `build/packages/SHA256SUMS`:
+Built from 3c067e1; `build/packages/SHA256SUMS`:
 
 ```
-62b6836acea6bae22fb9879dca4b53122922a7e1fcd221613792c1b618b61cda  tuxmaid-0.1.0beta1-1-x86_64.pkg.tar.zst
-ec6f3fe020a3603aa6dfe5947272086f54eed113954fee10a688c6b5e87684fa  tuxmaid_0.1.0-beta.1_amd64.deb
-93fa96fa36d69e15f548fa1dae6eedbaf91ad66d3d281823386b6108e9341cdb  tuxmaid-0.1.0~beta.1-1.fc45.x86_64.rpm
-d603824f0ca85cd6a1755b91f30ce0ae5eeaeeb03e597e5876d8a7492f663f18  TuxMaid-0.1.0-beta.1-x86_64.AppImage
-e1fb17ae9ea78da09492a12f72e3e63ee0446cf071b86f53c6e1c13d566940f8  tuxmaid-0.1.0-beta.1-x86_64.tar.gz
-0985b1911ee56c242a9f50631de9a3f03fa25293ea251468f94df0609bb37e84  tuxmaid-0.1.0-beta.1.tar.gz
+0ea682636866b572d51f7c764aef7b022abbc22f06dcb1076a10a619266214c6  tuxmaid-0.1.0beta1-1-x86_64.pkg.tar.zst
+cd9a2cd17117c30224b0bbd413016c809efdeed115051950617c8d11656c21bb  tuxmaid_0.1.0-beta.1_amd64.deb
+63cf6ba8ee6d3ebd31c0aba75575fb1c0643ec04fee5bba869a81cb8a42bf34a  tuxmaid-0.1.0~beta.1-1.fc45.x86_64.rpm
+ad4aa3e168d69dd2ffaeaf28bc6543b3ff8132ca8f42a83366ef5f8c191bafac  TuxMaid-0.1.0-beta.1-x86_64.AppImage
+fb0ac776b71bfe8a27f1a8058a354d33dafa48f085f72563027a40860334ac48  tuxmaid-0.1.0-beta.1-x86_64.tar.gz
+de10163463512e70a2d434bba47a2fe1183673c560d77d97bc5feb12a2a50e75  tuxmaid-0.1.0-beta.1.tar.gz
 ```
 
-The source archive is `git archive --prefix=tuxmaid-0.1.0-beta.1/ ab381c5` and reproduces its
+The source archive is `git archive --prefix=tuxmaid-0.1.0-beta.1/ 3c067e1` and reproduces its
 checksum. The RPM build also leaves `debuginfo` and `debugsource` packages; they are build
 by-products, not release artifacts, and are not listed.
 
@@ -94,7 +94,7 @@ scripts/acceptance-vm.sh start archlinux-kde         # KDE Plasma, Wayland
 scripts/acceptance-vm.sh dispose ubuntu-24.04        # delete that VM's disk afterwards
 ```
 
-It installs ab381c5's package from `build/packages`, records `commit=ab381c5…` with the package
+It installs 3c067e1's package from `build/packages`, records `commit=3c067e1…` with the package
 checksum (shown by `tuxmaid-accept-verify`), creates synthetic data in the throwaway user's home
 on first login, has a disposable service and package, and offers its screen over VNC on
 `127.0.0.1:5905` only when this machine's QEMU has no window support. Nothing is installed or

@@ -11,7 +11,8 @@ All notable changes to TuxMaid are documented here. The format follows
   from the output's integer scale, e.g. 960×600 on a 1536×960 logical screen) and opens maximised
   when less than 760×400 points of room remain; the minimum window is 560×290 instead of 960×640.
   Pages lay out down to 540 points wide (narrow windows get tighter padding; Processes moves its
-  totals to their own line) and scroll below that or below the former 960×640 content height,
+  totals to their own line and sizes its table columns to the width, leaving out the history
+  sparkline below 620 points so Stop and Force Stop stay in view) and scroll below that or below the former 960×640 content height,
   with a thin scroll bar always visible. Below 960 px the sidebar shows icons only (names as tooltips and
   accessible labels); a top-bar button hides or shows the names. The review dialog sizes its
   scrolling list from its measured title and footer, so the title, the warnings, the opt-in and
