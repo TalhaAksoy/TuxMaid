@@ -278,6 +278,7 @@ pub fn render_memory_view(
                 .unwrap_or_else(|| local_category(process.category.as_str(), language).to_string());
             groups.entry(key).or_default().push(process);
         }
+        crate::layout::scroll_bar_beside_content(ui);
         egui::ScrollArea::vertical().show(ui, |ui| {
             for (key, processes) in groups {
                 let name = processes

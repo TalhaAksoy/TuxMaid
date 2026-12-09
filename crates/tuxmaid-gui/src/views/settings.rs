@@ -77,6 +77,7 @@ pub fn render_settings_view(
     });
     ui.add_space(16.0);
 
+    crate::layout::scroll_bar_beside_content(ui);
     egui::ScrollArea::vertical().show(ui, |ui| {
         section(
             ui,

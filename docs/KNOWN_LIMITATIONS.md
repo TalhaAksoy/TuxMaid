@@ -77,9 +77,12 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
   - winit reports neither the desktop's work area nor, on Wayland, the window's position, so a
     window smaller than the designed size cannot be placed safely (0.1.0-beta.1 shrank it, and
     GNOME's placement ran it off a 125 % screen). Laptop screens up to about 1340×950 logical
-    pixels therefore get a maximised window. Un-maximised, it returns to the designed size or,
-    on a smaller screen, to the screen less 160 points each way (1120×640 on a 1280×800 screen);
-    that margin stands in for the panels, which TuxMaid cannot see.
+    pixels therefore get a maximised window. Un-maximising gives the size the desktop restores:
+    on KDE Plasma at 1280×800 and 100 % that is the designed 1180×790, which reaches under the
+    panel (move or resize it, or keep it maximised). Asking for a smaller size just before
+    maximising was tried for 0.1.0-beta.2; KWin did not apply it (the window's geometry log
+    showed 1180×790 → maximised → 1180×790), so it was not kept. At 125 % and 150 % KDE
+    restores a window that fits.
   - Very small logical screens (1366×768 at 200 %, 683×384 logical) leave the review dialog only a
     few lines for its list; it scrolls.
   - GNOME on X11 offers fractional scales only with Ubuntu's `x11-randr-fractional-scaling`
@@ -97,6 +100,10 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
   option runs `dbus-send`, `gsettings` and `fc-match` found on `PATH`, which TuxMaid's rule for
   external programs does not allow, so it is not enabled; the window's name is in the dock and
   the task switcher.
+- A closed password dialog is reported as "Not authorized" on desktops whose polkit agent
+  reports it like a denial (KDE); History lists such an attempt as failed. Texts that TuxMaid
+  wrote before the language was switched (an open banner, Smart Clean's last result) stay in the
+  language they were written in.
 - Result banners: each page keeps its warnings until they are dismissed; a success replaces only
   an earlier success of its page. At most six banners are kept; if more warnings arrive, the
   oldest is removed and a banner says how many were. After a banner appears and moves the page,
@@ -104,6 +111,20 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
 - History lists operations by their names in the window's language; names of files and entries
   stay as they are. Its view reloads after any operation (when it is shown, or the next time it
   is opened); it does not watch the disk.
+- **Remarks from the final agent pass**, open after 0.1.0-beta.2, none touching data:
+  - a History row shows the size its review estimated; when an item had emptied since its scan
+    (the Chromium cache after a Browser Privacy cleanup), the row still shows the scan's figure
+    while the banner and History's reclaimed total use what was measured;
+  - the APT cache review calls a cached package "not the installed version" in a case where that
+    version is installed (`accountsservice` on Ubuntu 24.04; wording only, nothing is offered
+    that should not be);
+  - the accessibility tree has no heading roles, and the window and the review dialog have no
+    accessible name (their controls do);
+  - with banners open, some lists at 1280×800 show only a row or two (they scroll);
+  - Startup Apps sorts entries by file name; Project Purge, Duplicate Finder and Large & Old
+    Files say "No … found" before their first scan;
+  - Processes describes its default as "Graceful SIGTERM Only" next to the separate Force Stop
+    action; a startup entry's Trash row shows 0 B.
 - Some very long lists (thousands of processes or files) are drawn in full rather than
   virtualised; they stay responsive at the sizes measured in [PERFORMANCE](PERFORMANCE.md). (U8)
 

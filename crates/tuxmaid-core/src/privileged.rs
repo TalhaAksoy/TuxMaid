@@ -92,7 +92,7 @@ pub struct Response {
 pub fn describe_pkexec_status(status: i32) -> &'static str {
     match status {
         126 => "authorization was cancelled or the password was not accepted; nothing was changed",
-        127 => "not authorized (denied by the system's policy, no authentication agent, or the helper is not installed); nothing was changed",
+        127 => "not authorized (the password dialog was closed, the system's policy denied it, no authentication agent is running, or the helper is not installed); nothing was changed",
         _ => "the helper failed",
     }
 }

@@ -74,8 +74,8 @@ machines and data you can afford to lose, and report what you find.
 - History & Recovery reloads after operations on other pages, names operations in Turkish too,
   and keeps the "Partially completed" badge inside its column.
 - Scroll bars no longer cover the size column of reviews and Smart Clean; the light theme's
-  Cancel button has a visible outline; a maximised window un-maximises to a size that fits the
-  screen; service and startup reviews say the change can be undone on their page.
+  Cancel button has a visible outline; service and startup reviews say the change can be undone
+  on their page.
 - Turkish wording: consistent "Çöp Kutusu", "Seçimi Kaldır", shorter module names that fit the
   sidebar, and an Enter warning that names the real button.
 - Each page keeps its own scroll position and every new review starts at its top; a result or

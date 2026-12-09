@@ -788,6 +788,7 @@ pub fn render_treemap_view(
             });
             ui.add_space(4.0);
             let row_height = ui.spacing().interact_size.y;
+            crate::layout::scroll_bar_beside_content(ui);
             egui::ScrollArea::vertical()
                 .id_salt("treemap_undrawn")
                 .max_height(96.0)

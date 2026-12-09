@@ -67,6 +67,7 @@ pub fn render_startup_view(
         .filter(|e| state.show_other_desktops || e.applies_to_desktop)
         .collect();
 
+    crate::layout::scroll_bar_beside_content(ui);
     egui::ScrollArea::vertical()
         .id_salt("startup_scroll")
         .auto_shrink([false, false])

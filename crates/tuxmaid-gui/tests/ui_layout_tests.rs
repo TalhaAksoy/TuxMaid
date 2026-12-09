@@ -1179,3 +1179,38 @@ fn a_shortened_card_path_keeps_the_full_path_one_hover_away() {
 
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
+
+/// Every list a page or a review scrolls gives its scroll bar a lane of its own, so the bar never
+/// covers a size, a badge or a button at the right edge (the hosts list's Remove buttons were
+/// covered). Only the sidebar keeps a floating bar.
+#[test]
+fn every_page_list_keeps_its_scroll_bar_beside_the_content() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = vec![root.join("modals/review_modal.rs")];
+    for entry in std::fs::read_dir(root.join("views")).expect("views") {
+        files.push(entry.expect("entry").path());
+    }
+    for file in files {
+        if file.ends_with("sidebar.rs") {
+            continue;
+        }
+        let source = std::fs::read_to_string(&file).expect("source");
+        let lines: Vec<&str> = source.lines().collect();
+        for (index, line) in lines.iter().enumerate() {
+            if line.trim_start().starts_with("egui::ScrollArea::") {
+                let before = lines[..index]
+                    .iter()
+                    .rev()
+                    .find(|l| !l.trim().is_empty())
+                    .copied()
+                    .unwrap_or("");
+                assert!(
+                    before.contains("scroll_bar_beside_content(ui)"),
+                    "{}:{}: a scroll area without its own bar lane",
+                    file.display(),
+                    index + 1
+                );
+            }
+        }
+    }
+}

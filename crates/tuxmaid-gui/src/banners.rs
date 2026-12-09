@@ -40,8 +40,11 @@ pub enum BannerKind {
     Failure,
     /// TuxMaid refused to go on (a safety check, a changed target).
     Refused,
-    /// The user cancelled, or the authorization was not given.
+    /// The user cancelled.
     Cancelled,
+    /// The authorization was not given: the password dialog was closed (some desktops report
+    /// that like a denial), or the system's policy refused it.
+    NotAuthorized,
     /// Any other error.
     Error,
 }
@@ -58,6 +61,8 @@ impl BannerKind {
         let lower = message.to_lowercase();
         if lower.contains("cancelled") || lower.contains("canceled") {
             BannerKind::Cancelled
+        } else if lower.contains("not authorized") {
+            BannerKind::NotAuthorized
         } else if REFUSAL_MARKERS.iter().any(|marker| lower.contains(marker)) {
             BannerKind::Refused
         } else {
@@ -69,6 +74,7 @@ impl BannerKind {
     pub fn error_prefix(self) -> &'static str {
         match self {
             BannerKind::Cancelled => "Cancelled",
+            BannerKind::NotAuthorized => "Not authorized",
             BannerKind::Refused => "Refused",
             _ => "Error",
         }
@@ -327,6 +333,14 @@ mod tests {
                 "{refusal}"
             );
         }
+        assert_eq!(
+            BannerKind::of_error(tuxmaid_core::privileged::describe_pkexec_status(127)),
+            BannerKind::NotAuthorized
+        );
+        assert_eq!(
+            BannerKind::of_error(tuxmaid_core::privileged::describe_pkexec_status(126)),
+            BannerKind::Cancelled
+        );
         assert_eq!(BannerKind::of_error("disk full"), BannerKind::Error);
     }
 

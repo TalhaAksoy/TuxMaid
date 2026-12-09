@@ -139,6 +139,7 @@ pub fn render_project_purge_view(
 
     let (content_rect, footer_rect) = split_footer(ui, 76.0);
     ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
+        crate::layout::scroll_bar_beside_content(ui);
         egui::ScrollArea::vertical().show(ui, |ui| {
             if state.is_scanning {
                 rich_empty_state(

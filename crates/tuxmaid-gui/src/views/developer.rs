@@ -239,6 +239,7 @@ pub fn render_developer_view(
         }
     }
 
+    crate::layout::scroll_bar_beside_content(ui);
     egui::ScrollArea::vertical().show(ui, |ui| {
         if state.is_scanning {
             rich_empty_state(

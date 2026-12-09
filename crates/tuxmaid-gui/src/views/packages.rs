@@ -92,6 +92,7 @@ fn render_repositories(
         ui.spinner();
         return action;
     };
+    crate::layout::scroll_bar_beside_content(ui);
     egui::ScrollArea::vertical()
         .id_salt("repositories")
         .auto_shrink([false, false])
@@ -275,6 +276,7 @@ fn render_details(
                 );
                 return;
             }
+            crate::layout::scroll_bar_beside_content(ui);
             egui::ScrollArea::vertical()
                 .id_salt(("package_details", label))
                 .max_height(60.0)
@@ -322,6 +324,7 @@ fn render_updates(
         ui.spinner();
         return action;
     };
+    crate::layout::scroll_bar_beside_content(ui);
     egui::ScrollArea::vertical()
         .id_salt("updates")
         .auto_shrink([false, false])
@@ -412,6 +415,7 @@ fn render_apps(
         ui.spinner();
         return PackagesAction::None;
     };
+    crate::layout::scroll_bar_beside_content(ui);
     egui::ScrollArea::vertical()
         .id_salt("apps")
         .auto_shrink([false, false])
@@ -749,6 +753,7 @@ pub fn render_packages_view(
     }
 
     let row_height = 46.0;
+    crate::layout::scroll_bar_beside_content(ui);
     egui::ScrollArea::vertical()
         .id_salt("packages_list")
         .auto_shrink([false, false])

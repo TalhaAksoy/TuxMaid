@@ -33,12 +33,14 @@ remaining interface remarks are fixed before publication.
 - **History & Recovery** reloads after an operation on any page (at once when shown, otherwise
   when next opened; no polling), names operations and the "Restored: …" detail in the window's
   language (file names stay exact), and sizes its status column to the widest badge.
-- **Layout**: the scroll bars of reviews and Smart Clean's results have their own lane; the light
-  theme's secondary buttons (Cancel) have a 3:1 outline; a window opened maximised on a small
-  screen un-maximises to the screen less 160 points each way instead of 1180×790 (which reached
-  under KDE's panel at 1280×800). Service and startup reviews read "Can be undone on this page".
+- **Layout**: the scroll bars of reviews and of every page's lists have their own lane (the hosts
+  list's Remove buttons were covered too); the light
+  theme's secondary buttons (Cancel) have a 3:1 outline. Service and startup reviews read "Can be
+  undone on this page". A closed password dialog that the polkit agent reports like a denial
+  reads "Not authorized" and names the closed dialog among the reasons.
 - Not changed: the GNOME title bar still has no title text (the winit option that draws it runs
-  `PATH` programs; see KNOWN_LIMITATIONS).
+  `PATH` programs); on KDE at 1280×800 and 100 % an un-maximised window still reaches under the
+  panel (KWin did not apply a smaller size sent before maximising). See KNOWN_LIMITATIONS.
 
 ### 0.1.0-beta.2 candidate (d24853b): fixes from the acceptance passes
 

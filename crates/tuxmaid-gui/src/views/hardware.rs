@@ -103,6 +103,7 @@ pub fn render_hardware_view(
         return action;
     };
 
+    crate::layout::scroll_bar_beside_content(ui);
     egui::ScrollArea::vertical()
         .id_salt("hardware_scroll")
         .auto_shrink([false, false])

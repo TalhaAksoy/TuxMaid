@@ -152,7 +152,8 @@ Her satırın beklenen sonucu kontrol listesindedir. En önemlileri:
   - Geçmiş'in kendiliğinden yenilenmesi ve Türkçe adlar;
   - kaydırma çubuğu;
   - açık temada İptal düğmesinin kenarı;
-  - KDE'de büyütülmüş pencereyi küçültme.
+  - KDE'de büyütülmüş pencereyi küçültme (%100'de pencere panelin altına uzanır; bilinen
+    sınırlama).
 
 Her adımdan sonra sanal makinedeki bir terminalde şunu çalıştırın:
 

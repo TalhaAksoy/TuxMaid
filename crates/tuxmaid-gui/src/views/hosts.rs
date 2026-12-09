@@ -161,6 +161,7 @@ pub fn render_hosts_view(
 
     let query = state.search.trim().to_lowercase();
     let mut next_draft: Option<HostsFile> = None;
+    crate::layout::scroll_bar_beside_content(ui);
     egui::ScrollArea::vertical()
         .id_salt("hosts_lines")
         .auto_shrink([false, false])

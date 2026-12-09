@@ -116,7 +116,7 @@ after its delay; the review lists exactly what changes.
 | E5 | Turkish: History & Recovery with a partially completed operation; restore an item | names read in Turkish ("Çöp Kutusundan Geri Yükle", "Geri yüklendi: …"); file names stay as they are; the "Kısmen tamamlandı" badge stays inside its column | |
 | E6 | A review and Smart Clean's results with a long list (scroll bar visible) | the scroll bar has its own lane; sizes and badges are never covered | |
 | E7 | Light theme: open any review | **Cancel** has a clearly visible outline | |
-| E8 | KDE, 1280×800 at 100 %: TuxMaid opens maximised; un-maximise it | the window becomes smaller than the screen and stays clear of the panel | |
+| E8 | KDE, 1280×800: TuxMaid opens maximised at 100 %, 125 % and 150 %; un-maximise it each time | at 125 % and 150 % the window stays on the screen; at 100 % it returns to 1180×790 and reaches under the panel (known limitation, KNOWN_LIMITATIONS) | |
 | E9 | Trash moves (B3–B5): read the result banner | it says what was moved to the Trash, never "0 B reclaimed"; permanent deletions still say what they reclaimed | |
 | E10 | Services and startup reviews | Recovery reads "Can be undone on this page", not "Permanent Action" | |
 

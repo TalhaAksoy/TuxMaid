@@ -442,7 +442,7 @@ pub fn status_banner(
         BannerKind::Partial => (theme.warning(), Icon::AlertTriangle),
         BannerKind::Failure | BannerKind::Error => (theme.danger(), Icon::AlertTriangle),
         BannerKind::Refused => (theme.danger(), Icon::Shield),
-        BannerKind::Cancelled => (theme.text_secondary(), Icon::Info),
+        BannerKind::Cancelled | BannerKind::NotAuthorized => (theme.text_secondary(), Icon::Info),
     };
     egui::Frame::NONE
         .fill(theme.subtle_surface())

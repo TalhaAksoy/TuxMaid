@@ -84,16 +84,6 @@ pub fn fit_for(monitor: egui::Vec2) -> Fit {
     }
 }
 
-/// The size a maximised window returns to when the user un-maximises it: the designed size where
-/// it fits beside the panels, otherwise the room the monitor leaves (never below the minimum).
-/// Without it the desktop restored the designed 1180×790, which on a 1280×800 screen reaches
-/// under KDE's panel. winit reports no work area, so [`MONITOR_MARGIN`] stands in for the panels.
-pub fn restore_size(monitor: egui::Vec2) -> egui::Vec2 {
-    (monitor - MONITOR_MARGIN)
-        .max(MIN_WINDOW)
-        .min(DEFAULT_WINDOW)
-}
-
 /// After asking for a size, whether the desktop's answer means the window does not fit where it
 /// was placed. A compositor that keeps a window inside its work area gives it less than it asked
 /// for, but does not move it: the window then reaches the screen's edge, and maximising lets the
@@ -202,14 +192,7 @@ impl WindowFit {
             return;
         }
         match fit_for(monitor) {
-            Fit::Maximize => {
-                // Sent before maximising, so it is the size the window un-maximises to.
-                let restore = restore_size(monitor);
-                if (size - restore).abs().max_elem() > 2.0 {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(restore));
-                }
-                self.maximize(ctx)
-            }
+            Fit::Maximize => self.maximize(ctx),
             Fit::Size(wanted) => {
                 if (size - wanted).abs().max_elem() > 2.0 {
                     ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(wanted));
@@ -329,37 +312,6 @@ pub fn scroll_bar_beside_content(ui: &mut egui::Ui) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn an_unmaximised_window_returns_to_a_size_that_fits_its_screen() {
-        for monitor in [
-            egui::vec2(1280.0, 800.0), // KDE at 100 %: the panel took 1180×790's bottom
-            egui::vec2(1024.0, 640.0), // 1280×800 at 125 %
-            egui::vec2(1366.0, 768.0), // at 100 %
-            egui::vec2(911.0, 512.0),  // 1366×768 at 150 %
-            egui::vec2(640.0, 360.0),  // 1280×720 at 200 %
-        ] {
-            let restore = restore_size(monitor);
-            assert!(
-                restore.x >= MIN_WINDOW.x && restore.y >= MIN_WINDOW.y,
-                "{monitor:?}"
-            );
-            assert!(
-                restore.x <= DEFAULT_WINDOW.x && restore.y <= DEFAULT_WINDOW.y,
-                "{monitor:?}"
-            );
-            if monitor.x - MONITOR_MARGIN.x >= MIN_WINDOW.x
-                && monitor.y - MONITOR_MARGIN.y >= MIN_WINDOW.y
-            {
-                assert!(
-                    restore.x <= monitor.x - MONITOR_MARGIN.x
-                        && restore.y <= monitor.y - MONITOR_MARGIN.y,
-                    "{monitor:?}: {restore:?} leaves no room for the panels"
-                );
-            }
-        }
-        assert_eq!(restore_size(egui::vec2(2560.0, 1440.0)), DEFAULT_WINDOW);
-    }
 
     #[test]
     fn a_screen_without_room_for_the_default_window_opens_it_maximised() {

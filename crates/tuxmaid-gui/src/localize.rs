@@ -32,8 +32,8 @@ pub const EXPLANATIONS: &[(&str, &str)] = &[
         "Authorization was cancelled or the password was not accepted; nothing was changed.",
     ),
     (
-        "not authorized (denied by the system's policy",
-        "The system did not authorize this action (its policy refused it, or no authentication agent is running); nothing was changed.",
+        "not authorized (",
+        "The action was not authorized: the password dialog was closed, the system's policy refused it, or no authentication agent is running. Nothing was changed.",
     ),
     (
         "is running (its database is locked)",

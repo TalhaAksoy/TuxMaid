@@ -250,6 +250,7 @@ pub fn render_dashboard_view(
     };
     let sample = &live.sample;
 
+    crate::layout::scroll_bar_beside_content(ui);
     egui::ScrollArea::vertical()
         .id_salt("dashboard_scroll")
         .auto_shrink([false, false])

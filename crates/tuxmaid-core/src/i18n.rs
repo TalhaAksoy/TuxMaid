@@ -646,6 +646,8 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
                 "Yer açmak için daha önceki {count} uyarı kaldırıldı; Geçmiş her işlemi listeler.",
             ),
             ("Cancelled", "İptal edildi"),
+            ("Not authorized", "Yetki verilmedi"),
+            ("Restored from Trash", "Çöp Kutusundan geri yüklendi"),
             ("Browser Cache Cleanup", "Tarayıcı Önbelleği Temizliği"),
             (
                 "The change was not made. Your edits are kept: review them again to retry.",
@@ -1459,8 +1461,8 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
                 "Yetkilendirme iptal edildi ya da parola kabul edilmedi; hiçbir şey değiştirilmedi.",
             ),
             (
-                "The system did not authorize this action (its policy refused it, or no authentication agent is running); nothing was changed.",
-                "Sistem bu işleme izin vermedi (ilkesi reddetti ya da çalışan bir kimlik doğrulama aracı yok); hiçbir şey değiştirilmedi.",
+                "The action was not authorized: the password dialog was closed, the system's policy refused it, or no authentication agent is running. Nothing was changed.",
+                "İşleme yetki verilmedi: parola penceresi kapatıldı, sistemin ilkesi reddetti ya da çalışan bir kimlik doğrulama aracısı yok. Hiçbir şey değiştirilmedi.",
             ),
             (
                 "The package manager is busy; nothing was removed. Try again when it has finished.",

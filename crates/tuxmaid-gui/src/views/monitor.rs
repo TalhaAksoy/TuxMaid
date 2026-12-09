@@ -102,6 +102,7 @@ pub fn render_monitor_view(
     let sample = &live.sample;
     let capacity = state.cpu.capacity();
 
+    crate::layout::scroll_bar_beside_content(ui);
     egui::ScrollArea::vertical()
         .id_salt("monitor_scroll")
         .auto_shrink([false, false])

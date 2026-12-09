@@ -107,6 +107,7 @@ pub fn render_browser_privacy_view(
     let has_reports = !state.reports.is_empty();
     let (content_rect, footer_rect) = split_footer(ui, 76.0);
     ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
+        crate::layout::scroll_bar_beside_content(ui);
         egui::ScrollArea::vertical().show(ui, |ui| {
         for report in &state.reports {
             card_frame(theme, 12).show(ui, |ui| {

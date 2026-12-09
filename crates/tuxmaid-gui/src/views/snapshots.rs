@@ -83,6 +83,7 @@ pub fn render_snapshots_view(
         ui.label(RichText::new(note).size(text::META).color(theme.warning()));
     }
 
+    crate::layout::scroll_bar_beside_content(ui);
     egui::ScrollArea::vertical()
         .id_salt("snapshots")
         .auto_shrink([false, false])

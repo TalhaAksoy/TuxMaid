@@ -195,6 +195,7 @@ pub fn render_services_view(
                     .color(theme.text_secondary()),
                 );
                 let row_height = 50.0;
+                crate::layout::scroll_bar_beside_content(ui);
                 egui::ScrollArea::vertical()
                     .id_salt("services_list")
                     .auto_shrink([false, false])
@@ -377,6 +378,7 @@ pub fn render_services_view(
                         ui.spinner();
                     }
                     if let Some(journal) = &state.journal {
+                        crate::layout::scroll_bar_beside_content(ui);
                         egui::ScrollArea::vertical()
                             .id_salt("service_journal")
                             .max_height(220.0)
