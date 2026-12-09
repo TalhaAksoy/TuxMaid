@@ -705,7 +705,10 @@ impl IncrementalAnalyzer {
 
         let permit = scan_engine::process_budget().acquire(threads);
         let mut config = WalkConfig {
-            workers: permit.workers(),
+            workers: scan_engine::workers_within_descriptor_limit(
+                permit.workers(),
+                MAX_ANALYZER_DEPTH,
+            ),
             max_depth: MAX_ANALYZER_DEPTH,
             device: directory.device(),
             mount: directory.mount_id(),
@@ -1026,13 +1029,12 @@ impl MeasureBackend {
         }
     }
 
-    /// The default walk of the Storage Treemap: the parallel engine, which met every acceptance
-    /// target (docs/scan-engine/REPORT.md). `TUXMAID_SCAN_ENGINE=sequential` restores the
-    /// sequential walk without a rebuild.
+    /// The default walk of the Storage Treemap: still the sequential one. The parallel engine
+    /// met every measured target (docs/scan-engine/REPORT.md), but the interface's
+    /// responsiveness during a measurement was not measured in a real window, so switching the
+    /// default is the owner's decision; `TUXMAID_SCAN_ENGINE=parallel` tries it without a rebuild.
     pub fn application_default() -> Self {
-        Self::Parallel {
-            threads: crate::scan_engine::default_workers(),
-        }
+        Self::Sequential
     }
 }
 

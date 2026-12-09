@@ -6,11 +6,12 @@ Baseline: `88c78e7` (the 0.1.0-beta.2 line). Raw results: [results/](results/); 
 
 ## Verdict
 
-**Engine: EXPERIMENTAL, technically ready to be the Storage Treemap's default** — every acceptance
-target below was met on this machine and in the VM, with no correctness difference found. The
-branch makes it the default and keeps the sequential walk one environment variable away.
-**Application: unchanged, BETA CANDIDATE** (0.1.0-beta.2; human acceptance pending). Nothing
-here changes the release.
+**Engine: EXPERIMENTAL.** Every target that was measured was met, on this machine and in the
+VM, with no correctness difference found. The Storage Treemap keeps the **sequential walk as its
+default**: the interface's responsiveness and the whole application's CPU while a measurement runs
+were not measured in a real window, so switching the default is the owner's decision (one line,
+or `TUXMAID_SCAN_ENGINE=parallel` to try it without a rebuild). **Application: unchanged, BETA
+CANDIDATE** (0.1.0-beta.2; human acceptance pending). Nothing here changes the release.
 
 ## What was built
 
@@ -23,11 +24,16 @@ here changes the release.
   opened lazily by the worker that starts them; a process-wide worker budget; directories read
   with `getdents64` from the freshly opened descriptor.
 - Integrated into **one module: the Storage Treemap** (`IncrementalAnalyzer::measure_sizes_with`,
-  `MeasureBackend`). Same row checks and issue texts as the sequential walk; every row's identity
-  compared before and after; a failed parallel walk returns its error and is never mixed with
-  sequential results. Other modules (Smart Clean, Large & Old Files, Duplicates, Downloads,
-  Project Purge, Developer Storage) are **not migrated**: they scan targeted locations and were not
-  the measured bottleneck; migrating them is a later, separate step.
+  `MeasureBackend`), behind a selector whose default is the sequential walk. Same row checks and
+  issue texts; every row's identity compared before and after; a failed parallel walk returns its
+  error and is never mixed with sequential results.
+- **Not migrated, not measured:** Smart Clean (targeted cache locations), Large & Old Files and
+  Duplicate Finder (walk whole user roots with `walkdir` by path), Smart Downloads, Project Purge,
+  Developer Storage, Browser Privacy. Migrating them is a separate, measured step each.
+- Worker count: `min(8, cores − 1)` (one core left for the interface), lowered further so the
+  descriptors a walk can hold (workers × (depth + 4)) fit under the process's descriptor limit;
+  with a low limit it is 1, like the sequential walk. Concurrent engine walks share one
+  process-wide worker budget (duplicate hashing starts no threads of its own).
 - No backend from crates.io: `ignore` (and so fd), jwalk and walkdir 2 open directories by path;
   walkdir 3 is anchored but sequential ([UPSTREAM](UPSTREAM.md)). No new product dependency.
 
@@ -50,19 +56,25 @@ still have cached the image file, so this is not a true device-cold measurement)
 
 ## Storage Treemap, old vs new (allocated bytes identical in every run)
 
-Warm, this machine, new engine with 8 workers. Speedup = old median / new median.
+Warm, this machine, new engine with 8 workers. Speedup = old median / new median; time reduction
+= (old − new) / old. Every harness process grows its descriptor table before the timer starts
+(the application pays that once per session; without it the first harness charged the old walk
+about 9 ms per run on small trees — an artifact found in review and corrected here).
 
-| Dataset | Runs | Old median (p95) | New median (p95) | Speedup | Time reduction | Old RSS | New RSS |
+| Dataset | Runs | Old median (p95) | New median (p95) | Speedup | Time reduction | Old peak RSS | New peak RSS |
 |---|---|---|---|---|---|---|---|
-| 1K | 30 | 11.7 ms (16.3) | 1.3 ms (1.5) | 9.0× | 88.9 % | 17.8 MiB | 17.8 MiB |
-| 10K | 30 | 21.6 ms (29.3) | 3.3 ms (10.8) | 6.5× | 84.7 % | 17.8 | 17.8 |
-| 100K | 30 | 124.2 ms (131.1) | 28.2 ms (36.5) | 4.4× | 77.3 % | 17.8 | 17.8 |
-| 500K | 15 | 587.4 ms | 102.0 ms | 5.8× | 82.6 % | 17.7 | 17.7 |
-| 1M | 15 | 1147.9 ms | 191.9 ms | 6.0× | 83.3 % | 28.7 | 17.7 |
+| 1K | 30 | 2.2 ms (2.5) | 1.3 ms (1.6) | 1.7× | 40.9 % | 17.5 MiB | 17.5 MiB |
+| 10K | 30 | 12.9 ms (14.2) | 3.2 ms (3.5) | 4.0× | 75.2 % | 17.5 | 17.5 |
+| 100K | 30 | 123.3 ms (128.5) | 21.9 ms (23.1) | 5.6× | 82.2 % | 17.5 | 17.5 |
+| 500K | 20 | 599.8 ms (688.8) | 95.5 ms (101.5) | 6.3× | 84.1 % | 17.7 | 17.7 |
+| 1M | 20 | 1217.8 ms (1425.1) | 193.3 ms (196.7) | 6.3× | 84.1 % | 28.6 | 17.7 |
 | 5M | 5 | 6629.9 ms | 960.0 ms | 6.9× | 85.5 % | 207.2 | 17.6 |
 
-The old walk had outliers (1M max 6.7 s, 500K max 4.3 s, 5M max 13.7 s); they are kept in the
-raw data and do not move the medians. Fewer than 20 runs: no p95 is given.
+5M was measured with the first harness (5 runs; the descriptor-table cost is negligible at that
+size). The old walk had outliers (1M max 4.5 s, 500K max 2.0 s); they are kept in the raw data.
+Memory reduction at 1M: 38 %; at 5M: 91 % (the old walk kept every inode in a set; the new one
+keeps only inodes with more than one name). Of the 1M gain, about 15 % comes from the sequential
+changes alone (one worker: 1131 → 960 ms) and the rest from parallelism.
 
 Guest-cold and warm in the VM (200K entries, 4 workers, 5 runs each):
 
@@ -85,9 +97,9 @@ Metadata-rich (sizes, each inode once, one device, no symlink following):
 | **Treemap with engine (8)** | **211.4 ms** | **17.8 MiB** | 274 / 1347 ms | anchored, parallel |
 | engine alone (8) | 211.3 ms | 17.8 MiB | 268 / 1351 ms | anchored |
 | std, 8 threads by path | 343.9 ms | 75.0 MiB | 440 / 1916 ms | not anchored |
-| ignore 0.4, 8 threads | 365.0 ms | 113.3 MiB | 631 / 1853 ms | not anchored |
-| walkdir 2.5 | 1721.8 ms | 28.8 MiB | 287 / 1443 ms | not anchored |
-| jwalk 0.8, 8 threads | 1290.3 ms | 276.5 MiB | 874 / 2227 ms | not anchored, ordered output |
+| ignore 0.4.35, 8 threads | 365.0 ms | 113.3 MiB | 631 / 1853 ms | not anchored |
+| walkdir 2.5.1 | 1721.8 ms | 28.8 MiB | 287 / 1443 ms | not anchored |
+| jwalk 0.8.1, 8 threads | 1290.3 ms | 276.5 MiB | 874 / 2227 ms | not anchored, ordered output |
 | GNU du -sx | 1177.3 ms | 3.3 MiB | 152 / 1024 ms | external reference |
 
 Enumeration only (names and types; no sizes) — not comparable with the table above:
@@ -95,7 +107,7 @@ Enumeration only (names and types; no sizes) — not comparable with the table a
 | Scanner | Median | Peak RSS |
 |---|---|---|
 | engine (8) | 143.1 ms | 17.4 MiB |
-| fd 10 (`-HI --one-file-system`) | 151.9 ms | 80.4 MiB |
+| fd 10.5.2 (`-HI --one-file-system`) | 151.9 ms | 80.4 MiB |
 | ignore (8) | 162.3 ms | 17.4 MiB |
 | jwalk (8) | 242.8 ms | 67.7 MiB |
 | std by path (8) | 254.5 ms | 17.4 MiB |
@@ -114,7 +126,7 @@ Enumeration only (names and types; no sizes) — not comparable with the table a
 | Time to first measured row | 121.9 ms | 38.7 ms | −68 % (1K: 0.2 → 0.5 ms, thread start) |
 | Cancellation latency (cancel at 50 ms, 30 runs) | p95 0.11 ms | p95 2.16 ms, max 4.87 ms | well under the 250 ms target |
 | Threads (sampled peak) | 1 | 9 (8 workers + caller) | bounded |
-| Open descriptors (sampled peak) | 94 | 146 | bounded by queue and depth |
+| Open descriptors (sampled peak) | 94 | 146 | bounded: workers × (depth + 4), capped by the limit |
 | Disk bytes read (guest-cold) | identical | identical | – |
 | `tuxmaid` binary | 27 901 784 B | 28 072 072 B | +170 KiB (+0.6 %) |
 
@@ -122,7 +134,9 @@ Thread scaling, 1M (10 runs each): 1 → 1015 ms, 2 → 544, 4 → 309, 6 → 23
 12 → 184, 16 → 176, 20 → 169 ms; system CPU 857 → 2425 ms. Default: `min(8, cores − 1)`.
 `getdents64` A/B (1M, 8 workers, 20 runs): 209.0 → 178.0 ms median, system CPU 1344 → 1107 ms.
 
-The new walk uses more total CPU for a much shorter time; the interface keeps one core free.
+The new walk uses more total CPU (system CPU +36 % on 1M) for a much shorter time; the interface
+keeps one core free. Whole-application idle CPU is unchanged by construction (the engine has no
+thread outside a measurement) but was not re-measured.
 
 ## Correctness
 
@@ -135,6 +149,12 @@ The new walk uses more total CPU for a much shorter time; the interface keeps on
 | VM parity (12 parallel runs each): ext4 200K, Btrfs 200K (zstd), XFS 200K, Btrfs subvolume + nested + ro/rw snapshots + reflinks, inside a subvolume, ext4 with same-device bind mounts (inside and from outside) and a tmpfs inside, tmpfs 50K, OverlayFS, FAT 10K | PASS (9/9) |
 | exFAT, NTFS3 | BLOCKED: no mkfs tools in the test image (test runs have no network) |
 | 20 walks while files are created, renamed and removed | 20 ended, 0 crashed, 0 hung |
+| Eight 90-level rows under a 160-descriptor limit (child process) | identical to the sequential walk, no partial row |
+| Whole workspace with `TUXMAID_SCAN_ENGINE=sequential`, `=parallel` and unset | 615 / 615 / 615 pass, 0 fail |
+
+The descriptor cap could not be shown failing without it: while the queue has room a worker hands
+each subdirectory on and closes its own descriptor, so even the low-limit test did not exhaust
+descriptors uncapped. The cap is kept as an arithmetic guarantee (unit-tested).
 
 The Btrfs policy is unchanged: a subvolume has its own device number and both walks skip it as
 another filesystem, reporting why. Descending into subvolumes (with subvolume-aware inode
@@ -159,17 +179,30 @@ compared before and after, as in the sequential walk.
 
 | Category | Total | Pass | Fail | Blocked | Skipped |
 |---|---|---|---|---|---|
-| Workspace (`cargo test --workspace --locked`) | 649 | 612 | 0 | – | 37 ignored (as before) |
-| VM filesystem parity | 11 | 9 | 0 | 2 (exFAT, NTFS) | – |
-| VM churn | 20 | 20 | 0 | – | – |
+| Workspace unit + integration (`cargo test --workspace --locked`) | 652 | 615 | 0 | – | 37 ignored (as on main) |
+| of which new for the engine | 28 | 28 | 0 | – | – |
+| VM filesystem parity | 11 | 9 | 0 | 2 (exFAT, NTFS3) | – |
+| VM churn (concurrent changes) | 20 | 20 | 0 | – | – |
+| Benchmark runs recorded (results/*.jsonl) | 1060 | 1060 | 0 | – | – (du and find exit 1 on the dataset's unreadable directory, by design) |
+| UI (real window) | – | – | – | NOT TESTED | – |
+| Packaging / distribution containers / desktop VMs | – | – | – | NOT RE-RUN on the branch | – |
 
 `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -D warnings` and
-`cargo build --release --workspace --locked` pass; `cargo deny` runs in CI. The package build,
-distribution containers and desktop VMs were **not** re-run on this branch (the release
-candidate's matrix is unaffected; the branch is not a release).
+`cargo build --release --workspace --locked` pass; CI runs on `feat/*` pushes (format, clippy,
+tests, `cargo deny`). Distributions: CachyOS (host) and Arch Linux (VM) only; Ubuntu, Debian,
+Fedora and openSUSE were not tested with the engine.
+
+Code: `crates/` +1999 / −67 lines (new `scan_engine.rs` 938, `analyzer.rs` +563 of which most are
+tests, `fs_ops.rs` +263, `app.rs` 3); `bench/`, `scripts/` and the docs +2405. No new dependency
+in the product; the harness uses `ignore`, `jwalk` and `walkdir` in its own workspace.
+
+## Leftovers on the build machine
+
+`build/datasets` (27 GB of synthetic data; `bench/scanbench/remove-dataset.sh` removes it),
+the baseline worktree `../tuxmaid-baseline` (detached at 88c78e7), the pushed branch.
 
 ## Rollback
 
-`TUXMAID_SCAN_ENGINE=sequential` switches the Treemap back to the sequential walk at start-up
-(`MeasureBackend::from_setting`, tested); `MeasureBackend::application_default` is the one line
-that picks the default; reverting the branch's last commit restores the sequential default.
+The default is the sequential walk. `TUXMAID_SCAN_ENGINE=parallel` (or `=sequential`) selects a
+walk at start-up (`MeasureBackend::from_setting`, unit-tested, and the whole workspace passes with
+each value); `MeasureBackend::application_default` is the one line that picks the default.

@@ -240,3 +240,59 @@ fn a_mount_below_the_root_is_seen_in_mountinfo() {
     // Read-only: the host's own mounts. "/" has mounts below it on every Linux system.
     assert!(scan_engine::mounts_below(&[Path::new("/")]));
 }
+
+#[test]
+fn deep_rows_under_a_low_descriptor_limit_measure_like_the_sequential_walk() {
+    const CHILD: &str = "TUXMAID_SCAN_LOW_LIMIT_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        // The limit is per process; lower it in a child so no other test is affected.
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "deep_rows_under_a_low_descriptor_limit_measure_like_the_sequential_walk",
+                "--exact",
+                "--test-threads=1",
+            ])
+            .env(CHILD, "1")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the low-limit child failed");
+        return;
+    }
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(fixture.path()).unwrap();
+    // Eight rows, each a chain 90 levels deep: eight workers would need ~740 descriptors.
+    for row in 0..8 {
+        let mut dir = root.join(format!("row-{row}"));
+        for level in 0..90 {
+            dir = dir.join(format!("{level}"));
+            // Side branches at every level keep the shared queue full, so workers have to
+            // descend the chains themselves, holding a descriptor per level.
+            for side in 0..3 {
+                let branch = dir.join(format!("side-{side}"));
+                fs::create_dir_all(&branch).unwrap();
+                write(&branch.join("f"), 1);
+            }
+        }
+        fs::create_dir_all(&dir).unwrap();
+        // Enough work at the bottom that every worker sits at full depth at the same time.
+        for f in 0..3000 {
+            write(&dir.join(format!("bottom-{f}")), 1 + row);
+        }
+    }
+    let listing = IncrementalAnalyzer::list_immediate(&root, None).unwrap();
+    // The sequential walk needs ~100 descriptors; give the process 160 in all.
+    let limit = libc::rlimit {
+        rlim_cur: 160,
+        rlim_max: 160,
+    };
+    assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) }, 0);
+    let expected = measure(&listing, MeasureBackend::Sequential);
+    assert!(expected.issues.is_empty(), "{:?}", expected.issues);
+    let got = measure(&listing, MeasureBackend::Parallel { threads: 8 });
+    assert_eq!(rows(&got), rows(&expected));
+    assert!(
+        got.issues.is_empty(),
+        "no row may be partial for lack of descriptors: {:?}",
+        got.issues
+    );
+}

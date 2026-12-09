@@ -88,7 +88,8 @@ impl WorkerBudget {
     }
 }
 
-/// Every scan in this process takes its workers from here (scans and hashing share it).
+/// Every engine walk in this process takes its workers from here, so walks running at the same
+/// time share the machine instead of multiplying its thread count.
 static PROCESS_BUDGET: std::sync::OnceLock<WorkerBudget> = std::sync::OnceLock::new();
 
 /// The process-wide worker budget: the machine's parallelism.
@@ -117,6 +118,30 @@ impl Drop for WorkerPermit<'_> {
     fn drop(&mut self) {
         self.budget.left.fetch_add(self.taken, Ordering::SeqCst);
     }
+}
+
+/// Workers a walk may run without risking the descriptor limit: each worker holds one directory
+/// descriptor per level it is inside (up to `max_depth`), and the queue holds
+/// [`QUEUE_PER_WORKER`] more each. The descriptors the process already has open and a reserve of
+/// 64 are set aside first. With a low limit this is 1, which is what the sequential walk needs:
+/// a parallel walk never turns a complete row into a partial one for lack of descriptors.
+pub fn workers_within_descriptor_limit(wanted: usize, max_depth: usize) -> usize {
+    let mut limit = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: `limit` is a valid out-pointer for getrlimit.
+    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } != 0 {
+        return 1;
+    }
+    let open = std::fs::read_dir("/proc/self/fd").map_or(256, |dir| dir.count() as u64);
+    workers_for_limit(wanted, max_depth, limit.rlim_cur, open)
+}
+
+fn workers_for_limit(wanted: usize, max_depth: usize, limit: u64, open: u64) -> usize {
+    let per_worker = (max_depth + 2 + QUEUE_PER_WORKER) as u64;
+    let free = limit.saturating_sub(open + 64);
+    (free / per_worker).clamp(1, wanted.max(1) as u64) as usize
 }
 
 /// The default worker count: at most 8, and one core left for the interface. Measured on 1M
@@ -837,7 +862,7 @@ where
     let first = AnchoredDirectory::open(roots.first().ok_or("no root to scan")?)
         .map_err(|error| error.to_string())?;
     let mut config = WalkConfig {
-        workers,
+        workers: workers_within_descriptor_limit(workers, crate::analyzer::MAX_ANALYZER_DEPTH),
         max_depth: crate::analyzer::MAX_ANALYZER_DEPTH,
         device: first.device(),
         mount: first.mount_id(),
@@ -872,6 +897,16 @@ mod tests {
         assert_eq!(third.workers(), 1, "a scan always gets one worker");
         drop((first, second, third));
         assert_eq!(budget.acquire(6).workers(), 6, "every permit came back");
+    }
+
+    #[test]
+    fn a_low_descriptor_limit_leaves_one_worker() {
+        // 1024 (a common soft limit), 200 open: (1024 - 264) / 100 = 7 workers.
+        assert_eq!(workers_for_limit(8, 96, 1024, 200), 7);
+        assert_eq!(workers_for_limit(8, 96, 1 << 20, 200), 8);
+        assert_eq!(workers_for_limit(8, 96, 256, 100), 1);
+        assert_eq!(workers_for_limit(8, 96, 64, 100), 1);
+        assert_eq!(workers_for_limit(0, 96, 1 << 20, 0), 1);
     }
 
     #[test]

@@ -589,6 +589,17 @@ fn run(args: &[String]) {
     let meta_on = workload == "meta";
     let cancel_after = arg(args, "--cancel-after-ms").map(|s| s.parse::<u64>().unwrap());
 
+    // Grow the descriptor table once before timing: a new process pays for that growth the first
+    // time it holds more than 64 descriptors (a multi-threaded one waits for an RCU grace period),
+    // which the application pays at most once per session. Without this, small walks that hold
+    // many descriptors at once are charged for it in every run.
+    // SAFETY: duplicating stdin to a free descriptor number and closing the duplicate.
+    unsafe {
+        let high = libc::fcntl(0, libc::F_DUPFD_CLOEXEC, 900);
+        if high >= 0 {
+            libc::close(high);
+        }
+    }
     let io_before = read_proc_io();
     let stop = Arc::new(AtomicBool::new(false));
     let sampler = sampler(stop.clone());
