@@ -4,7 +4,6 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use crate::safety::{dirs_home, PathSafety, PathSafetyError};
-use crate::system::size_of;
 
 const CHROMIUM_CACHE_LEAVES: &[&str] = &[
     "Cache",
@@ -253,7 +252,7 @@ fn inspect_chromium(
         let cache_bytes = cache_entries.iter().map(|entry| entry.bytes).sum();
         let persistent_bytes = persistent_paths
             .iter()
-            .map(|path| size_of(path, None))
+            .map(|path| crate::system::size_of_for_scan(path, None))
             .sum();
         if cache_bytes == 0 && persistent_bytes == 0 {
             continue;
@@ -319,8 +318,14 @@ fn inspect_firefox(home: &Path, cache: &Path, is_running: bool) -> Vec<BrowserPr
         reports.push(BrowserProfileReport {
             browser: "Firefox".into(),
             profile: profile_name,
-            cache_bytes: caches.iter().map(|path| size_of(path, None)).sum(),
-            persistent_bytes: persistent.iter().map(|path| size_of(path, None)).sum(),
+            cache_bytes: caches
+                .iter()
+                .map(|path| crate::system::size_of_for_scan(path, None))
+                .sum(),
+            persistent_bytes: persistent
+                .iter()
+                .map(|path| crate::system::size_of_for_scan(path, None))
+                .sum(),
             cache_paths: to_cache_entries(caches),
             persistent_paths: to_strings(persistent),
             is_running,
@@ -353,7 +358,7 @@ fn to_cache_entries(paths: Vec<PathBuf>) -> Vec<BrowserCachePath> {
     paths
         .into_iter()
         .map(|path| BrowserCachePath {
-            bytes: size_of(&path, None),
+            bytes: crate::system::size_of_for_scan(&path, None),
             path: path.to_string_lossy().to_string(),
         })
         .collect()

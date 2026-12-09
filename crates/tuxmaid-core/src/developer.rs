@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use crate::cancellation::CancellationToken;
 use crate::cleaner::Cleaner;
 use crate::safety::dirs_home;
-use crate::system::size_of;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -221,7 +220,7 @@ impl DeveloperStorageCenter {
             if meta.file_type().is_symlink() || !meta.is_dir() {
                 continue;
             }
-            let bytes = size_of(&path, cancellation);
+            let bytes = crate::system::size_of_for_scan(&path, cancellation);
             sections.push(DeveloperSection {
                 name: spec.name.into(),
                 path: Some(path.to_string_lossy().to_string()),

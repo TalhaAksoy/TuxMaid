@@ -457,3 +457,48 @@ fn a_panicking_visitor_stops_the_walk_instead_of_hanging_it() {
         .expect("the walk hung after a worker panicked");
     assert!(panicked, "the visitor's panic reaches the caller");
 }
+
+#[test]
+fn the_parallel_size_of_counts_exactly_what_size_of_counts() {
+    let fixture = tempfile::tempdir().unwrap();
+    let base = fs::canonicalize(fixture.path()).unwrap();
+    let root = base.join("cache");
+    for d in 0..20 {
+        fs::create_dir_all(root.join(format!("d{d}/sub"))).unwrap();
+        for f in 0..50 {
+            write(&root.join(format!("d{d}/sub/f{f}")), (d * 100 + f) as usize);
+        }
+    }
+    // Hard links: all names inside (counted once), one name outside (freed by nothing: not
+    // counted), three names inside of four (not counted).
+    write(&root.join("inside-a"), 40_000);
+    fs::hard_link(root.join("inside-a"), root.join("d3/inside-b")).unwrap();
+    write(&root.join("partly"), 50_000);
+    fs::hard_link(root.join("partly"), base.join("outside-name")).unwrap();
+    write(&root.join("three"), 60_000);
+    fs::hard_link(root.join("three"), root.join("d1/three-b")).unwrap();
+    fs::hard_link(root.join("three"), root.join("d2/three-c")).unwrap();
+    fs::hard_link(root.join("three"), base.join("three-outside")).unwrap();
+    // Symlinks are not followed; an unreadable directory is skipped by both.
+    symlink(base.join("outside-name"), root.join("link")).unwrap();
+    symlink(&base, root.join("link-to-base")).unwrap();
+    fs::create_dir_all(root.join("locked")).unwrap();
+    write(&root.join("locked/x"), 9_999);
+    fs::set_permissions(root.join("locked"), fs::Permissions::from_mode(0o000)).unwrap();
+    let expected = tuxmaid_core::system::size_of(&root, None);
+    for threads in [1, 2, 4, 8] {
+        for _ in 0..10 {
+            assert_eq!(
+                tuxmaid_core::system::size_of_parallel(&root, None, threads),
+                Some(expected),
+                "{threads} workers"
+            );
+        }
+    }
+    // A file or a missing path is left to the sequential function.
+    assert_eq!(
+        tuxmaid_core::system::size_of_parallel(&root.join("inside-a"), None, 4),
+        None
+    );
+    fs::set_permissions(root.join("locked"), fs::Permissions::from_mode(0o700)).unwrap();
+}

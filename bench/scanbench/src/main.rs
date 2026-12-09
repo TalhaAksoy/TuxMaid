@@ -962,6 +962,53 @@ fn run(args: &[String]) {
                 ..Found::default()
             }
         }
+        "smartclean" | "smartclean-parallel" => {
+            // A real Smart Clean scan (safe profile) of a home whose ~/.cache is the dataset's
+            // .cache folder; the parallel case selects the engine for its size estimates.
+            std::env::set_var("HOME", &root);
+            std::env::remove_var("XDG_CACHE_HOME");
+            if backend == "smartclean-parallel" {
+                std::env::set_var("TUXMAID_SCAN_ENGINE", "parallel");
+            }
+            let scanner = tuxmaid_core::scanner::Scanner::new(tuxmaid_core::config::Config::default());
+            let result = scanner.scan(
+                tuxmaid_core::models::CleanupProfile::Safe,
+                false,
+                false,
+                cancel,
+                |_, _, _| first.mark(),
+            );
+            Found {
+                entries: result.items.len() as u64,
+                allocated_bytes: result.items.iter().map(|i| i.estimated_bytes).sum(),
+                complete: result.issues.is_empty(),
+                errors: result.issues.len() as u64,
+                ..Found::default()
+            }
+        }
+        "sizeof-parallel" => {
+            #[cfg(feature = "engine")]
+            let bytes = tuxmaid_core::system::size_of_parallel(&root, cancel, threads).unwrap_or(0);
+            #[cfg(not(feature = "engine"))]
+            let bytes = 0;
+            first.mark();
+            Found {
+                allocated_bytes: bytes,
+                complete: true,
+                ..Found::default()
+            }
+        }
+        "sizeof" => {
+            // system::size_of, the reclaimable-size walk Smart Clean, Developer Storage, Project
+            // Purge and Browser Privacy use for every item they offer.
+            let bytes = tuxmaid_core::system::size_of(&root, cancel);
+            first.mark();
+            Found {
+                allocated_bytes: bytes,
+                complete: true,
+                ..Found::default()
+            }
+        }
         "largefiles" | "largefiles-parallel" => {
             // Large & Old Files only scans below $HOME: the dataset's parent stands in for it.
             std::env::set_var("HOME", root.parent().expect("parent"));
