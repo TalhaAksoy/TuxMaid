@@ -1,14 +1,134 @@
 # 0.1.0-beta.2 candidate report (2026-12-09)
 
-> **Superseded by the final beta.2 candidate.** After this report the owner decided that
-> pointer-only authorization is not acceptable and that the remaining interface remarks are fixed
-> before publication (CHANGELOG, "final interface corrections"). The final candidate's commit,
-> checksums and verification results are added to this report after its artifacts are built; what
-> follows is the record of `d24853b`.
+## Final candidate: `fd5c3a4` (2026-12-09)
 
 **Verdict: BETA CANDIDATE, awaiting human acceptance. Not BETA READY.** Nothing was published:
-no `v0.1.0-beta.2` tag, no release, no upload. `v0.1.0-beta.1` stays on 937c0ac, tagged but
-never released.
+no `v0.1.0-beta.2` tag, no release, no upload. `v0.1.0-beta.1` stays on 937c0ac, tagged but never
+released. This section is post-build evidence, kept out of the candidate commit so that the
+candidate does not have to name its own checksums.
+
+### Candidate and artifacts
+
+- Commit **`fd5c3a44dd98054b72f1b00089ee4d41f79ecf5a`**, version 0.1.0-beta.2. It contains the
+  code and the product documentation (CHANGELOG, KNOWN_LIMITATIONS, release notes, checklist,
+  Turkish guide). `build/packages/BUILD-INFO`: `commit=fd5c3a44dd98054b72f1b00089ee4d41f79ecf5a
+  version=0.1.0-beta.2`.
+- All six artifacts were built from that commit by `COMMIT=fd5c3a4 scripts/build-packages.sh` and
+  `git archive --prefix=tuxmaid-0.1.0-beta.2/ -o tuxmaid-0.1.0-beta.2.tar.gz fd5c3a4`.
+  `SHA256SUMS` holds exactly these lines:
+
+```
+03e171ebddc53a2e0769aef5da6ed2c940c418b1f092436f783b9326eb4a40bf  tuxmaid-0.1.0beta2-1-x86_64.pkg.tar.zst
+7c447f791fece7f3a6b3f964b4edd9e02336636f2e516429773ddb2fff506378  tuxmaid_0.1.0-beta.2_amd64.deb
+c0f3e8240ca94290903070d60edba57594c91dd0ffd68bcaef151bf29c7539c4  tuxmaid-0.1.0~beta.2-1.fc45.x86_64.rpm
+f95cc53719d846ecc84ba2ae2068bfdea7a08caf80a0fbcfb8f69f0ac6636f1e  TuxMaid-0.1.0-beta.2-x86_64.AppImage
+0c6318be8a20fe28dfefcc552a7ca374491ce466924359687cb480af0bc5ff36  tuxmaid-0.1.0-beta.2-x86_64.tar.gz
+70d3a630a67bddeb88bb9eea29f4cbbf640840dba8c487fbe448a7559d50a139  tuxmaid-0.1.0-beta.2.tar.gz
+```
+
+- **Proposed tag (not created):** `v0.1.0-beta.2` on `fd5c3a44dd98054b72f1b00089ee4d41f79ecf5a`,
+  the exact source of the artifacts above. This evidence commit and later ones are not part of
+  the tag.
+- Maintainer in every package: `DevOpen.io <contact@devopen.io>` (packaging test).
+
+### Commits since d24853b
+
+| Commit | Change |
+|---|---|
+| `591ce1d` | keyboard authorization (Space on the focused, armed button only; Enter never); Smart Clean result and selection; hosts draft kept; History reload, Turkish names, badge width; per-page banners; scroll bar lanes; light Cancel outline; Trash moves no longer "0 B reclaimed"; service/startup recovery wording |
+| `243f4f9` | warnings kept until dismissed (bounded, dropped ones announced); refusals told apart by their real messages; file names never rewritten by translation; focus ring on Dismiss and heading links |
+| `b151355` | documentation of the above (candidate of the first agent pass) |
+| `fd5c3a4` | after that pass: every page list gets a scroll bar lane (hosts list); "Restored from Trash" in Turkish; a closed password dialog reported as "Not authorized"; the restore size sent before maximising removed again (KWin ignored it) |
+
+### Gates (fd5c3a4)
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo build --release --workspace --locked` | pass |
+| `cargo test --workspace --locked` | 586 passed, 0 failed, 37 ignored (554 on d24853b) |
+| `cargo deny check` | pass in CI (not installed locally) |
+| CI run 48277835176 (quality gate on Ubuntu 22.04 and 24.04, dependency and license audit) | success |
+
+Tests whose assertions changed with the owner's decision (none weakened for a safety property):
+`enter_key_never_confirms_safety_review_modal` walks the focus with Enter only (Space has its own
+rules and tests in `keyboard_authorization_tests.rs`); the app test on review focus now expects
+Authorize & Execute to take the focus with a ring (`tab_reaches_both_review_buttons_…`); the
+banner test expects a Trash move to report what it moved instead of "0 B reclaimed".
+
+New regression tests, each checked to fail without its fix: `keyboard_authorization_tests.rs`
+(13: Cancel's initial focus, Authorize's ring and kept focus, fresh Space, Enter, held key, key
+held through the arming delay, repeats, the Space in the focus-changing frame, modifiers, disabled
+button and AccessKit click on it, expired token, Escape, Dismiss/heading-link rings); the Smart
+Clean workflow (result line, selection kept, nothing selected by itself); hosts draft across a
+failed authorization; History reload; banner store, refusal kinds and the 0.5 s click hold
+(real frames); History badge column and Turkish names; every plan title in Turkish; file names
+never rewritten; scroll bar lanes (review, Smart Clean, a source test for every page list);
+light Cancel outline contrast; service/startup recovery label.
+
+### Verification matrix (fd5c3a4 packages, every step first try)
+
+| Step | Result |
+|---|---|
+| isolated tests, ignored host tests (5 groups), filesystem VM, snapshot VM, system-service VM | pass |
+| desktop VMs: Ubuntu 24.04 Wayland and X11, Fedora 45 Wayland, Arch + KDE Wayland | pass |
+| package lifecycle (8) | pass |
+| distro containers: Ubuntu 24.04 and 22.04, Debian 12, Fedora, openSUSE Tumbleweed, Arch, Leap 15.6 | pass |
+| Zypper VM | pass |
+| layout VMs: KDE Wayland, Ubuntu Wayland and X11, Fedora Wayland | pass |
+| acceptance VM self-checks (Ubuntu, KDE) | pass |
+| performance | pass (warm start about 200 ms, 79–83 MiB resident) |
+
+### Agent passes (not human acceptance)
+
+1. **Full pass on `b151355`** in fresh Ubuntu GNOME and Arch KDE VMs. No safety defect,
+   `MUST NOT CHANGE` never printed, History's count and total matched each agent's own log
+   (Ubuntu 23 operations, KDE 24 including 3 refused authorizations). Keyboard authorization
+   (Enter nothing, Esc cancels, held Space during a focus change nothing, short Space authorizes),
+   the hosts draft across a cancelled and a wrong password, and section E passed. Its findings
+   were fixed in `fd5c3a4` or documented in KNOWN_LIMITATIONS (KDE un-maximise at 100 %, the
+   remaining remarks). Results not re-run later are reused: `b151355` → `fd5c3a4` changed only
+   scroll bar placement on page lists, two translations and the not-authorized banner, and
+   reverted the window-fit change.
+2. **Focused re-check on `fd5c3a4`** in fresh VMs, both build lines matching the checksums above
+   (`build: commit=fd5c3a44… sha256=7c447f79…` / `…03e171eb…`): keyboard authorization, Smart
+   Clean's result line and empty selection, the hosts draft and banner after a cancelled dialog
+   ("Cancelled" on GNOME, "Not authorized … the password dialog was closed" on KDE, both neutral),
+   the hosts, Packages and Services scroll bars beside the content, Turkish History after a
+   restore, the KDE window at 100 % (reaches under the panel, documented) and 125 % (fits);
+   final verify without `MUST NOT CHANGE`. All passed.
+   Remaining cosmetic remarks: History marks a refused authorization "Failed"; the English
+   not-authorized banner reads "Not authorized: not authorized (…)"; banners keep the language
+   they were written in; Turkish banners keep the technical detail in English.
+3. **Orca:** started in the Ubuntu VM (Super+Alt+S); Tab navigation worked with it on, and an
+   AT-SPI dump showed the review's "Cancel" and "Authorize & Execute" and the other controls by
+   name. Speech could not be observed: Orca is **not verified**.
+
+Screenshots: [screenshots/agent-pass-final](screenshots/agent-pass-final/).
+
+### Acceptance VMs
+
+```sh
+scripts/acceptance-vm.sh start ubuntu-24.04      # GNOME Wayland, VNC 127.0.0.1:5905
+scripts/acceptance-vm.sh start archlinux-kde     # KDE Plasma Wayland (one VM at a time on 5905)
+scripts/acceptance-vm.sh dispose <distro>        # delete a VM's disk
+```
+
+Both install the `fd5c3a4` packages from `build/packages` (no VM disk exists now, so `start`
+creates fresh ones). In the VM, `tuxmaid-accept-verify` prints the installed build:
+`commit=fd5c3a44…` and the package's SHA-256 above.
+
+### Owner actions
+
+1. Perform the manual checklist in the two VMs and sign it off with the installed build line.
+2. Decide on the GNOME title text (needs winit's Adwaita title bar, which runs `PATH` programs).
+3. Enable GitHub private vulnerability reporting (Settings → Security).
+4. Approve, explicitly, the `v0.1.0-beta.2` tag on `fd5c3a4` and the prerelease with the six
+   files and `SHA256SUMS`.
+
+## Earlier candidate: d24853b
+
+The owner then decided that pointer-only authorization is not acceptable and that the remaining
+interface remarks are fixed before publication; what follows is the record of `d24853b`.
 
 ## Candidate
 

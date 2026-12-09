@@ -1,6 +1,18 @@
 # TuxMaid — Dürüst durum raporu
 
-## Güncel durum — 9 Aralık 2026 (0.1.0-beta.2 son düzeltmeleri)
+## Güncel durum — 9 Aralık 2026: son aday `fd5c3a4`
+
+**Karar: BETA ADAYI, BETA READY değil; kalan tek engel insan kabulü.** Etiket, sürüm ya da yükleme
+yok; önerilen etiket `v0.1.0-beta.2` → `fd5c3a44dd98054b72f1b00089ee4d41f79ecf5a` (altı dosya
+tam bu commit'ten derlendi; sağlama toplamları [BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md)).
+586 test geçti, 0 hata; CI 48277835176 yeşil (`cargo deny` dahil); tam matris her adımda ilk
+denemede geçti. Ajan geçişleri (insan kabulü değil): `b151355` üzerinde tam geçiş, `fd5c3a4`
+üzerinde değişenlerin yeniden kontrolü; güvenlik kusuru yok, `MUST NOT CHANGE` hiç çıkmadı. Orca
+başlatıldı ama konuşma gözlemlenemedi (doğrulanmadı). Açık kalanlar KNOWN_LIMITATIONS'ta: GNOME
+başlık yazısı (sahibin kararı), KDE %100'de büyütülmüş pencereyi küçültünce panelin altına
+uzanması, küçük görsel notlar.
+
+### 0.1.0-beta.2 son düzeltmeleri
 
 Sahibin kararıyla (yalnızca fareyle yetkilendirme kabul edilmez; kalan arayüz kusurları yayından
 önce düzeltilir) `d24853b`'den sonra şunlar düzeltildi: klavyeyle yetkilendirme (Boşluk, yalnızca
