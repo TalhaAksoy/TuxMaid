@@ -130,7 +130,9 @@ fn summary(values: &[f64]) -> serde_json::Value {
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
     let at = |q: f64| sorted[((sorted.len() - 1) as f64 * q).round() as usize];
-    json!({ "n": sorted.len(), "median": at(0.5), "p95": at(0.95), "max": sorted[sorted.len() - 1] })
+    // Frames longer than two refreshes at 60 Hz, which a user sees as a stutter.
+    let over_33 = sorted.iter().filter(|v| **v > 33.4).count();
+    json!({ "n": sorted.len(), "median": at(0.5), "p95": at(0.95), "max": sorted[sorted.len() - 1], "over_33ms": over_33 })
 }
 
 impl Perf {

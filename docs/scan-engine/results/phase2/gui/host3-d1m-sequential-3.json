@@ -1,0 +1,316 @@
+{
+  "adapter": "Intel(R) Graphics (RPL-S) (IntegratedGpu, Vulkan, Intel open-source Mesa driver)",
+  "backend": "sequential",
+  "cpus": 20,
+  "idle_threads": 10,
+  "notes": [
+    "ui_ms: time inside the application's frame function",
+    "interval_ms: wall time between frames, including rendering and vsync",
+    "input_ms: synthetic pointer and scroll events, injection to end of the UI pass",
+    "outside the idle phase the harness requests a repaint every frame (continuous rendering), so CPU there includes rendering; the idle phase has no forced repaint and no input",
+    "cancel-refresh: navigates to the cached child 100 ms after a refresh starts; final_ms is from then until scanning stopped and the thread count returned to its idle value",
+    "startup_ms: from main to the end of the first frame"
+  ],
+  "path": "$REPO/build/datasets/d1m",
+  "phases": [
+    {
+      "cancelled_at_ms": null,
+      "complete": true,
+      "cpu_ms": 1240.0,
+      "cpu_utilization": 1.1006606323113193,
+      "elapsed_ms": 1126.596122,
+      "entries": 10,
+      "final_ms": 1126.595934,
+      "first_measured_ms": 138.726102,
+      "first_row_ms": 16.279596,
+      "input_ms": {
+        "max": 8.822758,
+        "median": 0.149677,
+        "n": 88,
+        "over_33ms": 0,
+        "p95": 0.261154
+      },
+      "interval_ms": {
+        "max": 30.153894,
+        "median": 6.061761,
+        "n": 175,
+        "over_33ms": 0,
+        "p95": 6.314348
+      },
+      "peak_fds": 61,
+      "peak_rss_kib": 101168,
+      "peak_threads": 12,
+      "phase": "first-scan",
+      "read_bytes": 0,
+      "rss_end_kib": 83724,
+      "ui_ms": {
+        "max": 8.822758,
+        "median": 0.149405,
+        "n": 176,
+        "over_33ms": 0,
+        "p95": 0.24277700000000002
+      }
+    },
+    {
+      "cancelled_at_ms": null,
+      "complete": true,
+      "cpu_ms": 10.000000000000009,
+      "cpu_utilization": 0.0033272022555923945,
+      "elapsed_ms": 3005.5281379999997,
+      "entries": 10,
+      "final_ms": null,
+      "first_measured_ms": 4.839468,
+      "first_row_ms": 4.839468,
+      "input_ms": null,
+      "interval_ms": {
+        "max": 2512.4873430000002,
+        "median": 6.0789219999999995,
+        "n": 20,
+        "over_33ms": 2,
+        "p95": 384.700786
+      },
+      "peak_fds": 37,
+      "peak_rss_kib": 83748,
+      "peak_threads": 10,
+      "phase": "idle",
+      "read_bytes": 0,
+      "rss_end_kib": 83748,
+      "ui_ms": {
+        "max": 0.213425,
+        "median": 0.144993,
+        "n": 20,
+        "over_33ms": 0,
+        "p95": 0.199886
+      }
+    },
+    {
+      "cancelled_at_ms": null,
+      "complete": true,
+      "cpu_ms": 1210.0,
+      "cpu_utilization": 1.085702959076506,
+      "elapsed_ms": 1114.485311,
+      "entries": 10,
+      "final_ms": 1114.48513,
+      "first_measured_ms": 132.568552,
+      "first_row_ms": 5.659204,
+      "input_ms": {
+        "max": 0.31618599999999997,
+        "median": 0.151075,
+        "n": 83,
+        "over_33ms": 0,
+        "p95": 0.193459
+      },
+      "interval_ms": {
+        "max": 24.066345,
+        "median": 6.061248,
+        "n": 166,
+        "over_33ms": 0,
+        "p95": 6.3859520000000005
+      },
+      "peak_fds": 52,
+      "peak_rss_kib": 116516,
+      "peak_threads": 11,
+      "phase": "refresh-1",
+      "read_bytes": 0,
+      "rss_end_kib": 116484,
+      "ui_ms": {
+        "max": 0.35096900000000003,
+        "median": 0.150689,
+        "n": 166,
+        "over_33ms": 0,
+        "p95": 0.193958
+      }
+    },
+    {
+      "cancelled_at_ms": null,
+      "complete": true,
+      "cpu_ms": 1200.0000000000002,
+      "cpu_utilization": 1.0881938553222368,
+      "elapsed_ms": 1102.744694,
+      "entries": 10,
+      "final_ms": 1102.744511,
+      "first_measured_ms": 126.86515800000001,
+      "first_row_ms": 5.682645,
+      "input_ms": {
+        "max": 0.27345,
+        "median": 0.150957,
+        "n": 84,
+        "over_33ms": 0,
+        "p95": 0.22821000000000002
+      },
+      "interval_ms": {
+        "max": 24.31599,
+        "median": 6.054305,
+        "n": 168,
+        "over_33ms": 0,
+        "p95": 11.982982999999999
+      },
+      "peak_fds": 52,
+      "peak_rss_kib": 116536,
+      "peak_threads": 11,
+      "phase": "refresh-2",
+      "read_bytes": 0,
+      "rss_end_kib": 116504,
+      "ui_ms": {
+        "max": 0.35307099999999997,
+        "median": 0.151448,
+        "n": 168,
+        "over_33ms": 0,
+        "p95": 0.22821000000000002
+      }
+    },
+    {
+      "cancelled_at_ms": null,
+      "complete": true,
+      "cpu_ms": 1210.0,
+      "cpu_utilization": 1.0853699111939485,
+      "elapsed_ms": 1114.827293,
+      "entries": 10,
+      "final_ms": 1114.827166,
+      "first_measured_ms": 126.867008,
+      "first_row_ms": 5.71172,
+      "input_ms": {
+        "max": 0.28585,
+        "median": 0.148582,
+        "n": 83,
+        "over_33ms": 0,
+        "p95": 0.25305
+      },
+      "interval_ms": {
+        "max": 24.177457,
+        "median": 6.057571,
+        "n": 165,
+        "over_33ms": 0,
+        "p95": 6.483306000000001
+      },
+      "peak_fds": 51,
+      "peak_rss_kib": 116548,
+      "peak_threads": 11,
+      "phase": "refresh-3",
+      "read_bytes": 0,
+      "rss_end_kib": 116516,
+      "ui_ms": {
+        "max": 0.28585,
+        "median": 0.147906,
+        "n": 165,
+        "over_33ms": 0,
+        "p95": 0.244602
+      }
+    },
+    {
+      "cancelled_at_ms": null,
+      "complete": true,
+      "cpu_ms": 229.99999999999955,
+      "cpu_utilization": 1.0523961456476163,
+      "elapsed_ms": 218.548881,
+      "entries": 72,
+      "final_ms": 218.548783,
+      "first_measured_ms": 109.494633,
+      "first_row_ms": 6.945978,
+      "input_ms": {
+        "max": 0.83607,
+        "median": 0.199369,
+        "n": 16,
+        "over_33ms": 0,
+        "p95": 0.26957800000000004
+      },
+      "interval_ms": {
+        "max": 17.95001,
+        "median": 6.0609660000000005,
+        "n": 33,
+        "over_33ms": 0,
+        "p95": 6.326594
+      },
+      "peak_fds": 45,
+      "peak_rss_kib": 116840,
+      "peak_threads": 11,
+      "phase": "navigate-into-child",
+      "read_bytes": 0,
+      "rss_end_kib": 116840,
+      "ui_ms": {
+        "max": 1.315156,
+        "median": 0.199369,
+        "n": 33,
+        "over_33ms": 0,
+        "p95": 0.7604909999999999
+      }
+    },
+    {
+      "cancelled_at_ms": null,
+      "complete": true,
+      "cpu_ms": 0.0,
+      "cpu_utilization": 0.0,
+      "elapsed_ms": 5.723108,
+      "entries": 10,
+      "final_ms": 5.723001,
+      "first_measured_ms": 5.659661,
+      "first_row_ms": 5.659661,
+      "input_ms": {
+        "max": 0.394174,
+        "median": 0.394174,
+        "n": 1,
+        "over_33ms": 0,
+        "p95": 0.394174
+      },
+      "interval_ms": {
+        "max": 6.087923,
+        "median": 6.087923,
+        "n": 1,
+        "over_33ms": 0,
+        "p95": 6.087923
+      },
+      "peak_fds": 37,
+      "peak_rss_kib": 116844,
+      "peak_threads": 10,
+      "phase": "navigate-back-to-parent",
+      "read_bytes": 0,
+      "rss_end_kib": 116844,
+      "ui_ms": {
+        "max": 0.394174,
+        "median": 0.394174,
+        "n": 1,
+        "over_33ms": 0,
+        "p95": 0.394174
+      }
+    },
+    {
+      "cancelled_at_ms": 103.010756,
+      "complete": true,
+      "cpu_ms": 110.00000000000031,
+      "cpu_utilization": 1.0047668422557645,
+      "elapsed_ms": 109.47813500000001,
+      "entries": 72,
+      "final_ms": 6.456864999999993,
+      "first_measured_ms": 109.41156600000001,
+      "first_row_ms": 5.959038,
+      "input_ms": {
+        "max": 0.248333,
+        "median": 0.140954,
+        "n": 8,
+        "over_33ms": 0,
+        "p95": 0.248333
+      },
+      "interval_ms": {
+        "max": 12.091875,
+        "median": 6.075805,
+        "n": 16,
+        "over_33ms": 0,
+        "p95": 12.074324
+      },
+      "peak_fds": 48,
+      "peak_rss_kib": 116844,
+      "peak_threads": 11,
+      "phase": "cancel-refresh",
+      "read_bytes": 0,
+      "rss_end_kib": 116844,
+      "ui_ms": {
+        "max": 0.52299,
+        "median": 0.140954,
+        "n": 16,
+        "over_33ms": 0,
+        "p95": 0.248333
+      }
+    }
+  ],
+  "startup_ms": 89.963531
+}

@@ -964,6 +964,65 @@ fn run(args: &[String]) {
                 ..Found::default()
             }
         }
+        "purge" | "purge-parallel" | "developer" | "developer-parallel" | "browser"
+        | "browser-parallel" | "downloads" | "downloads-parallel" => {
+            // One module's real scan of a synthetic home (bench/scanbench/gen-modules-home.sh).
+            // The digest covers every reported (path, bytes), so result sets can be compared.
+            std::env::set_var("HOME", &root);
+            std::env::set_var("XDG_CONFIG_HOME", root.join(".config"));
+            std::env::set_var("XDG_CACHE_HOME", root.join(".cache"));
+            std::env::set_var("XDG_DATA_HOME", root.join(".local/share"));
+            if backend.ends_with("-parallel") {
+                std::env::set_var("TUXMAID_SCAN_ENGINE", "parallel");
+            }
+            let mut rows: Vec<(String, u64)> = Vec::new();
+            match backend.trim_end_matches("-parallel") {
+                "purge" => {
+                    for a in tuxmaid_core::purge::ProjectPurgeManager::scan_projects(
+                        std::slice::from_ref(&root),
+                        cancel,
+                        |_, _, _| first.mark(),
+                    ) {
+                        rows.push((a.path, a.bytes));
+                    }
+                }
+                "developer" => {
+                    for s in tuxmaid_core::developer::DeveloperStorageCenter::scan_storage(cancel) {
+                        rows.push((s.path.unwrap_or_default(), s.bytes));
+                    }
+                }
+                "browser" => {
+                    for r in tuxmaid_core::browser_storage::BrowserStorageInspector::inspect() {
+                        rows.push((format!("{}/{}", r.browser, r.profile), r.cache_bytes));
+                        rows.push((format!("{}/{} persistent", r.browser, r.profile), r.persistent_bytes));
+                    }
+                }
+                _ => {
+                    let r = tuxmaid_core::smart_downloads::SmartDownloadsScanner::scan(0, cancel);
+                    for i in r
+                        .installers
+                        .iter()
+                        .chain(&r.archives)
+                        .chain(&r.incomplete)
+                        .chain(&r.duplicates)
+                    {
+                        rows.push((i.path.clone(), i.size));
+                    }
+                }
+            }
+            first.mark();
+            rows.sort();
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            rows.hash(&mut h);
+            eprintln!("DIGEST {} rows {:016x}", rows.len(), h.finish());
+            Found {
+                entries: rows.len() as u64,
+                allocated_bytes: rows.iter().map(|(_, b)| b).sum(),
+                complete: true,
+                ..Found::default()
+            }
+        }
         "smartclean" | "smartclean-parallel" => {
             // A real Smart Clean scan (safe profile) of a home whose ~/.cache is the dataset's
             // .cache folder; the parallel case selects the engine for its size estimates.
