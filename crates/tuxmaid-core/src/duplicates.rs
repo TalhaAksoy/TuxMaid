@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::io::{self, Read};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -10,6 +9,7 @@ use walkdir::WalkDir;
 use crate::cancellation::CancellationToken;
 use crate::config::Config;
 use crate::safety::dirs_home;
+use crate::scan_engine::ScanBackend;
 use crate::scan_utils::{
     is_excluded_directory, is_excluded_file, is_icloud_dataless, is_version_controlled_tree,
     safe_user_scan_roots,
@@ -41,10 +41,43 @@ pub enum DuplicatePhase {
 pub struct DuplicateFinder;
 
 impl DuplicateFinder {
+    /// The search the application runs: [`Self::application_backend`], unless
+    /// `TUXMAID_SCAN_ENGINE` overrides it.
     pub fn find_duplicates<F>(
         paths: &[PathBuf],
         min_size: u64,
         cancellation: Option<&CancellationToken>,
+        progress: F,
+    ) -> Vec<DuplicateGroup>
+    where
+        F: FnMut(usize, &str, DuplicatePhase),
+    {
+        Self::find_duplicates_with(
+            paths,
+            min_size,
+            cancellation,
+            ScanBackend::for_application(Self::application_backend()),
+            progress,
+        )
+    }
+
+    /// The default walk of Duplicate Finder.
+    pub fn application_backend() -> ScanBackend {
+        ScanBackend::Sequential
+    }
+
+    /// [`Self::find_duplicates`] with a choice of walk and hashing. Both backends use the same
+    /// filters, the same candidates (one name per inode — the smallest path, so the choice never
+    /// depends on walk order), size grouping, a 4 KiB prefix hash and a full SHA-256 of every
+    /// prefix collision; only files whose full hashes match are a group. The parallel backend
+    /// discovers candidates with the engine (falling back to the sequential walk at the depth
+    /// limit, on an unopenable root or without a worker; never mixing the two) and hashes on
+    /// workers drawn from the same process budget.
+    pub fn find_duplicates_with<F>(
+        paths: &[PathBuf],
+        min_size: u64,
+        cancellation: Option<&CancellationToken>,
+        backend: ScanBackend,
         mut progress: F,
     ) -> Vec<DuplicateGroup>
     where
@@ -55,129 +88,33 @@ impl DuplicateFinder {
             return Vec::new();
         };
         let uid = unsafe { libc::getuid() };
-
-        // 1. Group files by exact size, skipping duplicate hardlink identities.
-        let mut by_size: HashMap<u64, Vec<PathBuf>> = HashMap::new();
-        let mut seen_files = HashSet::new();
-        let mut scanned_count: usize = 0;
-
-        for root in safe_user_scan_roots(paths) {
-            let walker = WalkDir::new(root)
-                .follow_links(false)
-                .into_iter()
-                .filter_entry(|entry| {
-                    let walkable = entry.depth() == 0
-                        || (!entry.file_type().is_symlink()
-                            && !is_excluded_directory(entry.path()));
-                    // A version-controlled working tree is skipped whole: its files belong to the
-                    // project, and two clones are not copies to thin out file by file.
-                    walkable
-                        && !(entry.file_type().is_dir() && is_version_controlled_tree(entry.path()))
-                });
-            for entry in walker.filter_map(Result::ok) {
-                if cancellation.is_some_and(CancellationToken::is_cancelled) {
-                    return Vec::new();
-                }
-                scanned_count += 1;
-                if scanned_count.is_multiple_of(500) {
-                    progress(
-                        scanned_count,
-                        &entry.path().to_string_lossy(),
-                        DuplicatePhase::Enumerating,
-                    );
-                }
-
-                let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
-                    continue;
-                };
-                if meta.file_type().is_symlink()
-                    || !meta.is_file()
-                    || meta.uid() != uid
-                    || is_icloud_dataless(&meta)
-                    || is_excluded_file(entry.path())
-                    || meta.len() < min_size
-                    || protection_rules.protects_checked(entry.path())
-                {
-                    continue;
-                }
-                if !seen_files.insert((meta.dev(), meta.ino())) {
-                    continue;
-                }
-                by_size
-                    .entry(meta.len())
-                    .or_default()
-                    .push(entry.into_path());
-            }
-        }
-
-        // Keep only sizes with at least 2 files
-        by_size.retain(|_, files| files.len() >= 2);
-
-        // 2. Fast pass: hash first 4KB prefix. The file is named before each read because the
-        // pass runs after the walk stopped reporting and a slow volume must not look frozen.
-        let mut prefix_hashed_count: usize = 0;
-        let mut prefix_groups: HashMap<(u64, [u8; 32]), Vec<PathBuf>> = HashMap::new();
-        for (size, files) in by_size {
-            for file in files {
-                if let Some(token) = cancellation {
-                    if token.is_cancelled() {
-                        return Vec::new();
-                    }
-                }
-                progress(
-                    prefix_hashed_count,
-                    &file.to_string_lossy(),
-                    DuplicatePhase::PrefixHashing,
-                );
-                if let Ok(prefix_hash) = Self::hash_prefix(&file, 4096) {
-                    prefix_hashed_count += 1;
-                    prefix_groups
-                        .entry((size, prefix_hash))
-                        .or_default()
-                        .push(file);
+        let filters = Filters {
+            uid,
+            min_size,
+            rules: &protection_rules,
+        };
+        let candidates = match backend {
+            ScanBackend::Parallel { threads } => {
+                match discover_parallel(paths, &filters, cancellation, threads, &mut progress) {
+                    Discovery::Found(found) => Some(found),
+                    Discovery::Cancelled => return Vec::new(),
+                    Discovery::UseSequential => None,
                 }
             }
-        }
-
-        prefix_groups.retain(|_, files| files.len() >= 2);
-
-        // 3. Full pass: hash entire file for prefix collisions. Hashing a large file takes long
-        // enough that the walk's last report would look frozen, so the file is named before its
-        // hash starts.
-        let mut hashed_count: usize = 0;
-        let mut full_groups: HashMap<(u64, String), Vec<String>> = HashMap::new();
-        for ((size, _), files) in prefix_groups {
-            for file in files {
-                if cancellation.is_some_and(CancellationToken::is_cancelled) {
-                    return Vec::new();
-                }
-                progress(
-                    hashed_count,
-                    &file.to_string_lossy(),
-                    DuplicatePhase::Hashing,
-                );
-                if let Ok(full_hash) = Self::hash_full(&file, cancellation) {
-                    hashed_count += 1;
-                    full_groups
-                        .entry((size, full_hash))
-                        .or_default()
-                        .push(file.to_string_lossy().to_string());
-                } else if cancellation.is_some_and(CancellationToken::is_cancelled) {
-                    return Vec::new();
-                }
-            }
-        }
-
-        let mut results = Vec::new();
-        for ((size, hash), mut files) in full_groups {
-            if files.len() >= 2 {
-                order_by_keeper_preference(&mut files);
-                results.push(DuplicateGroup { hash, size, files });
-            }
-        }
-
-        results.sort_by_key(|a| std::cmp::Reverse(a.size.saturating_mul(a.files.len() as u64)));
-        results
+            ScanBackend::Sequential => None,
+        };
+        let candidates = match candidates {
+            Some(found) => found,
+            None => match discover_sequential(paths, &filters, cancellation, &mut progress) {
+                Some(found) => found,
+                None => return Vec::new(),
+            },
+        };
+        let hash_workers = match backend {
+            ScanBackend::Parallel { threads } => threads,
+            ScanBackend::Sequential => 1,
+        };
+        group_and_hash(candidates, hash_workers, cancellation, &mut progress)
     }
 
     fn hash_prefix(path: &Path, prefix_len: usize) -> io::Result<[u8; 32]> {
@@ -232,6 +169,422 @@ impl DuplicateFinder {
     }
 }
 
+/// The file filters of Duplicate Finder, shared by both walks.
+struct Filters<'a> {
+    uid: u32,
+    min_size: u64,
+    rules: &'a crate::config::ProtectionRules,
+}
+
+impl Filters<'_> {
+    fn accepts(&self, path: &Path, owner: u32, length: u64) -> bool {
+        owner == self.uid
+            && !is_excluded_file(path)
+            && length >= self.min_size
+            && !self.rules.protects_checked(path)
+    }
+}
+
+/// One candidate: the inode's identity, its length and one of its names.
+type Candidate = ((u64, u64), u64, PathBuf);
+
+enum Discovery {
+    Found(Vec<Candidate>),
+    Cancelled,
+    UseSequential,
+}
+
+/// The sequential walk (walkdir, by path); `None` when cancelled.
+fn discover_sequential<F>(
+    paths: &[PathBuf],
+    filters: &Filters<'_>,
+    cancellation: Option<&CancellationToken>,
+    progress: &mut F,
+) -> Option<Vec<Candidate>>
+where
+    F: FnMut(usize, &str, DuplicatePhase),
+{
+    let mut found = Vec::new();
+    let mut scanned_count: usize = 0;
+    for root in safe_user_scan_roots(paths) {
+        let walker = WalkDir::new(root)
+            .follow_links(false)
+            .into_iter()
+            .filter_entry(|entry| {
+                let walkable = entry.depth() == 0
+                    || (!entry.file_type().is_symlink() && !is_excluded_directory(entry.path()));
+                // A version-controlled working tree is skipped whole: its files belong to the
+                // project, and two clones are not copies to thin out file by file.
+                walkable
+                    && !(entry.file_type().is_dir() && is_version_controlled_tree(entry.path()))
+            });
+        for entry in walker.filter_map(Result::ok) {
+            if cancellation.is_some_and(CancellationToken::is_cancelled) {
+                return None;
+            }
+            scanned_count += 1;
+            if scanned_count.is_multiple_of(500) {
+                progress(
+                    scanned_count,
+                    &entry.path().to_string_lossy(),
+                    DuplicatePhase::Enumerating,
+                );
+            }
+            let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
+                continue;
+            };
+            if meta.file_type().is_symlink()
+                || !meta.is_file()
+                || is_icloud_dataless(&meta)
+                || !filters.accepts(entry.path(), meta.uid(), meta.len())
+            {
+                continue;
+            }
+            found.push(((meta.dev(), meta.ino()), meta.len(), entry.into_path()));
+        }
+    }
+    Some(found)
+}
+
+/// The engine's walk with the same rules.
+fn discover_parallel<F>(
+    paths: &[PathBuf],
+    filters: &Filters<'_>,
+    cancellation: Option<&CancellationToken>,
+    threads: usize,
+    progress: &mut F,
+) -> Discovery
+where
+    F: FnMut(usize, &str, DuplicatePhase),
+{
+    use crate::scan_engine::{self, Row, RowSource, WalkConfig, WalkError, WalkInput};
+    let roots = safe_user_scan_roots(paths);
+    let mut rows = Vec::new();
+    for root in &roots {
+        // The sequential walk drops a root that is itself a version-controlled tree.
+        if is_version_controlled_tree(root) {
+            continue;
+        }
+        let Ok(dir) = crate::fs_ops::AnchoredDirectory::open(root) else {
+            return Discovery::UseSequential;
+        };
+        let rank = rows.len() as u32;
+        rows.push(Row {
+            source: RowSource::Opened(dir),
+            path: root.clone(),
+            rank,
+        });
+    }
+    let Some(RowSource::Opened(first)) = rows.first().map(|row| &row.source) else {
+        return Discovery::Found(Vec::new());
+    };
+    let (device, mount) = (first.device(), first.mount_id());
+    let max_depth = crate::analyzer::MAX_ANALYZER_DEPTH;
+    let grant = match crate::scan_budget::process_budget().acquire(
+        threads,
+        scan_engine::descriptors_per_worker(max_depth),
+        cancellation,
+    ) {
+        Ok(grant) => grant,
+        Err(crate::scan_budget::BudgetError::Cancelled) => return Discovery::Cancelled,
+        Err(crate::scan_budget::BudgetError::Insufficient { .. }) => {
+            return Discovery::UseSequential
+        }
+    };
+    let config = WalkConfig {
+        workers: grant.workers(),
+        max_depth,
+        device,
+        mount,
+        record_every_inode: false,
+        sizes: true,
+        totals: false,
+        stay_on_device: false,
+    };
+    let collector = Collector {
+        filters,
+        found: std::sync::Mutex::new(Vec::new()),
+    };
+    let label = roots
+        .first()
+        .map(|root| root.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let outcome = scan_engine::walk_with_progress(
+        WalkInput {
+            parent: None,
+            rows,
+            seeds: &[],
+        },
+        &config,
+        Some(&collector),
+        cancellation,
+        |_, _| {},
+        |seen| progress(seen as usize, &label, DuplicatePhase::Enumerating),
+    );
+    drop(grant);
+    match outcome {
+        Err(WalkError::Cancelled(_)) => Discovery::Cancelled,
+        Err(WalkError::Remeasure) => Discovery::UseSequential,
+        Ok(outcome)
+            if outcome
+                .issues
+                .iter()
+                .any(|issue| issue.starts_with("Depth limit reached")) =>
+        {
+            Discovery::UseSequential
+        }
+        Ok(_) => Discovery::Found(
+            collector
+                .found
+                .into_inner()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+        ),
+    }
+}
+
+struct Collector<'a> {
+    filters: &'a Filters<'a>,
+    found: std::sync::Mutex<Vec<Candidate>>,
+}
+
+struct CollectorSink<'a> {
+    collector: &'a Collector<'a>,
+    found: Vec<Candidate>,
+}
+
+impl crate::scan_engine::Visitor for Collector<'_> {
+    fn sink(&self) -> Box<dyn crate::scan_engine::VisitSink + Send + '_> {
+        Box::new(CollectorSink {
+            collector: self,
+            found: Vec::new(),
+        })
+    }
+
+    fn descend(&self, parent: &Path, name: &std::ffi::OsStr) -> bool {
+        let path = parent.join(name);
+        !is_excluded_directory(&path) && !is_version_controlled_tree(&path)
+    }
+}
+
+impl crate::scan_engine::VisitSink for CollectorSink<'_> {
+    fn entry(
+        &mut self,
+        parent: &Path,
+        name: &std::ffi::OsStr,
+        kind: crate::scan_engine::SeenKind,
+        meta: Option<&crate::fs_ops::AnchoredEntry>,
+    ) {
+        let (crate::scan_engine::SeenKind::File, Some(meta)) = (kind, meta) else {
+            return;
+        };
+        let path = parent.join(name);
+        // The sequential walk's filter_entry rejects excluded names for files as well.
+        if is_excluded_directory(&path)
+            || !self
+                .collector
+                .filters
+                .accepts(&path, meta.owner, meta.length)
+        {
+            return;
+        }
+        self.found
+            .push(((meta.device, meta.inode), meta.length, path));
+    }
+}
+
+impl Drop for CollectorSink<'_> {
+    fn drop(&mut self) {
+        self.collector
+            .found
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .append(&mut self.found);
+    }
+}
+
+/// Group candidates and hash them. One name per inode (the smallest path), sizes with at least
+/// two files, then the prefix hash, then the full hash of every prefix collision, on up to
+/// `workers` hashing threads taken from the process budget. Groups are files whose full hashes
+/// match; the result's order does not depend on hash-map or thread order.
+fn group_and_hash<F>(
+    mut candidates: Vec<Candidate>,
+    workers: usize,
+    cancellation: Option<&CancellationToken>,
+    progress: &mut F,
+) -> Vec<DuplicateGroup>
+where
+    F: FnMut(usize, &str, DuplicatePhase),
+{
+    candidates.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.2.cmp(&b.2)));
+    candidates.dedup_by(|later, first| later.0 == first.0);
+    let mut by_size: std::collections::BTreeMap<u64, Vec<PathBuf>> = Default::default();
+    for (_, size, path) in candidates {
+        by_size.entry(size).or_default().push(path);
+    }
+    by_size.retain(|_, files| files.len() >= 2);
+
+    // 2. Fast pass: the first 4 KiB of every candidate.
+    let jobs: Vec<(u64, PathBuf)> = by_size
+        .into_iter()
+        .flat_map(|(size, files)| files.into_iter().map(move |file| (size, file)))
+        .collect();
+    let Some(prefixes) = hash_all(
+        &jobs,
+        workers,
+        cancellation,
+        DuplicatePhase::PrefixHashing,
+        progress,
+        |file| DuplicateFinder::hash_prefix(file, 4096).ok(),
+    ) else {
+        return Vec::new();
+    };
+    let mut prefix_groups: std::collections::BTreeMap<(u64, [u8; 32]), Vec<PathBuf>> =
+        Default::default();
+    for ((size, file), hash) in jobs.into_iter().zip(prefixes) {
+        if let Some(hash) = hash {
+            prefix_groups.entry((size, hash)).or_default().push(file);
+        }
+    }
+    prefix_groups.retain(|_, files| files.len() >= 2);
+
+    // 3. Full pass: the whole file, for every prefix collision.
+    let jobs: Vec<(u64, PathBuf)> = prefix_groups
+        .into_iter()
+        .flat_map(|((size, _), files)| files.into_iter().map(move |file| (size, file)))
+        .collect();
+    let Some(fulls) = hash_all(
+        &jobs,
+        workers,
+        cancellation,
+        DuplicatePhase::Hashing,
+        progress,
+        |file| DuplicateFinder::hash_full(file, cancellation).ok(),
+    ) else {
+        return Vec::new();
+    };
+    let mut full_groups: std::collections::BTreeMap<(u64, String), Vec<String>> =
+        Default::default();
+    for ((size, file), hash) in jobs.into_iter().zip(fulls) {
+        if let Some(hash) = hash {
+            full_groups
+                .entry((size, hash))
+                .or_default()
+                .push(file.to_string_lossy().to_string());
+        }
+    }
+    let mut results = Vec::new();
+    for ((size, hash), mut files) in full_groups {
+        if files.len() >= 2 {
+            files.sort();
+            order_by_keeper_preference(&mut files);
+            results.push(DuplicateGroup { hash, size, files });
+        }
+    }
+    results.sort_by(|a, b| {
+        b.size
+            .saturating_mul(b.files.len() as u64)
+            .cmp(&a.size.saturating_mul(a.files.len() as u64))
+            .then_with(|| a.hash.cmp(&b.hash))
+    });
+    results
+}
+
+/// `hash` of every job's file, in job order, on up to `workers` threads from the process
+/// budget (one, on the calling thread, when `workers` is 1 or the budget gives none); `None` when
+/// cancelled. Progress names the file a hash is starting on, from the calling thread.
+fn hash_all<F, H, R>(
+    jobs: &[(u64, PathBuf)],
+    workers: usize,
+    cancellation: Option<&CancellationToken>,
+    phase: DuplicatePhase,
+    progress: &mut F,
+    hash: H,
+) -> Option<Vec<Option<R>>>
+where
+    F: FnMut(usize, &str, DuplicatePhase),
+    H: Fn(&Path) -> Option<R> + Sync,
+    R: Send,
+{
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let cancelled = || cancellation.is_some_and(CancellationToken::is_cancelled);
+    let grant = if workers > 1 && jobs.len() > 1 {
+        // A hashing worker holds one file open at a time.
+        match crate::scan_budget::process_budget().acquire(workers, 2, cancellation) {
+            Ok(grant) => Some(grant),
+            Err(crate::scan_budget::BudgetError::Cancelled) => return None,
+            Err(crate::scan_budget::BudgetError::Insufficient { .. }) => None,
+        }
+    } else {
+        None
+    };
+    let Some(grant) = grant else {
+        let mut results = Vec::with_capacity(jobs.len());
+        for (done, (_, file)) in jobs.iter().enumerate() {
+            if cancelled() {
+                return None;
+            }
+            progress(done, &file.to_string_lossy(), phase);
+            results.push(hash(file));
+            if cancelled() {
+                return None;
+            }
+        }
+        return Some(results);
+    };
+    let next = AtomicUsize::new(0);
+    let finished = AtomicUsize::new(0);
+    let mut results: Vec<Option<R>> = Vec::with_capacity(jobs.len());
+    results.resize_with(jobs.len(), || None);
+    std::thread::scope(|scope| {
+        // Each worker keeps its (job, result) pairs; they are put in place once, at the end.
+        let handles: Vec<_> = (0..grant.workers())
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        if cancelled() {
+                            return done;
+                        }
+                        let index = next.fetch_add(1, Ordering::SeqCst);
+                        let Some((_, file)) = jobs.get(index) else {
+                            return done;
+                        };
+                        done.push((index, hash(file)));
+                        finished.fetch_add(1, Ordering::SeqCst);
+                    }
+                })
+            })
+            .collect();
+        // Progress from the calling thread while the workers hash.
+        let mut reported = usize::MAX;
+        loop {
+            let done = finished.load(Ordering::SeqCst);
+            if done >= jobs.len() || cancelled() {
+                break;
+            }
+            if done != reported {
+                let current = next.load(Ordering::SeqCst).min(jobs.len() - 1);
+                progress(done, &jobs[current].1.to_string_lossy(), phase);
+                reported = done;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        for handle in handles {
+            let done = handle
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+            for (index, value) in done {
+                results[index] = value;
+            }
+        }
+    });
+    drop(grant);
+    if cancelled() {
+        return None;
+    }
+    Some(results)
+}
+
 /// Order the files of one duplicate group so the copy to keep comes first.
 ///
 /// The kept copy is the one in the most deliberate location: Pictures, then Documents, then
@@ -240,41 +593,53 @@ impl DuplicateFinder {
 /// stable. Every view that pre-selects redundant copies uses this order through
 /// [`redundant_copies`].
 pub fn order_by_keeper_preference(files: &mut [String]) {
+    use tuxmaid_linux::xdg::UserDir;
+    // The user's folders are resolved once and each file's key is read once, then the keys are
+    // sorted: the same order as comparing them pairwise, without reading the XDG configuration
+    // and both files' metadata on every comparison (which dominated a large search).
     let home = dirs_home();
+    let roots: Vec<(PathBuf, u8)> = home
+        .as_ref()
+        .map(|home| {
+            [
+                (UserDir::Pictures, "Pictures", 0u8),
+                (UserDir::Documents, "Documents", 1),
+                (UserDir::Desktop, "Desktop", 2),
+                (UserDir::Download, "Downloads", 4),
+            ]
+            .into_iter()
+            .map(|(dir, fallback, rank)| {
+                (
+                    tuxmaid_linux::xdg::user_dir(dir).unwrap_or_else(|| home.join(fallback)),
+                    rank,
+                )
+            })
+            .collect()
+        })
+        .unwrap_or_default();
     let rank = |path: &str| -> u8 {
-        let Some(home) = home.as_ref() else {
+        if home.is_none() {
             return 3;
-        };
-        let path = Path::new(path);
-        let under = |dir: tuxmaid_linux::xdg::UserDir, fallback: &str| {
-            let root = tuxmaid_linux::xdg::user_dir(dir).unwrap_or_else(|| home.join(fallback));
-            path.starts_with(root)
-        };
-        use tuxmaid_linux::xdg::UserDir;
-        if under(UserDir::Pictures, "Pictures") {
-            0
-        } else if under(UserDir::Documents, "Documents") {
-            1
-        } else if under(UserDir::Desktop, "Desktop") {
-            2
-        } else if under(UserDir::Download, "Downloads") {
-            4
-        } else {
-            3
         }
+        let path = Path::new(path);
+        roots
+            .iter()
+            .find(|(root, _)| path.starts_with(root))
+            .map_or(3, |(_, rank)| *rank)
     };
     let modified = |path: &str| {
         std::fs::symlink_metadata(path)
             .and_then(|meta| meta.modified())
             .unwrap_or(std::time::SystemTime::UNIX_EPOCH)
     };
-    files.sort_by(|a, b| {
-        rank(a)
-            .cmp(&rank(b))
-            .then_with(|| modified(a).cmp(&modified(b)))
-            .then_with(|| a.len().cmp(&b.len()))
-            .then_with(|| a.cmp(b))
-    });
+    let mut keyed: Vec<_> = files
+        .iter()
+        .map(|path| (rank(path), modified(path), path.len(), path.clone()))
+        .collect();
+    keyed.sort();
+    for (slot, (_, _, _, path)) in files.iter_mut().zip(keyed) {
+        *slot = path;
+    }
 }
 
 /// Every copy except the preferred one of each group, as a starting selection for review.
@@ -388,4 +753,54 @@ fn regular_file_metadata(path: &str) -> Option<std::fs::Metadata> {
         return None;
     }
     Some(meta)
+}
+
+#[cfg(test)]
+mod keeper_order_tests {
+    use super::*;
+    use std::time::{Duration, SystemTime};
+
+    /// The ordering before the keys were computed once: compare pairwise, reading metadata on
+    /// every comparison. For files outside the user's folders (rank 3 for all).
+    fn pairwise(files: &mut [String]) {
+        let modified = |path: &str| {
+            std::fs::symlink_metadata(path)
+                .and_then(|meta| meta.modified())
+                .unwrap_or(SystemTime::UNIX_EPOCH)
+        };
+        files.sort_by(|a, b| {
+            modified(a)
+                .cmp(&modified(b))
+                .then_with(|| a.len().cmp(&b.len()))
+                .then_with(|| a.cmp(b))
+        });
+    }
+
+    #[test]
+    fn keys_read_once_give_the_pairwise_order() {
+        let fixture = tempfile::tempdir().unwrap();
+        let mut files = Vec::new();
+        for i in 0..60u64 {
+            let dir = fixture.path().join("x".repeat((i % 5) as usize + 1));
+            std::fs::create_dir_all(&dir).unwrap();
+            let path = dir.join(format!("f{}", (i * 7919) % 61));
+            std::fs::write(&path, b"x").unwrap();
+            // Several files share a modification time, so length and text break ties.
+            let when = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000 + (i % 9) * 60);
+            std::fs::File::options()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_modified(when)
+                .unwrap();
+            files.push(path.to_string_lossy().to_string());
+        }
+        // Outside any XDG folder of a real home: every file ranks the same.
+        let mut expected = files.clone();
+        pairwise(&mut expected);
+        let mut got = files.clone();
+        got.reverse();
+        order_by_keeper_preference(&mut got);
+        assert_eq!(got, expected);
+    }
 }

@@ -920,6 +920,48 @@ fn run(args: &[String]) {
         "ignore" => ignore_backend(&root, threads, meta_on, &first),
         "stdpar" => stdpar_backend(&root, threads, meta_on, &first),
         "treemap-legacy" => treemap_backend(&root, 0, &first, &first_row, cancel),
+        "dups" | "dups-parallel" => {
+            std::env::set_var("HOME", root.parent().expect("parent"));
+            let start = Instant::now();
+            let phases = std::cell::RefCell::new(Vec::<(String, f64)>::new());
+            let mark = |phase: &str| {
+                let mut p = phases.borrow_mut();
+                if p.last().map(|(name, _)| name.as_str()) != Some(phase) {
+                    p.push((phase.to_string(), start.elapsed().as_secs_f64() * 1000.0));
+                }
+            };
+            let on_progress = |_: usize, _: &str, phase: tuxmaid_core::duplicates::DuplicatePhase| {
+                first.mark();
+                mark(&format!("{phase:?}"));
+            };
+            #[cfg(feature = "engine")]
+            let groups = tuxmaid_core::duplicates::DuplicateFinder::find_duplicates_with(
+                std::slice::from_ref(&root),
+                1,
+                cancel,
+                if backend == "dups-parallel" {
+                    tuxmaid_core::scan_engine::ScanBackend::Parallel { threads }
+                } else {
+                    tuxmaid_core::scan_engine::ScanBackend::Sequential
+                },
+                on_progress,
+            );
+            #[cfg(not(feature = "engine"))]
+            let groups = tuxmaid_core::duplicates::DuplicateFinder::find_duplicates(
+                std::slice::from_ref(&root),
+                1,
+                cancel,
+                on_progress,
+            );
+            eprintln!("PHASES {:?}", phases.borrow());
+            Found {
+                entries: groups.len() as u64,
+                files: groups.iter().map(|g| g.files.len() as u64).sum(),
+                logical_bytes: groups.iter().map(|g| g.size * (g.files.len() as u64 - 1)).sum(),
+                complete: true,
+                ..Found::default()
+            }
+        }
         "largefiles" | "largefiles-parallel" => {
             // Large & Old Files only scans below $HOME: the dataset's parent stands in for it.
             std::env::set_var("HOME", root.parent().expect("parent"));

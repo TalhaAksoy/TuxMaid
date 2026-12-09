@@ -1,0 +1,144 @@
+//! Duplicate Finder: the engine's discovery and the bounded hashing pool must give exactly the
+//! groups the sequential search gives, in a disposable home, for any worker count.
+#[path = "support/isolated_home.rs"]
+mod isolated_home;
+
+use std::fs;
+use std::os::unix::fs::symlink;
+use tuxmaid_core::duplicates::{DuplicateFinder, DuplicateGroup};
+use tuxmaid_core::scan_engine::ScanBackend;
+
+fn write(path: &std::path::Path, bytes: &[u8]) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, bytes).unwrap();
+}
+
+fn key(groups: &[DuplicateGroup]) -> Vec<(String, u64, Vec<String>)> {
+    groups
+        .iter()
+        .map(|g| (g.hash.clone(), g.size, g.files.clone()))
+        .collect()
+}
+
+#[test]
+fn the_engine_finds_exactly_the_sequential_groups() {
+    if !isolated_home::run_in_child("the_engine_finds_exactly_the_sequential_groups") {
+        return;
+    }
+    let home = isolated_home::home();
+    let docs = home.join("Documents");
+    // Real duplicate groups of several sizes, spread over directories.
+    for group in 0..40u32 {
+        let content: Vec<u8> = (0..(1000 + group * 137))
+            .map(|i| (i % 251) as u8 ^ group as u8)
+            .collect();
+        for copy in 0..(2 + group % 3) {
+            write(
+                &docs.join(format!("g{}/c{copy}/file-{group}.bin", group % 7)),
+                &content,
+            );
+        }
+    }
+    // Same size and same first 4 KiB, different afterwards: never a group.
+    let mut a = vec![7u8; 9000];
+    let mut b = a.clone();
+    a[8000] = 1;
+    b[8000] = 2;
+    write(&docs.join("prefix/a.bin"), &a);
+    write(&docs.join("prefix/b.bin"), &b);
+    // Hard links: one inode with three names is one candidate, not a group of its own.
+    write(&docs.join("links/original.bin"), &vec![9u8; 5000]);
+    fs::hard_link(
+        docs.join("links/original.bin"),
+        docs.join("links/second.bin"),
+    )
+    .unwrap();
+    fs::hard_link(
+        docs.join("links/original.bin"),
+        docs.join("links/third.bin"),
+    )
+    .unwrap();
+    write(&docs.join("links-copy/copy.bin"), &vec![9u8; 5000]);
+    // Skipped: a Git working tree, hidden and blocked names, symlinks.
+    write(&docs.join("project/.git/HEAD"), b"ref");
+    write(&docs.join("project/dup.bin"), &vec![5u8; 3000]);
+    write(&docs.join("elsewhere/dup.bin"), &vec![5u8; 3000]);
+    write(&docs.join(".hidden/dup.bin"), &vec![5u8; 3000]);
+    write(&docs.join("node_modules/dup.bin"), &vec![5u8; 3000]);
+    symlink(docs.join("g1"), docs.join("link-to-g1")).unwrap();
+    // Empty files are below every minimum.
+    write(&docs.join("empty/a"), b"");
+    write(&docs.join("empty/b"), b"");
+    let roots = vec![docs.clone(), home.join("missing")];
+
+    for min_size in [1u64, 2000, 6000] {
+        let expected = DuplicateFinder::find_duplicates_with(
+            &roots,
+            min_size,
+            None,
+            ScanBackend::Sequential,
+            |_, _, _| {},
+        );
+        if min_size == 1 {
+            assert!(
+                expected.len() >= 40,
+                "the fixture holds groups: {}",
+                expected.len()
+            );
+            let all: Vec<&String> = expected.iter().flat_map(|g| &g.files).collect();
+            assert!(
+                !all.iter().any(|f| f.contains("/prefix/")),
+                "same prefix is not a group"
+            );
+            assert!(
+                !all.iter().any(|f| f.contains("/project/")),
+                "a Git tree is skipped"
+            );
+            assert!(!all
+                .iter()
+                .any(|f| f.contains(".hidden") || f.contains("node_modules")));
+            let links = all.iter().filter(|f| f.contains("/links/")).count();
+            assert_eq!(links, 1, "one name per inode");
+        }
+        for threads in [1, 2, 4, 8] {
+            for _ in 0..3 {
+                let got = DuplicateFinder::find_duplicates_with(
+                    &roots,
+                    min_size,
+                    None,
+                    ScanBackend::Parallel { threads },
+                    |_, _, _| {},
+                );
+                assert_eq!(
+                    key(&got),
+                    key(&expected),
+                    "min {min_size}, {threads} workers"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_cancelled_parallel_search_returns_nothing() {
+    if !isolated_home::run_in_child("a_cancelled_parallel_search_returns_nothing") {
+        return;
+    }
+    let home = isolated_home::home();
+    for i in 0..300 {
+        write(
+            &home.join(format!("Documents/d{}/f{i}", i % 10)),
+            &vec![(i % 3) as u8; 20_000],
+        );
+    }
+    let token = tuxmaid_core::cancellation::CancellationToken::new();
+    token.cancel();
+    let got = DuplicateFinder::find_duplicates_with(
+        &[home.join("Documents")],
+        1,
+        Some(&token),
+        ScanBackend::Parallel { threads: 4 },
+        |_, _, _| {},
+    );
+    assert!(got.is_empty());
+}
