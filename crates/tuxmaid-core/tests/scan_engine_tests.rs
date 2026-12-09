@@ -86,7 +86,20 @@ fn unlock(root: &Path) {
     }
 }
 
+/// Flush the fixtures' filesystem before a measurement that is compared with another one. On
+/// Btrfs (a container's overlay upper layer, or TMPDIR on Btrfs) the allocated size a file reports
+/// changes for a moment while writeback of freshly written data runs, so two exact measurements
+/// of a just-written tree taken at different times may legitimately differ by a block. The
+/// comparison is between walks, not between moments.
+fn settle() {
+    let dir = fs::File::open(std::env::temp_dir()).expect("temporary directory");
+    use std::os::fd::AsRawFd;
+    // SAFETY: syncfs on a descriptor this function owns.
+    assert_eq!(unsafe { libc::syncfs(dir.as_raw_fd()) }, 0);
+}
+
 fn measure(listing: &DirectoryListing, backend: MeasureBackend) -> DirectoryListing {
+    settle();
     IncrementalAnalyzer::measure_sizes_with(listing, None, backend, |_, _| {}, |_| {})
         .expect("measurement")
 }
@@ -375,6 +388,7 @@ fn every_published_row_is_final_and_published_once() {
         .collect();
     for _ in 0..30 {
         let mut published: Vec<(PathBuf, u64, String)> = Vec::new();
+        settle();
         let got = IncrementalAnalyzer::measure_sizes_with(
             &listing,
             None,
@@ -485,9 +499,11 @@ fn the_parallel_size_of_counts_exactly_what_size_of_counts() {
     fs::create_dir_all(root.join("locked")).unwrap();
     write(&root.join("locked/x"), 9_999);
     fs::set_permissions(root.join("locked"), fs::Permissions::from_mode(0o000)).unwrap();
+    settle();
     let expected = tuxmaid_core::system::size_of(&root, None);
     for threads in [1, 2, 4, 8] {
         for _ in 0..10 {
+            settle();
             assert_eq!(
                 tuxmaid_core::system::size_of_parallel(&root, None, threads),
                 Some(expected),

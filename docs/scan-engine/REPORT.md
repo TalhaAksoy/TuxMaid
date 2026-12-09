@@ -4,6 +4,9 @@ Branch `feat/native-parallel-scan-engine` (experimental; not merged, not tagged,
 Baseline: `88c78e7` (the 0.1.0-beta.2 line). Raw results: [results/](results/); how to reproduce:
 [README](README.md); upstream research: [UPSTREAM](UPSTREAM.md).
 
+> **Phase 2** (budget, descriptor limits, memory, every module, the real window, exFAT/NTFS3):
+> [REPORT-PHASE2](REPORT-PHASE2.md). This file is the Phase 1 record and is not updated.
+
 ## Verdict
 
 **Engine: EXPERIMENTAL.** Every target that was measured was met, on this machine and in the
