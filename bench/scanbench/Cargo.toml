@@ -1,0 +1,27 @@
+[package]
+name = "scanbench"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Benchmark harness and dataset generator for TuxMaid's scanning engines (not shipped)."
+
+# Its own workspace: the comparison crates below never enter the product's lock file,
+# cargo-deny run or package builds.
+[workspace]
+
+[dependencies]
+tuxmaid-core = { path = "../../crates/tuxmaid-core" }
+libc = "0.2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+walkdir = "2.5"
+jwalk = "0.8"
+ignore = "0.4"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo"
+
+[features]
+engine = []

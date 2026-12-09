@@ -1,0 +1,683 @@
+//! scanbench — dataset generator and one-run-per-process benchmark harness for TuxMaid scanning.
+//!
+//!   scanbench gen  --out DIR --seed N --entries N [--max-bytes N]
+//!   scanbench run  --backend B --root DIR [--threads N] [--workload meta|enum] [--cancel-after-ms N]
+//!   scanbench exec -- PROGRAM ARGS...        (time an external reference tool)
+//!
+//! `run` prints one JSON object: what the walk found (counts, logical and allocated bytes, errors)
+//! and what it cost (wall time, time to first entry, CPU time, peak RSS, context switches, bytes
+//! read from storage, peak thread and descriptor counts). One process per run, so peak RSS and
+//! the counters describe that run only.
+//!
+//! Every backend applies the same policy: hidden names included, no ignore files, symbolic links
+//! never followed (counted as entries), the walk stays on the root's device, each inode's size is
+//! counted once (`meta`). Sizes use TuxMaid's own allocated-size rule.
+
+mod gen;
+
+use serde::Serialize;
+use std::collections::HashSet;
+use std::os::unix::fs::{FileTypeExt, MetadataExt};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+#[derive(Default, Serialize, Clone, Debug)]
+struct Found {
+    entries: u64,
+    files: u64,
+    dirs: u64,
+    symlinks: u64,
+    other: u64,
+    logical_bytes: u64,
+    allocated_bytes: u64,
+    errors: u64,
+    complete: bool,
+}
+
+impl Found {
+    fn add(&mut self, o: &Found) {
+        self.entries += o.entries;
+        self.files += o.files;
+        self.dirs += o.dirs;
+        self.symlinks += o.symlinks;
+        self.other += o.other;
+        self.logical_bytes += o.logical_bytes;
+        self.allocated_bytes += o.allocated_bytes;
+        self.errors += o.errors;
+    }
+}
+
+#[derive(Serialize)]
+struct Report {
+    backend: String,
+    workload: String,
+    threads: usize,
+    root: String,
+    found: Found,
+    wall_ms: f64,
+    first_entry_ms: Option<f64>,
+    cancel_latency_ms: Option<f64>,
+    user_cpu_ms: f64,
+    sys_cpu_ms: f64,
+    peak_rss_kib: i64,
+    voluntary_ctx: i64,
+    involuntary_ctx: i64,
+    read_bytes: u64,
+    peak_threads: u64,
+    peak_fds: u64,
+    entries_per_s: f64,
+}
+
+/// TuxMaid's allocated-size rule (`system::allocated_or_length`).
+fn allocated(blocks: u64, len: u64) -> u64 {
+    let a = blocks.saturating_mul(512);
+    if a > 0 {
+        a
+    } else {
+        len.min(4096)
+    }
+}
+
+/// Time of the first entry seen, shared by every backend.
+struct First {
+    start: Instant,
+    at_us: AtomicU64,
+}
+
+impl First {
+    fn mark(&self) {
+        if self.at_us.load(Ordering::Relaxed) == 0 {
+            let us = self.start.elapsed().as_micros().max(1) as u64;
+            let _ = self
+                .at_us
+                .compare_exchange(0, us, Ordering::Relaxed, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Classify one metadata record and add it (each inode's size once, through `seen`).
+fn account(f: &mut Found, meta: &std::fs::Metadata, seen: &mut HashSet<(u64, u64)>, meta_on: bool) {
+    f.entries += 1;
+    let ft = meta.file_type();
+    if ft.is_symlink() {
+        f.symlinks += 1;
+    } else if ft.is_dir() {
+        f.dirs += 1;
+    } else if ft.is_file() {
+        f.files += 1;
+        if meta_on && seen.insert((meta.dev(), meta.ino())) {
+            f.logical_bytes += meta.len();
+            f.allocated_bytes += allocated(meta.blocks(), meta.len());
+        }
+    } else {
+        f.other += 1;
+    }
+}
+
+fn walkdir_backend(root: &Path, meta_on: bool, first: &First) -> Found {
+    let mut f = Found::default();
+    let mut seen = HashSet::new();
+    for item in walkdir::WalkDir::new(root)
+        .min_depth(1)
+        .follow_links(false)
+        .same_file_system(true)
+    {
+        let entry = match item {
+            Ok(e) => e,
+            Err(_) => {
+                f.errors += 1;
+                continue;
+            }
+        };
+        first.mark();
+        if meta_on {
+            match entry.metadata() {
+                Ok(m) => account(&mut f, &m, &mut seen, true),
+                Err(_) => {
+                    f.errors += 1;
+                    f.entries += 1;
+                }
+            }
+        } else {
+            count_type(&mut f, entry.file_type());
+        }
+    }
+    f.complete = f.errors == 0;
+    f
+}
+
+fn count_type(f: &mut Found, ft: std::fs::FileType) {
+    f.entries += 1;
+    if ft.is_symlink() {
+        f.symlinks += 1;
+    } else if ft.is_dir() {
+        f.dirs += 1;
+    } else if ft.is_file() {
+        f.files += 1;
+    } else if ft.is_fifo() || ft.is_socket() || ft.is_block_device() || ft.is_char_device() {
+        f.other += 1;
+    } else {
+        f.other += 1;
+    }
+}
+
+fn jwalk_backend(root: &Path, threads: usize, meta_on: bool, first: &First) -> Found {
+    let root_dev = std::fs::symlink_metadata(root).map(|m| m.dev()).unwrap_or(0);
+    let mut f = Found::default();
+    let mut seen = HashSet::new();
+    let walk = jwalk::WalkDirGeneric::<((), ())>::new(root)
+        .skip_hidden(false)
+        .follow_links(false)
+        .min_depth(1)
+        .parallelism(jwalk::Parallelism::RayonNewPool(threads))
+        .process_read_dir(move |_, _, _, children| {
+            // Stay on the root's device, like every other backend.
+            for child in children.iter_mut().flatten() {
+                if child.file_type.is_dir() {
+                    match std::fs::symlink_metadata(child.path()) {
+                        Ok(m) if m.dev() != root_dev => child.read_children_path = None,
+                        _ => {}
+                    }
+                }
+            }
+        });
+    for item in walk {
+        let entry = match item {
+            Ok(e) => e,
+            Err(_) => {
+                f.errors += 1;
+                continue;
+            }
+        };
+        first.mark();
+        if meta_on {
+            match std::fs::symlink_metadata(entry.path()) {
+                Ok(m) => account(&mut f, &m, &mut seen, true),
+                Err(_) => {
+                    f.errors += 1;
+                    f.entries += 1;
+                }
+            }
+        } else {
+            count_type(&mut f, entry.file_type);
+        }
+        if entry.read_children_error.is_some() {
+            f.errors += 1;
+        }
+    }
+    f.complete = f.errors == 0;
+    f
+}
+
+fn ignore_backend(root: &Path, threads: usize, meta_on: bool, first: &First) -> Found {
+    let total = Arc::new(Mutex::new((Found::default(), HashSet::<(u64, u64)>::new())));
+    let walker = ignore::WalkBuilder::new(root)
+        .standard_filters(false)
+        .hidden(false)
+        .follow_links(false)
+        .same_file_system(true)
+        .threads(threads)
+        .build_parallel();
+    type Sizes = Arc<Mutex<std::collections::HashMap<(u64, u64), (u64, u64)>>>;
+    struct Local {
+        f: Found,
+        seen: HashSet<(u64, u64)>,
+        total: Arc<Mutex<(Found, HashSet<(u64, u64)>)>>,
+        buf: Vec<((u64, u64), (u64, u64))>,
+        sizes: Sizes,
+    }
+    impl Drop for Local {
+        fn drop(&mut self) {
+            self.sizes.lock().unwrap().extend(self.buf.drain(..));
+            // Thread-local results merged once; inode sets merged so each inode counts once.
+            let mut t = self.total.lock().unwrap();
+            t.0.entries += self.f.entries;
+            t.0.files += self.f.files;
+            t.0.dirs += self.f.dirs;
+            t.0.symlinks += self.f.symlinks;
+            t.0.other += self.f.other;
+            t.0.errors += self.f.errors;
+            for (key, _) in std::mem::take(&mut self.seen).into_iter().map(|k| (k, ())) {
+                let _ = t.1.insert(key);
+            }
+        }
+    }
+    // Sizes per inode are summed after the merge: (dev, ino) -> (logical, allocated), so an
+    // inode reached from two threads counts once.
+    let sizes: Sizes = Arc::new(Mutex::new(std::collections::HashMap::new()));
+    walker.run(|| {
+        let mut local = Local {
+            f: Found::default(),
+            seen: HashSet::new(),
+            total: total.clone(),
+            buf: Vec::new(),
+            sizes: sizes.clone(),
+        };
+        Box::new(move |item| {
+            let entry = match item {
+                Ok(e) => e,
+                Err(_) => {
+                    local.f.errors += 1;
+                    return ignore::WalkState::Continue;
+                }
+            };
+            if entry.depth() == 0 {
+                return ignore::WalkState::Continue;
+            }
+            first.mark();
+            if meta_on {
+                match entry.metadata() {
+                    Ok(m) => {
+                        let ft = m.file_type();
+                        local.f.entries += 1;
+                        if ft.is_symlink() {
+                            local.f.symlinks += 1;
+                        } else if ft.is_dir() {
+                            local.f.dirs += 1;
+                        } else if ft.is_file() {
+                            local.f.files += 1;
+                            if local.seen.insert((m.dev(), m.ino())) {
+                                local.buf.push((
+                                    (m.dev(), m.ino()),
+                                    (m.len(), allocated(m.blocks(), m.len())),
+                                ));
+                                if local.buf.len() >= 4096 {
+                                    let mut s = local.sizes.lock().unwrap();
+                                    s.extend(local.buf.drain(..));
+                                }
+                            }
+                        } else {
+                            local.f.other += 1;
+                        }
+                    }
+                    Err(_) => {
+                        local.f.errors += 1;
+                        local.f.entries += 1;
+                    }
+                }
+            } else if let Some(ft) = entry.file_type() {
+                count_type(&mut local.f, ft);
+            }
+            ignore::WalkState::Continue
+        })
+    });
+    // Every visitor (and its buffer) is dropped when `run` returns.
+    let t = Arc::try_unwrap(total).ok().unwrap().into_inner().unwrap();
+    let mut f = t.0;
+    let s = Arc::try_unwrap(sizes).ok().unwrap().into_inner().unwrap();
+    let _ = t.1;
+    for (_, (l, a)) in s {
+        f.logical_bytes += l;
+        f.allocated_bytes += a;
+    }
+    f.complete = f.errors == 0;
+    f
+}
+
+/// A plain parallel walk over `std::fs` by path: a shared stack of directories, scoped threads,
+/// thread-local counts merged at the end. The reference for "what std alone gives".
+fn stdpar_backend(root: &Path, threads: usize, meta_on: bool, first: &First) -> Found {
+    let root_dev = std::fs::symlink_metadata(root).map(|m| m.dev()).unwrap_or(0);
+    let queue = Mutex::new((vec![root.to_path_buf()], 0usize));
+    let cv = std::sync::Condvar::new();
+    let total = Mutex::new((Found::default(), std::collections::HashMap::<(u64, u64), (u64, u64)>::new()));
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| {
+                let mut f = Found::default();
+                let mut sizes = std::collections::HashMap::<(u64, u64), (u64, u64)>::new();
+                loop {
+                    let dir = {
+                        let mut q = queue.lock().unwrap();
+                        loop {
+                            if let Some(d) = q.0.pop() {
+                                q.1 += 1;
+                                break Some(d);
+                            }
+                            if q.1 == 0 {
+                                break None;
+                            }
+                            q = cv.wait(q).unwrap();
+                        }
+                    };
+                    let Some(dir) = dir else {
+                        cv.notify_all();
+                        break;
+                    };
+                    let mut subdirs = Vec::new();
+                    match std::fs::read_dir(&dir) {
+                        Ok(rd) => {
+                            for e in rd {
+                                let Ok(e) = e else {
+                                    f.errors += 1;
+                                    continue;
+                                };
+                                first.mark();
+                                let path = e.path();
+                                let m = match std::fs::symlink_metadata(&path) {
+                                    Ok(m) => m,
+                                    Err(_) => {
+                                        f.errors += 1;
+                                        f.entries += 1;
+                                        continue;
+                                    }
+                                };
+                                if meta_on {
+                                    count_type(&mut f, m.file_type());
+                                    if m.is_file() {
+                                        sizes.insert(
+                                            (m.dev(), m.ino()),
+                                            (m.len(), allocated(m.blocks(), m.len())),
+                                        );
+                                    }
+                                } else {
+                                    count_type(&mut f, m.file_type());
+                                }
+                                if m.is_dir() && m.dev() == root_dev {
+                                    subdirs.push(path);
+                                }
+                            }
+                        }
+                        Err(_) => f.errors += 1,
+                    }
+                    let mut q = queue.lock().unwrap();
+                    q.0.extend(subdirs);
+                    q.1 -= 1;
+                    drop(q);
+                    cv.notify_all();
+                }
+                let mut t = total.lock().unwrap();
+                t.0.add(&f);
+                t.1.extend(sizes);
+            });
+        }
+    });
+    let (mut f, sizes) = total.into_inner().unwrap();
+    for (_, (l, a)) in sizes {
+        f.logical_bytes += l;
+        f.allocated_bytes += a;
+    }
+    f.complete = f.errors == 0;
+    f
+}
+
+#[cfg(feature = "engine")]
+fn engine_backend(
+    root: &Path,
+    threads: usize,
+    meta_on: bool,
+    first: &First,
+    cancel: Option<&tuxmaid_core::cancellation::CancellationToken>,
+) -> Found {
+    // The engine walks rows; one row per immediate subdirectory gives the workers rows to start
+    // from, like the Treemap's listing does. The root's own files are counted here.
+    let root_dir = match tuxmaid_core::fs_ops::AnchoredDirectory::open(root) {
+        Ok(d) => d,
+        Err(_) => return Found::default(),
+    };
+    let mut f = Found::default();
+    let mut rows = Vec::new();
+    for name in root_dir.entry_names().unwrap_or_default() {
+        f.entries += 1;
+        match root_dir.entry(&name) {
+            Ok(m) if m.kind == tuxmaid_core::fs_ops::AnchoredEntryKind::Directory => {
+                f.dirs += 1;
+                rows.push(root.join(&name));
+            }
+            Ok(m) if m.kind == tuxmaid_core::fs_ops::AnchoredEntryKind::File => {
+                f.files += 1;
+                if meta_on {
+                    f.allocated_bytes += m.bytes;
+                }
+            }
+            Ok(m) if m.kind == tuxmaid_core::fs_ops::AnchoredEntryKind::Symlink => f.symlinks += 1,
+            Ok(_) => f.other += 1,
+            Err(_) => f.errors += 1,
+        }
+    }
+    first.mark();
+    match tuxmaid_core::scan_engine::scan_paths(&rows, threads, meta_on, cancel, |_, _| first.mark()) {
+        Ok(o) => {
+            f.entries += o.counts.entries;
+            f.files += o.counts.files;
+            f.dirs += o.counts.dirs;
+            f.symlinks += o.counts.symlinks;
+            f.other += o.counts.other;
+            f.allocated_bytes += o.totals.iter().map(|t| t.bytes).sum::<u64>();
+            f.errors += o.issues.len() as u64;
+            f.complete = f.errors == 0 && o.totals.iter().all(|t| t.complete);
+            f
+        }
+        Err(_) => Found::default(),
+    }
+}
+
+/// The Storage Treemap's own measurement: the immediate listing, then `measure_sizes`.
+fn treemap_backend(
+    root: &Path,
+    threads: usize,
+    first: &First,
+    cancel: Option<&tuxmaid_core::cancellation::CancellationToken>,
+) -> Found {
+    use tuxmaid_core::analyzer::IncrementalAnalyzer;
+    let _ = threads;
+    let listing = match IncrementalAnalyzer::list_immediate(root, cancel) {
+        Ok(l) => l,
+        Err(_) => return Found::default(),
+    };
+    first.mark();
+    #[cfg(feature = "engine")]
+    let result = if threads > 0 {
+        IncrementalAnalyzer::measure_sizes_with(
+            &listing,
+            cancel,
+            tuxmaid_core::analyzer::MeasureBackend::Parallel { threads },
+            |_, _| {},
+            |_| {},
+        )
+    } else {
+        IncrementalAnalyzer::measure_sizes(&listing, cancel, |_, _| {}, |_| {})
+    };
+    #[cfg(not(feature = "engine"))]
+    let result = IncrementalAnalyzer::measure_sizes(&listing, cancel, |_, _| {}, |_| {});
+    match result {
+        Ok(measured) => Found {
+            entries: measured.entries.len() as u64,
+            allocated_bytes: measured.entries.iter().map(|e| e.bytes).sum(),
+            errors: measured.issues.len() as u64,
+            complete: measured.complete
+                && measured.entries.iter().all(|e| {
+                    e.state == tuxmaid_core::analyzer::MeasurementState::Complete
+                }),
+            ..Found::default()
+        },
+        Err(_) => Found::default(),
+    }
+}
+
+fn read_proc_io() -> u64 {
+    std::fs::read_to_string("/proc/self/io")
+        .ok()
+        .and_then(|s| {
+            s.lines()
+                .find_map(|l| l.strip_prefix("read_bytes: ").map(|v| v.trim().parse().ok()))
+                .flatten()
+        })
+        .unwrap_or(0)
+}
+
+/// Samples the process's thread and descriptor counts every 2 ms while a run is going.
+fn sampler(stop: Arc<AtomicBool>) -> std::thread::JoinHandle<(u64, u64)> {
+    std::thread::spawn(move || {
+        let (mut threads, mut fds) = (0u64, 0u64);
+        while !stop.load(Ordering::Relaxed) {
+            if let Ok(s) = std::fs::read_to_string("/proc/self/status") {
+                if let Some(t) = s
+                    .lines()
+                    .find_map(|l| l.strip_prefix("Threads:").map(|v| v.trim().parse::<u64>().ok()))
+                    .flatten()
+                {
+                    // The sampler itself is not part of the run.
+                    threads = threads.max(t.saturating_sub(1));
+                }
+            }
+            if let Ok(rd) = std::fs::read_dir("/proc/self/fd") {
+                // The read_dir handle itself is one descriptor.
+                fds = fds.max((rd.count() as u64).saturating_sub(1));
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        (threads, fds)
+    })
+}
+
+fn rusage(who: i32) -> libc::rusage {
+    let mut r: libc::rusage = unsafe { std::mem::zeroed() };
+    unsafe { libc::getrusage(who, &mut r) };
+    r
+}
+
+fn ms(tv: libc::timeval) -> f64 {
+    tv.tv_sec as f64 * 1000.0 + tv.tv_usec as f64 / 1000.0
+}
+
+fn arg(args: &[String], name: &str) -> Option<String> {
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1).cloned())
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    match args.get(1).map(String::as_str) {
+        Some("gen") => {
+            let out = PathBuf::from(arg(&args, "--out").expect("--out"));
+            let seed = arg(&args, "--seed").map_or(42, |s| s.parse().unwrap());
+            let entries = arg(&args, "--entries").expect("--entries").parse().unwrap();
+            let max_bytes = arg(&args, "--max-bytes").map_or(8 << 30, |s| s.parse().unwrap());
+            let m = gen::generate(&out, seed, entries, &gen::Limits { max_bytes })
+                .unwrap_or_else(|e| {
+                    eprintln!("gen: {e}");
+                    std::process::exit(1)
+                });
+            println!("{}", serde_json::to_string(&m).unwrap());
+        }
+        Some("run") => run(&args),
+        Some("exec") => exec(&args),
+        _ => {
+            eprintln!("usage: scanbench gen|run|exec …");
+            std::process::exit(2);
+        }
+    }
+}
+
+fn run(args: &[String]) {
+    let backend = arg(args, "--backend").expect("--backend");
+    // The Treemap opens an absolute, normalized path one component at a time.
+    let root = std::fs::canonicalize(arg(args, "--root").expect("--root")).expect("root");
+    let threads: usize = arg(args, "--threads").map_or(8, |s| s.parse().unwrap());
+    let workload = arg(args, "--workload").unwrap_or_else(|| "meta".into());
+    let meta_on = workload == "meta";
+    let cancel_after = arg(args, "--cancel-after-ms").map(|s| s.parse::<u64>().unwrap());
+
+    let io_before = read_proc_io();
+    let stop = Arc::new(AtomicBool::new(false));
+    let sampler = sampler(stop.clone());
+    let token = tuxmaid_core::cancellation::CancellationToken::new();
+    let cancelled_at = Arc::new(Mutex::new(None::<Instant>));
+    if let Some(after) = cancel_after {
+        let token = token.clone();
+        let cancelled_at = cancelled_at.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(after));
+            *cancelled_at.lock().unwrap() = Some(Instant::now());
+            token.cancel();
+        });
+    }
+    let first = First {
+        start: Instant::now(),
+        at_us: AtomicU64::new(0),
+    };
+    let start = first.start;
+    let cancel = cancel_after.map(|_| &token);
+    let found = match backend.as_str() {
+        "walkdir" => walkdir_backend(&root, meta_on, &first),
+        "jwalk" => jwalk_backend(&root, threads, meta_on, &first),
+        "ignore" => ignore_backend(&root, threads, meta_on, &first),
+        "stdpar" => stdpar_backend(&root, threads, meta_on, &first),
+        "treemap-legacy" => treemap_backend(&root, 0, &first, cancel),
+        #[cfg(feature = "engine")]
+        "treemap-parallel" => treemap_backend(&root, threads, &first, cancel),
+        #[cfg(feature = "engine")]
+        "engine" => engine_backend(&root, threads, meta_on, &first, cancel),
+        other => {
+            eprintln!("unknown backend {other}");
+            std::process::exit(2);
+        }
+    };
+    let end = Instant::now();
+    let wall = end - start;
+    stop.store(true, Ordering::Relaxed);
+    let (peak_threads, peak_fds) = sampler.join().unwrap();
+    let r = rusage(libc::RUSAGE_SELF);
+    let cancel_latency_ms = cancelled_at
+        .lock()
+        .unwrap()
+        .map(|at| end.saturating_duration_since(at).as_secs_f64() * 1000.0);
+    let first_us = first.at_us.load(Ordering::Relaxed);
+    let report = Report {
+        backend,
+        workload,
+        threads,
+        root: root.display().to_string(),
+        entries_per_s: found.entries as f64 / wall.as_secs_f64(),
+        found,
+        wall_ms: wall.as_secs_f64() * 1000.0,
+        first_entry_ms: (first_us > 0).then(|| first_us as f64 / 1000.0),
+        cancel_latency_ms,
+        user_cpu_ms: ms(r.ru_utime),
+        sys_cpu_ms: ms(r.ru_stime),
+        peak_rss_kib: r.ru_maxrss,
+        voluntary_ctx: r.ru_nvcsw,
+        involuntary_ctx: r.ru_nivcsw,
+        read_bytes: read_proc_io().saturating_sub(io_before),
+        peak_threads,
+        peak_fds,
+    };
+    println!("{}", serde_json::to_string(&report).unwrap());
+}
+
+/// Run an external reference tool (fd, find, du) and report its wall time and resource use.
+fn exec(args: &[String]) {
+    let pos = args.iter().position(|a| a == "--").expect("exec -- PROGRAM …");
+    let cmd = &args[pos + 1..];
+    let start = Instant::now();
+    let child = std::process::Command::new(&cmd[0])
+        .args(&cmd[1..])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("spawn");
+    let pid = child.id() as i32;
+    let out = child.wait_with_output().expect("wait");
+    let wall = start.elapsed();
+    let r = rusage(libc::RUSAGE_CHILDREN);
+    let _ = pid;
+    let lines = out.stdout.split(|b| *b == b'\n').filter(|l| !l.is_empty()).count();
+    println!(
+        "{}",
+        serde_json::json!({
+            "backend": cmd.join(" "),
+            "wall_ms": wall.as_secs_f64() * 1000.0,
+            "output_lines": lines,
+            "user_cpu_ms": ms(r.ru_utime),
+            "sys_cpu_ms": ms(r.ru_stime),
+            "peak_rss_kib": r.ru_maxrss,
+            "voluntary_ctx": r.ru_nvcsw,
+            "involuntary_ctx": r.ru_nivcsw,
+            "exit": out.status.code(),
+        })
+    );
+}
