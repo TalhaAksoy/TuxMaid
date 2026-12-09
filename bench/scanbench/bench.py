@@ -24,6 +24,8 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 BINARIES = {
     "OLD": os.path.join(ROOT, "build", "scanbench-baseline-88c78e7"),
     "NEW": os.path.join(HERE, "target", "release", "scanbench"),
+    # The engine reading directories through dup + fdopendir instead of getdents64 (A/B only).
+    "STREAM": os.path.join(ROOT, "build", "scanbench-stream"),
 }
 EXTERNAL = {
     # Equivalent policy: hidden included, no ignore files, no symlink following, one filesystem.

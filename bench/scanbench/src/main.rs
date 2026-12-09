@@ -557,7 +557,8 @@ fn main() {
             let seed = arg(&args, "--seed").map_or(42, |s| s.parse().unwrap());
             let entries = arg(&args, "--entries").expect("--entries").parse().unwrap();
             let max_bytes = arg(&args, "--max-bytes").map_or(8 << 30, |s| s.parse().unwrap());
-            let m = gen::generate(&out, seed, entries, &gen::Limits { max_bytes })
+            let plain = args.iter().any(|a| a == "--plain");
+            let m = gen::generate(&out, seed, entries, &gen::Limits { max_bytes, plain })
                 .unwrap_or_else(|e| {
                     eprintln!("gen: {e}");
                     std::process::exit(1)
@@ -566,6 +567,8 @@ fn main() {
         }
         Some("run") => run(&args),
         Some("exec") => exec(&args),
+        #[cfg(feature = "engine")]
+        Some("parity") => parity(&args),
         _ => {
             eprintln!("usage: scanbench gen|run|exec …");
             std::process::exit(2);
@@ -647,6 +650,98 @@ fn run(args: &[String]) {
         peak_fds,
     };
     println!("{}", serde_json::to_string(&report).unwrap());
+}
+
+/// Measure `--root` with the sequential Treemap walk and then, `--repeat` times for each worker
+/// count in `--threads`, with the parallel one; every row (path, bytes, state), the sorted issues
+/// and the completeness must be identical. Prints one JSON line; exits 1 on any difference.
+#[cfg(feature = "engine")]
+fn parity(args: &[String]) {
+    use tuxmaid_core::analyzer::{IncrementalAnalyzer, MeasureBackend};
+    let given = arg(args, "--root").expect("--root");
+    let root = match std::fs::canonicalize(&given) {
+        Ok(root) => root,
+        Err(error) => {
+            println!("{}", serde_json::json!({"root": given, "error": error.to_string(), "result": "ERROR"}));
+            std::process::exit(2);
+        }
+    };
+    let threads: Vec<usize> = arg(args, "--threads")
+        .unwrap_or_else(|| "1,2,4,8".into())
+        .split(',')
+        .map(|t| t.parse().unwrap())
+        .collect();
+    let repeat: usize = arg(args, "--repeat").map_or(5, |s| s.parse().unwrap());
+    let listing = match IncrementalAnalyzer::list_immediate(&root, None) {
+        Ok(listing) => listing,
+        Err(error) => {
+            println!("{}", serde_json::json!({"root": root.display().to_string(), "error": error, "result": "ERROR"}));
+            std::process::exit(2);
+        }
+    };
+    let snapshot = |l: &tuxmaid_core::analyzer::DirectoryListing| {
+        let mut rows: Vec<_> = l
+            .entries
+            .iter()
+            .map(|e| (e.path.clone(), e.bytes, format!("{:?}", e.state)))
+            .collect();
+        rows.sort();
+        let mut issues = l.issues.clone();
+        issues.sort();
+        (rows, issues, l.complete)
+    };
+    let sequential = IncrementalAnalyzer::measure_sizes_with(
+        &listing,
+        None,
+        MeasureBackend::Sequential,
+        |_, _| {},
+        |_| {},
+    );
+    let mut mismatches = Vec::new();
+    let mut runs = 0;
+    let expected = sequential.as_ref().map(snapshot);
+    for t in &threads {
+        for _ in 0..repeat {
+            runs += 1;
+            let got = IncrementalAnalyzer::measure_sizes_with(
+                &listing,
+                None,
+                MeasureBackend::Parallel { threads: *t },
+                |_, _| {},
+                |_| {},
+            );
+            let got = got.as_ref().map(snapshot);
+            if got != expected {
+                mismatches.push(format!("{t} workers: {:?}", got.as_ref().err()));
+            }
+        }
+    }
+    let (rows, issues, complete, bytes) = match &expected {
+        Ok((rows, issues, complete)) => (
+            rows.len(),
+            issues.len(),
+            *complete,
+            rows.iter().map(|r| r.1).sum::<u64>(),
+        ),
+        Err(_) => (0, 0, false, 0),
+    };
+    println!(
+        "{}",
+        serde_json::json!({
+            "root": root.display().to_string(),
+            "sequential_error": expected.as_ref().err(),
+            "rows": rows,
+            "issues": issues,
+            "complete": complete,
+            "bytes": bytes,
+            "parallel_runs": runs,
+            "mismatches": mismatches,
+            "result": if mismatches.is_empty() { "PASS" } else { "FAIL" },
+        })
+    );
+    if !mismatches.is_empty() {
+        std::process::exit(1);
+    }
 }
 
 /// Run an external reference tool (fd, find, du) and report its wall time and resource use.

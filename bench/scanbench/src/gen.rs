@@ -63,6 +63,9 @@ pub struct Manifest {
 
 pub struct Limits {
     pub max_bytes: u64,
+    /// Only directories and regular files (FAT, exFAT and NTFS have no symlinks, FIFOs, sockets
+    /// or Unix permissions; non-UTF-8 names are refused there too).
+    pub plain: bool,
 }
 
 struct Gen<'a> {
@@ -299,7 +302,9 @@ pub fn generate(out: &Path, seed: u64, entries: u64, limits: &Limits) -> std::io
     };
 
     let before = g.m.entries;
-    g.special(out)?;
+    if !limits.plain {
+        g.special(out)?;
+    }
     record(&mut g, "special", before);
 
     // Shares of the remaining budget for each shape; the deep chain, the hard links and the large
@@ -329,7 +334,9 @@ pub fn generate(out: &Path, seed: u64, entries: u64, limits: &Limits) -> std::io
     record(&mut g, "deep", before);
 
     let before = g.m.entries;
-    g.hardlinks(out)?;
+    if !limits.plain {
+        g.hardlinks(out)?;
+    }
     record(&mut g, "hardlinks", before);
 
     // Whatever is left of the budget: a few large files.

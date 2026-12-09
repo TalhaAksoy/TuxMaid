@@ -629,7 +629,8 @@ fn walk_directory(shared: &Shared<'_>, local: &mut Local, task: Task, row_bytes:
         shared.stop.store(true, Ordering::SeqCst);
         return;
     }
-    let names = match dir.typed_entry_names_cancellable(shared.cancellation) {
+    // Every directory the walk reads was opened by the walk and is read once.
+    let names = match dir.read_fresh_typed_entries(shared.cancellation) {
         Ok(names) => names,
         Err(error) => {
             if shared.cancelled() {

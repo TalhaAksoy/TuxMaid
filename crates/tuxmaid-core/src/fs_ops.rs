@@ -397,6 +397,41 @@ pub enum EntryTypeHint {
     Unknown,
 }
 
+/// Decode the `linux_dirent64` records `getdents64` wrote: `d_ino` (8 bytes), `d_off` (8),
+/// `d_reclen` (2), `d_type` (1), then the NUL-terminated name. Every length is checked against the
+/// bytes actually returned; a malformed record is an error, never a guess.
+fn parse_dirents(bytes: &[u8], names: &mut Vec<(OsString, EntryTypeHint)>) -> io::Result<()> {
+    const NAME_OFFSET: usize = 19;
+    let malformed = || io::Error::new(io::ErrorKind::InvalidData, "malformed directory record");
+    let mut at = 0;
+    while at < bytes.len() {
+        let header = bytes.get(at..at + NAME_OFFSET).ok_or_else(malformed)?;
+        let record_length = u16::from_ne_bytes([header[16], header[17]]) as usize;
+        if record_length < NAME_OFFSET + 1 {
+            return Err(malformed());
+        }
+        let record = bytes.get(at..at + record_length).ok_or_else(malformed)?;
+        let name_field = &record[NAME_OFFSET..];
+        let end = name_field
+            .iter()
+            .position(|byte| *byte == 0)
+            .ok_or_else(malformed)?;
+        let name = &name_field[..end];
+        if name != b"." && name != b".." {
+            let hint = match record[18] {
+                libc::DT_DIR => EntryTypeHint::Directory,
+                libc::DT_REG => EntryTypeHint::File,
+                libc::DT_LNK => EntryTypeHint::Symlink,
+                libc::DT_UNKNOWN => EntryTypeHint::Unknown,
+                _ => EntryTypeHint::Other,
+            };
+            names.push((OsString::from_vec(name.to_vec()), hint));
+        }
+        at += record_length;
+    }
+    Ok(())
+}
+
 /// [`next_entry_name`] with the entry's `d_type`.
 fn next_typed_entry(stream: *mut libc::DIR) -> io::Result<Option<(Vec<u8>, EntryTypeHint)>> {
     clear_errno();
@@ -570,6 +605,48 @@ impl AnchoredDirectory {
             names.push((OsString::from_vec(bytes), kind));
         }
         Ok(names)
+    }
+
+    /// [`Self::typed_entry_names_cancellable`] read straight from this descriptor with
+    /// `getdents64`, without the `dup` + `fdopendir` + `closedir` a directory stream costs.
+    ///
+    /// It reads from the descriptor's current position, so it is only for a descriptor that was
+    /// just opened and is enumerated once (the parallel walk opens every directory it reads).
+    /// A failure part-way through is an error, never a short list.
+    pub fn read_fresh_typed_entries(
+        &self,
+        cancellation: Option<&CancellationToken>,
+    ) -> io::Result<Vec<(OsString, EntryTypeHint)>> {
+        let mut names = Vec::new();
+        // u64 elements keep the buffer 8-byte aligned, as getdents64 records are.
+        let mut buffer = vec![0u64; 4096];
+        loop {
+            if cancellation.is_some_and(CancellationToken::is_cancelled) {
+                return Err(cancelled_enumeration());
+            }
+            let length = buffer.len() * std::mem::size_of::<u64>();
+            // SAFETY: the pointer and length describe `buffer`, which outlives the call; the
+            // kernel writes at most `length` bytes and returns how many it wrote.
+            let read = unsafe {
+                libc::syscall(
+                    libc::SYS_getdents64,
+                    self.guard.fd(),
+                    buffer.as_mut_ptr(),
+                    length,
+                )
+            };
+            if read < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            if read == 0 {
+                return Ok(names);
+            }
+            // SAFETY: the kernel initialized the first `read` bytes of the u64 buffer; viewing
+            // them as bytes is valid for any bit pattern.
+            let bytes =
+                unsafe { std::slice::from_raw_parts(buffer.as_ptr().cast::<u8>(), read as usize) };
+            parse_dirents(bytes, &mut names)?;
+        }
     }
 
     /// Metadata of one entry of this directory, without following a final symbolic link.
@@ -2423,5 +2500,98 @@ mod reviewed_object_tests {
         let decoy = EntryIdentity::at(dir.fd(), &CString::new("decoy").unwrap()).unwrap();
         assert!(require_same_object(&reviewed, same).is_ok());
         assert!(require_same_object(&reviewed, decoy).is_err());
+    }
+}
+
+#[cfg(test)]
+mod dirent_tests {
+    use super::*;
+
+    /// One `linux_dirent64` record, padded to 8 bytes like the kernel's.
+    fn record(name: &[u8], d_type: u8) -> Vec<u8> {
+        let mut r = Vec::new();
+        r.extend_from_slice(&7u64.to_ne_bytes());
+        r.extend_from_slice(&0i64.to_ne_bytes());
+        let length = (19 + name.len() + 1).div_ceil(8) * 8;
+        r.extend_from_slice(&(length as u16).to_ne_bytes());
+        r.push(d_type);
+        r.extend_from_slice(name);
+        r.resize(length, 0);
+        r
+    }
+
+    #[test]
+    fn records_decode_with_their_types_and_exact_names() {
+        let mut bytes = record(b".", libc::DT_DIR);
+        bytes.extend(record(b"..", libc::DT_DIR));
+        bytes.extend(record(b"dir", libc::DT_DIR));
+        bytes.extend(record(b"file", libc::DT_REG));
+        bytes.extend(record(b"link", libc::DT_LNK));
+        bytes.extend(record(b"fifo", libc::DT_FIFO));
+        bytes.extend(record(b"unknown-\xff", libc::DT_UNKNOWN));
+        let mut names = Vec::new();
+        parse_dirents(&bytes, &mut names).unwrap();
+        let got: Vec<_> = names
+            .iter()
+            .map(|(n, h)| (n.as_bytes().to_vec(), *h))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (b"dir".to_vec(), EntryTypeHint::Directory),
+                (b"file".to_vec(), EntryTypeHint::File),
+                (b"link".to_vec(), EntryTypeHint::Symlink),
+                (b"fifo".to_vec(), EntryTypeHint::Other),
+                (b"unknown-\xff".to_vec(), EntryTypeHint::Unknown),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_malformed_record_is_an_error_never_a_guess() {
+        let good = record(b"name", libc::DT_REG);
+        // Cut inside the header, inside the record, a record length too small or past the end,
+        // and a name without its terminating NUL.
+        let mut too_small = good.clone();
+        too_small[16..18].copy_from_slice(&3u16.to_ne_bytes());
+        let mut too_long = good.clone();
+        too_long[16..18].copy_from_slice(&4096u16.to_ne_bytes());
+        let mut no_nul = record(b"abcde", libc::DT_REG);
+        let len = no_nul.len();
+        for byte in &mut no_nul[19..len] {
+            *byte = b'x';
+        }
+        for bad in [
+            &good[..10],
+            &good[..good.len() - 1],
+            &too_small,
+            &too_long,
+            &no_nul,
+        ] {
+            let mut names = Vec::new();
+            assert!(parse_dirents(bad, &mut names).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_fresh_descriptor_reads_every_name_of_a_large_directory() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(fixture.path()).unwrap();
+        // More names than one 32 KiB getdents64 buffer holds.
+        let count = 5000;
+        for i in 0..count {
+            std::fs::write(root.join(format!("entry-with-a-longish-name-{i:05}")), b"").unwrap();
+        }
+        std::fs::create_dir(root.join("sub")).unwrap();
+        let dir = AnchoredDirectory::open(&root).unwrap();
+        let mut fresh = dir.read_fresh_typed_entries(None).unwrap();
+        let mut streamed = AnchoredDirectory::open(&root)
+            .unwrap()
+            .typed_entry_names_cancellable(None)
+            .unwrap();
+        fresh.sort_by(|a, b| a.0.cmp(&b.0));
+        streamed.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(fresh.len(), count + 1);
+        assert_eq!(fresh, streamed);
     }
 }
