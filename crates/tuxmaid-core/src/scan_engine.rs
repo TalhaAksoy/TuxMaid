@@ -119,10 +119,15 @@ impl Drop for WorkerPermit<'_> {
     }
 }
 
-/// The default worker count: chosen from measurements (docs/scan-engine), at most the machine's
-/// parallelism.
+/// The default worker count: at most 8, and one core left for the interface. Measured on 1M
+/// entries (docs/scan-engine/REPORT.md): 8 workers take 217 ms, 20 take 169 ms for 77 % more
+/// system CPU, so more than 8 buys little.
 pub fn default_workers() -> usize {
-    budget_total().min(8)
+    default_workers_for(budget_total())
+}
+
+fn default_workers_for(cores: usize) -> usize {
+    cores.saturating_sub(1).clamp(1, 8)
 }
 
 /// Why a row was not walked at all (its issue says which entry and why).
@@ -867,6 +872,15 @@ mod tests {
         assert_eq!(third.workers(), 1, "a scan always gets one worker");
         drop((first, second, third));
         assert_eq!(budget.acquire(6).workers(), 6, "every permit came back");
+    }
+
+    #[test]
+    fn the_default_leaves_a_core_for_the_interface() {
+        assert_eq!(default_workers_for(1), 1);
+        assert_eq!(default_workers_for(2), 1);
+        assert_eq!(default_workers_for(4), 3);
+        assert_eq!(default_workers_for(9), 8);
+        assert_eq!(default_workers_for(20), 8);
     }
 
     #[test]

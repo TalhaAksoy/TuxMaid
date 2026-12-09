@@ -58,6 +58,8 @@ struct Report {
     found: Found,
     wall_ms: f64,
     first_entry_ms: Option<f64>,
+    /// Treemap only: when the first measured row reached the caller (progress callback).
+    first_row_ms: Option<f64>,
     cancel_latency_ms: Option<f64>,
     user_cpu_ms: f64,
     sys_cpu_ms: f64,
@@ -459,6 +461,7 @@ fn treemap_backend(
     root: &Path,
     threads: usize,
     first: &First,
+    first_row: &First,
     cancel: Option<&tuxmaid_core::cancellation::CancellationToken>,
 ) -> Found {
     use tuxmaid_core::analyzer::IncrementalAnalyzer;
@@ -474,14 +477,15 @@ fn treemap_backend(
             &listing,
             cancel,
             tuxmaid_core::analyzer::MeasureBackend::Parallel { threads },
-            |_, _| {},
+            |_, _| first_row.mark(),
             |_| {},
         )
     } else {
-        IncrementalAnalyzer::measure_sizes(&listing, cancel, |_, _| {}, |_| {})
+        IncrementalAnalyzer::measure_sizes(&listing, cancel, |_, _| first_row.mark(), |_| {})
     };
     #[cfg(not(feature = "engine"))]
-    let result = IncrementalAnalyzer::measure_sizes(&listing, cancel, |_, _| {}, |_| {});
+    let result =
+        IncrementalAnalyzer::measure_sizes(&listing, cancel, |_, _| first_row.mark(), |_| {});
     match result {
         Ok(measured) => Found {
             entries: measured.entries.len() as u64,
@@ -604,15 +608,19 @@ fn run(args: &[String]) {
         at_us: AtomicU64::new(0),
     };
     let start = first.start;
+    let first_row = First {
+        start,
+        at_us: AtomicU64::new(0),
+    };
     let cancel = cancel_after.map(|_| &token);
     let found = match backend.as_str() {
         "walkdir" => walkdir_backend(&root, meta_on, &first),
         "jwalk" => jwalk_backend(&root, threads, meta_on, &first),
         "ignore" => ignore_backend(&root, threads, meta_on, &first),
         "stdpar" => stdpar_backend(&root, threads, meta_on, &first),
-        "treemap-legacy" => treemap_backend(&root, 0, &first, cancel),
+        "treemap-legacy" => treemap_backend(&root, 0, &first, &first_row, cancel),
         #[cfg(feature = "engine")]
-        "treemap-parallel" => treemap_backend(&root, threads, &first, cancel),
+        "treemap-parallel" => treemap_backend(&root, threads, &first, &first_row, cancel),
         #[cfg(feature = "engine")]
         "engine" => engine_backend(&root, threads, meta_on, &first, cancel),
         other => {
@@ -639,6 +647,10 @@ fn run(args: &[String]) {
         found,
         wall_ms: wall.as_secs_f64() * 1000.0,
         first_entry_ms: (first_us > 0).then(|| first_us as f64 / 1000.0),
+        first_row_ms: {
+            let us = first_row.at_us.load(Ordering::Relaxed);
+            (us > 0).then(|| us as f64 / 1000.0)
+        },
         cancel_latency_ms,
         user_cpu_ms: ms(r.ru_utime),
         sys_cpu_ms: ms(r.ru_stime),

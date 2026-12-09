@@ -1,0 +1,58 @@
+{
+  "seed": 42,
+  "entries_requested": 5000000,
+  "entries": 4999984,
+  "files": 4203259,
+  "dirs": 796461,
+  "symlinks": 6,
+  "fifos": 1,
+  "sockets": 1,
+  "hardlinks": 256,
+  "logical_bytes": 8499521056,
+  "logical_bytes_all_names": 8500074472,
+  "sparse_files": 2,
+  "unreadable_dirs": 1,
+  "non_utf8_names": 2,
+  "sections": [
+    [
+      "special",
+      21
+    ],
+    [
+      "cache",
+      1249880
+    ],
+    [
+      "node_modules",
+      999904
+    ],
+    [
+      "target",
+      749928
+    ],
+    [
+      "wide",
+      749928
+    ],
+    [
+      "unbalanced",
+      749928
+    ],
+    [
+      ".hidden-tree",
+      499952
+    ],
+    [
+      "deep",
+      181
+    ],
+    [
+      "hardlinks",
+      257
+    ],
+    [
+      "large",
+      5
+    ]
+  ]
+}

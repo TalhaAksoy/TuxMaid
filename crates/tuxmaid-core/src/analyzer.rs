@@ -1012,18 +1012,27 @@ impl MeasureBackend {
     /// The walk the application uses: the default below, unless `TUXMAID_SCAN_ENGINE` says
     /// `sequential` or `parallel` (a rollback switch for testers, not a user setting).
     pub fn for_application() -> Self {
-        match std::env::var("TUXMAID_SCAN_ENGINE").as_deref() {
-            Ok("sequential") => Self::Sequential,
-            Ok("parallel") => Self::Parallel {
+        Self::from_setting(std::env::var("TUXMAID_SCAN_ENGINE").ok().as_deref())
+    }
+
+    /// The walk a `TUXMAID_SCAN_ENGINE` value selects; anything else is the default.
+    pub fn from_setting(setting: Option<&str>) -> Self {
+        match setting {
+            Some("sequential") => Self::Sequential,
+            Some("parallel") => Self::Parallel {
                 threads: crate::scan_engine::default_workers(),
             },
             _ => Self::application_default(),
         }
     }
 
-    /// The default walk of the Storage Treemap.
+    /// The default walk of the Storage Treemap: the parallel engine, which met every acceptance
+    /// target (docs/scan-engine/REPORT.md). `TUXMAID_SCAN_ENGINE=sequential` restores the
+    /// sequential walk without a rebuild.
     pub fn application_default() -> Self {
-        Self::Sequential
+        Self::Parallel {
+            threads: crate::scan_engine::default_workers(),
+        }
     }
 }
 
@@ -1321,6 +1330,24 @@ mod tests {
             MeasureBackend::Sequential
         };
         IncrementalAnalyzer::measure_sizes_with(listing, cancellation, backend, progress, publish)
+    }
+
+    #[test]
+    fn the_rollback_switch_selects_either_walk() {
+        assert_eq!(
+            MeasureBackend::from_setting(Some("sequential")),
+            MeasureBackend::Sequential
+        );
+        assert!(matches!(
+            MeasureBackend::from_setting(Some("parallel")),
+            MeasureBackend::Parallel { threads } if threads >= 1
+        ));
+        for other in [None, Some(""), Some("fast"), Some("PARALLEL")] {
+            assert_eq!(
+                MeasureBackend::from_setting(other),
+                MeasureBackend::application_default()
+            );
+        }
     }
 
     fn in_parallel(test: fn()) {

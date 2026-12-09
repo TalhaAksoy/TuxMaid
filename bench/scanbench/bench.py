@@ -102,7 +102,7 @@ def summary(args):
         alloc = sorted({r.get("found", {}).get("allocated_bytes") for r in ok})
         complete = sorted({str(r.get("found", {}).get("complete")) for r in ok})
         p95 = f"{pct(wall, 0.95):.1f}" if len(wall) >= 20 else "n<20"
-        first = med("first_entry_ms")
+        first = med("first_row_ms") if any(r.get("first_row_ms") for r in ok) else med("first_entry_ms")
         cancel = med("cancel_latency_ms")
         eps = med("entries_per_s")
         print(f"| {dataset} | {case} | {len(runs)} | {failed} | {statistics.median(wall):.1f} | "
