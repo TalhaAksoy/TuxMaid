@@ -167,6 +167,20 @@ noise in every module (Duplicate Finder is faster sequentially because of the ke
 - Destructive execution is unchanged: every module still revalidates at execution and never
   trusts scan results.
 
+### A flaky comparison found by the distribution containers
+
+The Ubuntu 24.04 and 22.04 containers failed two engine tests: a parallel total one block
+(4096 B) above the sequential one. Reproduced in an Arch container (25 of 40 runs) and on the host
+with `TMPDIR` on Btrfs (19 of 20); never on tmpfs. It is not an engine fault: two *sequential*
+measurements disagree the same way (the limit-128 case); at one moment the engine's per-file view
+(path, inode, bytes, links) equals a plain std walk exactly; each test alone never fails. A freshly
+written file's allocated size reads differently for a moment while the kernel writes it back
+(Btrfs, also as a container's overlay upper layer), so two measurements taken at different times
+can differ. The tests now flush the fixture filesystem (`syncfs`) before each compared
+measurement: 0 of 20 failures on Btrfs and 0 of 20 in the container. For users this means an
+allocated size of files written seconds ago can change by a block between two scans, with either
+backend.
+
 ## 8. Btrfs
 
 Unchanged: subvolumes and snapshots have their own device; the Treemap does not enter them (the
@@ -188,7 +202,26 @@ the perf example skipped the root refusal (added); VM runner session validation.
 
 ## 10. Verification matrix
 
-PENDING-MATRIX
+Final branch commit for code: `e2e11df` (later commits change only this report).
+
+| Category | Total | Pass | Fail | Blocked / not tested |
+|---|---|---|---|---|
+| `cargo fmt --check`, `clippy --workspace --all-targets --locked -D warnings`, `build --release --locked` | 3 | 3 | 0 | – |
+| Workspace tests, `TUXMAID_SCAN_ENGINE` unset / `=sequential` / `=parallel` | 3 × 665 | 3 × 628 | 0 | 37 ignored each (as on main) |
+| Isolated (bubblewrap: read-only host, empty /home) | 665 | 628 | 0 | 37 ignored |
+| Distribution containers (Ubuntu 24.04, 22.04, Debian 12, Fedora, openSUSE Tumbleweed, Leap 15.6, Arch): build, tests, package inventory | 7 | 7 | 0 | – (an earlier run on `a02a144` failed Ubuntu 24.04/22.04: the Btrfs writeback flake above, fixed in `e2e11df`) |
+| Packages built from the branch (deb, rpm, Arch, AppImage, archive) | 5 | 5 | 0 | – |
+| Package lifecycle in containers (install, launch, upgrade, uninstall) | 8 | 8 | 0 | – |
+| Filesystem VM, engine parity (ext4, Btrfs, XFS, Btrfs subvolumes/snapshots/reflinks, inside a subvolume, bind mounts + tmpfs inside, tmpfs, OverlayFS, vfat, **exFAT, NTFS3**) | 11 | 11 | 0 | 0 (exFAT/NTFS3 blocker resolved: tools fetched in an unprivileged container, installed only in the guest) |
+| Filesystem VM, module parity (Large & Old Files, Duplicate Finder digests, size_of bytes) on ext4, Btrfs, XFS, vfat, exFAT, NTFS3 | 18 | 18 | 0 | – |
+| Filesystem VM, walks under concurrent changes | 20 | 20 | 0 | – |
+| Desktop VMs, real window (Ubuntu GNOME 46, Arch Plasma 6.8.4; Wayland) | 2 | 2 ran | – | X11, Fedora desktop VM not run for the branch |
+| Storage: NVMe (host, VM images on NVMe) | measured | | | SATA SSD, HDD: **NOT TESTED** (no such device) |
+| CI (`feat/*` push: fmt, clippy, tests, `cargo deny`) | every push | green on every push through `e2e11df` | 0 | – |
+| Human acceptance | – | – | – | NOT TESTED (not fabricated) |
+
+The published 0.1.0-beta.2 artifacts in the main checkout still match their `SHA256SUMS`; the
+branch's packages were built into the worktree's own `build/packages`.
 
 ## 11. Treemap default-backend gate
 
@@ -211,7 +244,7 @@ GUI's walk at half the cores (not cores − 1) so the renderer keeps CPU, then r
 
 1. The UI responsiveness condition above (VMs), and SATA/HDD measurements (no such device here).
 2. Owner decision on any default; human acceptance of 0.1.0-beta.2 is still pending.
-3. Packaging and distribution checks of this branch: see the matrix.
+3. X11 sessions and the Fedora desktop VM were not run for the branch.
 
 ## Datasets on this machine
 
