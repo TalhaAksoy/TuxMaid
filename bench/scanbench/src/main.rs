@@ -922,6 +922,8 @@ fn run(args: &[String]) {
         "treemap-legacy" => treemap_backend(&root, 0, &first, &first_row, cancel),
         "dups" | "dups-parallel" => {
             std::env::set_var("HOME", root.parent().expect("parent"));
+            // The user's own XDG folders must not decide anything in a benchmark.
+            std::env::set_var("XDG_CONFIG_HOME", root.parent().expect("parent").join(".config"));
             let start = Instant::now();
             let phases = std::cell::RefCell::new(Vec::<(String, f64)>::new());
             let mark = |phase: &str| {
@@ -966,6 +968,7 @@ fn run(args: &[String]) {
             // A real Smart Clean scan (safe profile) of a home whose ~/.cache is the dataset's
             // .cache folder; the parallel case selects the engine for its size estimates.
             std::env::set_var("HOME", &root);
+            std::env::set_var("XDG_CONFIG_HOME", root.join(".config"));
             std::env::remove_var("XDG_CACHE_HOME");
             if backend == "smartclean-parallel" {
                 std::env::set_var("TUXMAID_SCAN_ENGINE", "parallel");
@@ -1012,6 +1015,8 @@ fn run(args: &[String]) {
         "largefiles" | "largefiles-parallel" => {
             // Large & Old Files only scans below $HOME: the dataset's parent stands in for it.
             std::env::set_var("HOME", root.parent().expect("parent"));
+            // The user's own XDG folders must not decide anything in a benchmark.
+            std::env::set_var("XDG_CONFIG_HOME", root.parent().expect("parent").join(".config"));
             #[cfg(feature = "engine")]
             let backend_choice = if backend == "largefiles-parallel" {
                 tuxmaid_core::scan_engine::ScanBackend::Parallel { threads }

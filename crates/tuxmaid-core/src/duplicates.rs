@@ -325,14 +325,7 @@ where
     match outcome {
         Err(WalkError::Cancelled(_)) => Discovery::Cancelled,
         Err(WalkError::Remeasure) => Discovery::UseSequential,
-        Ok(outcome)
-            if outcome
-                .issues
-                .iter()
-                .any(|issue| issue.starts_with("Depth limit reached")) =>
-        {
-            Discovery::UseSequential
-        }
+        Ok(outcome) if outcome.counts.depth_limited > 0 => Discovery::UseSequential,
         Ok(_) => Discovery::Found(
             collector
                 .found
@@ -491,7 +484,7 @@ where
 
 /// `hash` of every job's file, in job order, on up to `workers` threads from the process
 /// budget (one, on the calling thread, when `workers` is 1 or the budget gives none); `None` when
-/// cancelled. Progress names the file a hash is starting on, from the calling thread.
+/// cancelled. Progress names each file, in job order, before any worker can start reading it.
 fn hash_all<F, H, R>(
     jobs: &[(u64, PathBuf)],
     workers: usize,
@@ -505,7 +498,6 @@ where
     H: Fn(&Path) -> Option<R> + Sync,
     R: Send,
 {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     let cancelled = || cancellation.is_some_and(CancellationToken::is_cancelled);
     let grant = if workers > 1 && jobs.len() > 1 {
         // A hashing worker holds one file open at a time.
@@ -531,44 +523,50 @@ where
         }
         return Some(results);
     };
-    let next = AtomicUsize::new(0);
-    let finished = AtomicUsize::new(0);
     let mut results: Vec<Option<R>> = Vec::with_capacity(jobs.len());
     results.resize_with(jobs.len(), || None);
+    // The calling thread hands the jobs out in order through a bounded channel and names each
+    // file just before handing it out, as the sequential pass names a file before reading it.
+    // Every worker owns a clone of the receiving end: if they all end (a panic included), the
+    // channel closes, handing out stops and the join re-raises the panic.
+    let (sender, receiver) = std::sync::mpsc::sync_channel::<usize>(grant.workers());
+    let receiver = std::sync::Arc::new(std::sync::Mutex::new(receiver));
     std::thread::scope(|scope| {
-        // Each worker keeps its (job, result) pairs; they are put in place once, at the end.
         let handles: Vec<_> = (0..grant.workers())
             .map(|_| {
-                scope.spawn(|| {
+                let receiver = std::sync::Arc::clone(&receiver);
+                let hash = &hash;
+                let cancelled = &cancelled;
+                scope.spawn(move || {
+                    // Each worker keeps its (job, result) pairs; they are put in place at the end.
                     let mut done = Vec::new();
                     loop {
+                        let next = receiver
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
+                            .recv();
+                        let Ok(index) = next else {
+                            return done;
+                        };
                         if cancelled() {
                             return done;
                         }
-                        let index = next.fetch_add(1, Ordering::SeqCst);
-                        let Some((_, file)) = jobs.get(index) else {
-                            return done;
-                        };
-                        done.push((index, hash(file)));
-                        finished.fetch_add(1, Ordering::SeqCst);
+                        done.push((index, hash(&jobs[index].1)));
                     }
                 })
             })
             .collect();
-        // Progress from the calling thread while the workers hash.
-        let mut reported = usize::MAX;
-        loop {
-            let done = finished.load(Ordering::SeqCst);
-            if done >= jobs.len() || cancelled() {
+        drop(receiver);
+        for (index, (_, file)) in jobs.iter().enumerate() {
+            if cancelled() {
                 break;
             }
-            if done != reported {
-                let current = next.load(Ordering::SeqCst).min(jobs.len() - 1);
-                progress(done, &jobs[current].1.to_string_lossy(), phase);
-                reported = done;
+            progress(index, &file.to_string_lossy(), phase);
+            if sender.send(index).is_err() {
+                break;
             }
-            std::thread::sleep(std::time::Duration::from_millis(50));
         }
+        drop(sender);
         for handle in handles {
             let done = handle
                 .join()
@@ -802,5 +800,42 @@ mod keeper_order_tests {
         got.reverse();
         order_by_keeper_preference(&mut got);
         assert_eq!(got, expected);
+    }
+}
+
+#[cfg(test)]
+mod hash_pool_tests {
+    use super::*;
+
+    /// A panic while hashing reaches the caller; the pool does not wait forever for a job that
+    /// will never be counted as finished.
+    #[test]
+    fn a_panicking_hash_is_raised_instead_of_hanging() {
+        let jobs: Vec<(u64, PathBuf)> = (0..64)
+            .map(|i| (1, PathBuf::from(format!("/nonexistent/{i}"))))
+            .collect();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                hash_all(
+                    &jobs,
+                    4,
+                    None,
+                    DuplicatePhase::Hashing,
+                    &mut |_, _, _| {},
+                    |path: &Path| -> Option<u64> {
+                        if path.ends_with("17") {
+                            panic!("hash failed");
+                        }
+                        Some(1)
+                    },
+                )
+            }));
+            let _ = tx.send(outcome.is_err());
+        });
+        let panicked = rx
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("the hashing pool hung after a worker panicked");
+        assert!(panicked);
     }
 }

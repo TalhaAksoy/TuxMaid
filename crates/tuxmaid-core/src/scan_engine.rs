@@ -122,6 +122,9 @@ pub struct WalkCounts {
     pub other: u64,
     /// File lengths, each inode once.
     pub logical_bytes: u64,
+    /// Directories not entered because they lie below `max_depth`. A caller that needs every
+    /// entry (not a lower bound) uses the sequential walk when this is not zero.
+    pub depth_limited: u64,
 }
 
 #[derive(Debug)]
@@ -483,6 +486,7 @@ where
         counts.symlinks += local.counts.symlinks;
         counts.other += local.counts.other;
         counts.logical_bytes += local.counts.logical_bytes;
+        counts.depth_limited += local.counts.depth_limited;
         issues.extend(local.issues);
     }
     issues.sort();
@@ -784,6 +788,7 @@ fn walk_directory(shared: &Shared<'_>, local: &mut Local<'_>, task: Task, row_by
             "Depth limit reached; contents not measured: {}",
             path.display()
         ));
+        local.counts.depth_limited += 1;
         mark_incomplete(shared, row);
         return;
     }

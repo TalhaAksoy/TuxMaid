@@ -32,6 +32,8 @@ fi
 mode=check
 dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=acceptance" && mode=acceptance
 dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=layout" && mode=layout
+dmidecode -t 11 2>/dev/null | grep -Eq "tuxmaid.mode=perf$" && mode=perf
+dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=perfgen" && mode=perfgen
 # GNOME offers fractional scales (125 %, 150 %, 175 %) only with these Mutter features, which is
 # how users enable them: the first on Wayland, the second (Ubuntu's own) on X11. The acceptance
 # and layout runs need them.
@@ -59,6 +61,35 @@ if [ "$mode" = layout ]; then
         apt-get install -y python3-gi x11-utils > /var/log/tuxmaid-layout-tools.log 2>&1
     elif command -v dnf >/dev/null; then
         dnf install -y python3-gobject > /var/log/tuxmaid-layout-tools.log 2>&1
+    fi
+elif [ "$mode" = perfgen ]; then
+    # Treemap performance, first boot (scripts/test-vm-desktop.sh, TUXMAID_VM_MODE=perf): the
+    # tester's synthetic dataset is generated, then the VM powers off, so the measuring boots
+    # start with a cold page cache. No session starts.
+    install -m 755 "$seed/scanbench" /usr/local/bin/tuxmaid-scanbench
+    entries=$(dmidecode -t 11 2>/dev/null | sed -n 's/.*tuxmaid.perf-entries=\([0-9]*\).*/\1/p')
+    rm -rf /home/tester/perf
+    install -d -o tester -g tester /home/tester/perf
+    started=$(date +%s)
+    runuser -u tester -- /usr/local/bin/tuxmaid-scanbench gen --out /home/tester/perf/data \
+        --seed 42 --entries "${entries:-500000}" > /var/log/tuxmaid-perfgen.log 2>&1
+    sync
+    say "RESULT perfgen entries=${entries:-500000} seconds=$(( $(date +%s) - started )) $(du -sh /home/tester/perf/data | cut -f1) $(tail -n 1 /var/log/tuxmaid-perfgen.log)"
+    say "DONE"
+    systemctl poweroff
+    exit 0
+elif [ "$mode" = perf ]; then
+    # Treemap performance, measuring boot (scripts/vm/vm-perf.sh in the session).
+    install -m 755 "$seed/vm-perf.sh" /usr/local/bin/tuxmaid-vm-check
+    install -m 755 "$seed/treemap_perf" /usr/local/bin/tuxmaid-treemap-perf
+    dmidecode -t 11 2>/dev/null | sed -n 's/.*tuxmaid.perf-order=\([a-z+]*\).*/\1/p' \
+        > /etc/tuxmaid-perf-order
+    rm -f /etc/xdg/autostart/update-notifier.desktop
+    if [ -d /etc/dconf/db/local.d ]; then
+        printf "[org/gnome/shell]\nwelcome-dialog-last-shown-version='999'\n" \
+            > /etc/dconf/db/local.d/03-tuxmaid-no-welcome
+        rm -f /etc/xdg/autostart/org.gnome.Tour.desktop /etc/xdg/autostart/gnome-initial-setup-first-login.desktop
+        dconf update 2>/dev/null || true
     fi
 elif [ "$mode" = acceptance ]; then
     install -m 755 "$seed/vm-accept.sh" /usr/local/bin/tuxmaid-vm-check

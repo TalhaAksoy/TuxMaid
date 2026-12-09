@@ -142,3 +142,60 @@ fn a_cancelled_parallel_search_returns_nothing() {
     );
     assert!(got.is_empty());
 }
+
+/// The copy that is kept: Pictures, then Documents, then Desktop, then other folders, Downloads
+/// last; within one folder the oldest, then the shortest path, then the path text. Checked against
+/// the rule written out, in a disposable home whose XDG folders are the defaults.
+#[test]
+fn the_kept_copy_follows_the_folder_rank_then_age_then_path() {
+    if !isolated_home::run_in_child("the_kept_copy_follows_the_folder_rank_then_age_then_path") {
+        return;
+    }
+    use std::time::{Duration, SystemTime};
+    let home = isolated_home::home();
+    let at = |secs: u64| SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000 + secs);
+    // (folder, name, age offset): newer files in better folders must still win on folder rank.
+    let layout = [
+        ("Downloads", "a", 0),
+        ("Downloads", "bb", 0),
+        ("Music", "old", 0),
+        ("Music", "new", 500),
+        ("Desktop", "x", 900),
+        ("Documents", "y", 800),
+        ("Documents", "z", 800),
+        ("Documents/deeper", "y", 800),
+        ("Pictures", "newest", 1000),
+    ];
+    let mut files = Vec::new();
+    for (folder, name, age) in layout {
+        let path = home.join(folder).join(name);
+        write(&path, b"same");
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(at(age))
+            .unwrap();
+        files.push(path.to_string_lossy().to_string());
+    }
+    let expected: Vec<String> = [
+        "Pictures/newest",
+        "Documents/y",
+        "Documents/z",
+        "Documents/deeper/y",
+        "Desktop/x",
+        "Music/old",
+        "Music/new",
+        "Downloads/a",
+        "Downloads/bb",
+    ]
+    .iter()
+    .map(|rel| home.join(rel).to_string_lossy().to_string())
+    .collect();
+    for rotation in 0..files.len() {
+        let mut order = files.clone();
+        order.rotate_left(rotation);
+        tuxmaid_core::duplicates::order_by_keeper_preference(&mut order);
+        assert_eq!(order, expected, "input rotated by {rotation}");
+    }
+}

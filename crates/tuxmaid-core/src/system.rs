@@ -101,8 +101,9 @@ pub fn scan_size_backend() -> crate::scan_engine::ScanBackend {
 /// [`size_of`] with the engine: the same rules (no symlink followed, mounts crossed, errors
 /// skipped, each inode once, a hard-linked file counted only when all its names are inside).
 /// `None` when the engine cannot do it exactly (the path is not an openable directory, the depth
-/// limit, no worker): the caller then uses the sequential walk for the whole measurement. A
-/// cancelled walk is 0, as in [`size_of`].
+/// limit, no worker, a mount that appeared below the path during the walk): the caller then uses
+/// the sequential walk for the whole measurement. A cancelled walk is 0 (the sequential walk
+/// returns what it had counted): both are lower bounds that scans discard or show as such.
 pub fn size_of_parallel(
     path: &Path,
     cancellation: Option<&CancellationToken>,
@@ -162,14 +163,10 @@ pub fn size_of_parallel(
     match outcome {
         Err(WalkError::Cancelled(_)) => Some(0),
         Err(WalkError::Remeasure) => None,
-        Ok(outcome)
-            if outcome
-                .issues
-                .iter()
-                .any(|issue| issue.starts_with("Depth limit reached")) =>
-        {
-            None
-        }
+        // A mount created below the path during the walk could show an inode twice to a walk
+        // that did not record every inode: measure sequentially (it records all of them).
+        Ok(_) if !record_all && scan_engine::mounts_below(&[path]) => None,
+        Ok(outcome) if outcome.counts.depth_limited > 0 => None,
         Ok(_) => {
             let mut total = sizer
                 .unrecorded

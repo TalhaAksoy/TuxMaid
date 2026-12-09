@@ -1912,6 +1912,12 @@ impl TuxMaidGuiApp {
         }
     }
 
+    /// Apply a Treemap action as if the canvas had returned it: the same path a click takes. Used
+    /// by the developer performance harness (`examples/treemap_perf.rs`) to drive navigation.
+    pub fn apply_treemap_action(&mut self, action: TreemapAction, ctx: &egui::Context) {
+        self.handle_treemap_action(action, ctx);
+    }
+
     fn handle_treemap_action(&mut self, action: TreemapAction, ctx: &egui::Context) {
         match action {
             TreemapAction::None => {}

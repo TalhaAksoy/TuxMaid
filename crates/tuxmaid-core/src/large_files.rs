@@ -254,14 +254,7 @@ impl LargeOldFileScanner {
         match outcome {
             Err(WalkError::Cancelled(_)) => Parallel::Cancelled,
             Err(WalkError::Remeasure) => Parallel::UseSequential,
-            Ok(outcome)
-                if outcome
-                    .issues
-                    .iter()
-                    .any(|issue| issue.starts_with("Depth limit reached")) =>
-            {
-                Parallel::UseSequential
-            }
+            Ok(outcome) if outcome.counts.depth_limited > 0 => Parallel::UseSequential,
             Ok(_) => {
                 let mut results = finder
                     .found

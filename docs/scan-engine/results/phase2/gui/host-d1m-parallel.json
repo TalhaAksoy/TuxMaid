@@ -1,0 +1,295 @@
+{
+  "backend": "parallel",
+  "cpus": 20,
+  "notes": [
+    "ui_ms: time inside the application's frame function",
+    "interval_ms: wall time between frames, including rendering and vsync",
+    "input_ms: synthetic pointer and scroll events, injection to end of the UI pass",
+    "cancel-refresh: navigates to the cached child 100 ms after a refresh starts; final_ms is from then until scanning stopped and the thread count returned to its idle value",
+    "startup_ms: from main to the end of the first frame"
+  ],
+  "path": "$REPO/build/datasets/d1m",
+  "phases": [
+    {
+      "cancelled_at_ms": null,
+      "complete": true,
+      "cpu_ms": 1559.9999999999998,
+      "cpu_utilization": 7.79512208542821,
+      "elapsed_ms": 200.125153,
+      "entries": 10,
+      "final_ms": 200.124967,
+      "first_measured_ms": 121.416763,
+      "first_row_ms": 14.172951,
+      "input_ms": {
+        "max": 11.183397,
+        "median": 0.201103,
+        "n": 13,
+        "p95": 0.799734
+      },
+      "interval_ms": {
+        "max": 34.508034,
+        "median": 6.06643,
+        "n": 24,
+        "p95": 17.59138
+      },
+      "peak_fds": 123,
+      "peak_rss_kib": 156880,
+      "peak_threads": 20,
+      "phase": "first-scan",
+      "read_bytes": 0,
+      "rss_end_kib": 156880,
+      "ui_ms": {
+        "max": 11.183397,
+        "median": 0.201103,
+        "n": 25,
+        "p95": 1.6510369999999999
+      }
+    },
+    {
+      "cancelled_at_ms": null,
+      "complete": true,
+      "cpu_ms": 210.0000000000002,
+      "cpu_utilization": 0.06946275047485959,
+      "elapsed_ms": 3023.203063,
+      "entries": 10,
+      "final_ms": null,
+      "first_measured_ms": 5.332097,
+      "first_row_ms": 5.332097,
+      "input_ms": {
+        "max": 0.22198,
+        "median": 0.093923,
+        "n": 239,
+        "p95": 0.14000100000000001
+      },
+      "interval_ms": {
+        "max": 24.122861999999998,
+        "median": 6.054302,
+        "n": 478,
+        "p95": 6.284536
+      },
+      "peak_fds": 55,
+      "peak_rss_kib": 156932,
+      "peak_threads": 10,
+      "phase": "idle",
+      "read_bytes": 0,
+      "rss_end_kib": 156932,
+      "ui_ms": {
+        "max": 0.22198,
+        "median": 0.093504,
+        "n": 478,
+        "p95": 0.140175
+      }
+    },
+    {
+      "cancelled_at_ms": null,
+      "complete": true,
+      "cpu_ms": 1490.0,
+      "cpu_utilization": 7.22489373308693,
+      "elapsed_ms": 206.23140700000002,
+      "entries": 10,
+      "final_ms": 206.231213,
+      "first_measured_ms": 133.57565499999998,
+      "first_row_ms": 6.411291,
+      "input_ms": {
+        "max": 0.294207,
+        "median": 0.18951199999999999,
+        "n": 15,
+        "p95": 0.253787
+      },
+      "interval_ms": {
+        "max": 30.153389,
+        "median": 6.050745,
+        "n": 30,
+        "p95": 6.394828
+      },
+      "peak_fds": 122,
+      "peak_rss_kib": 157924,
+      "peak_threads": 19,
+      "phase": "refresh-1",
+      "read_bytes": 0,
+      "rss_end_kib": 157924,
+      "ui_ms": {
+        "max": 0.35738600000000004,
+        "median": 0.186265,
+        "n": 30,
+        "p95": 0.294207
+      }
+    },
+    {
+      "cancelled_at_ms": null,
+      "complete": true,
+      "cpu_ms": 1449.9999999999998,
+      "cpu_utilization": 7.969788893758397,
+      "elapsed_ms": 181.93706500000002,
+      "entries": 10,
+      "final_ms": 181.936823,
+      "first_measured_ms": 176.230994,
+      "first_row_ms": 6.050752,
+      "input_ms": {
+        "max": 0.405042,
+        "median": 0.201091,
+        "n": 14,
+        "p95": 0.311793
+      },
+      "interval_ms": {
+        "max": 18.430394,
+        "median": 6.049386,
+        "n": 28,
+        "p95": 6.324457000000001
+      },
+      "peak_fds": 133,
+      "peak_rss_kib": 158428,
+      "peak_threads": 19,
+      "phase": "refresh-2",
+      "read_bytes": 0,
+      "rss_end_kib": 158428,
+      "ui_ms": {
+        "max": 0.639161,
+        "median": 0.192851,
+        "n": 28,
+        "p95": 0.405042
+      }
+    },
+    {
+      "cancelled_at_ms": null,
+      "complete": true,
+      "cpu_ms": 1490.0000000000002,
+      "cpu_utilization": 7.938704040664494,
+      "elapsed_ms": 187.688065,
+      "entries": 10,
+      "final_ms": 187.687869,
+      "first_measured_ms": 115.391066,
+      "first_row_ms": 6.153047,
+      "input_ms": {
+        "max": 0.210753,
+        "median": 0.198902,
+        "n": 14,
+        "p95": 0.206919
+      },
+      "interval_ms": {
+        "max": 18.038895999999998,
+        "median": 6.052689,
+        "n": 29,
+        "p95": 6.352216
+      },
+      "peak_fds": 128,
+      "peak_rss_kib": 158732,
+      "peak_threads": 19,
+      "phase": "refresh-3",
+      "read_bytes": 0,
+      "rss_end_kib": 158732,
+      "ui_ms": {
+        "max": 0.584009,
+        "median": 0.198902,
+        "n": 29,
+        "p95": 0.352201
+      }
+    },
+    {
+      "cancelled_at_ms": null,
+      "complete": true,
+      "cpu_ms": 259.9999999999998,
+      "cpu_utilization": 7.011834844536558,
+      "elapsed_ms": 37.080166,
+      "entries": 72,
+      "final_ms": 37.079987,
+      "first_measured_ms": 37.016692,
+      "first_row_ms": 7.4977,
+      "input_ms": {
+        "max": 1.524914,
+        "median": 1.524914,
+        "n": 2,
+        "p95": 1.524914
+      },
+      "interval_ms": {
+        "max": 18.170761,
+        "median": 6.433244999999999,
+        "n": 4,
+        "p95": 18.170761
+      },
+      "peak_fds": 94,
+      "peak_rss_kib": 159152,
+      "peak_threads": 19,
+      "phase": "navigate-into-child",
+      "read_bytes": 0,
+      "rss_end_kib": 159152,
+      "ui_ms": {
+        "max": 1.524914,
+        "median": 0.7913720000000001,
+        "n": 4,
+        "p95": 1.524914
+      }
+    },
+    {
+      "cancelled_at_ms": null,
+      "complete": true,
+      "cpu_ms": 0.0,
+      "cpu_utilization": 0.0,
+      "elapsed_ms": 5.235148000000001,
+      "entries": 10,
+      "final_ms": 5.2350829999999995,
+      "first_measured_ms": 5.186383999999999,
+      "first_row_ms": 5.186383999999999,
+      "input_ms": {
+        "max": 0.22078899999999999,
+        "median": 0.22078899999999999,
+        "n": 1,
+        "p95": 0.22078899999999999
+      },
+      "interval_ms": {
+        "max": 5.845447999999999,
+        "median": 5.845447999999999,
+        "n": 1,
+        "p95": 5.845447999999999
+      },
+      "peak_fds": 55,
+      "peak_rss_kib": 159152,
+      "peak_threads": 10,
+      "phase": "navigate-back-to-parent",
+      "read_bytes": 0,
+      "rss_end_kib": 159152,
+      "ui_ms": {
+        "max": 0.22078899999999999,
+        "median": 0.22078899999999999,
+        "n": 1,
+        "p95": 0.22078899999999999
+      }
+    },
+    {
+      "cancelled_at_ms": 103.205283,
+      "complete": true,
+      "cpu_ms": 839.9999999999999,
+      "cpu_utilization": 7.670905864944497,
+      "elapsed_ms": 109.504668,
+      "entries": 72,
+      "final_ms": 6.2885240000000096,
+      "first_measured_ms": 109.422003,
+      "first_row_ms": 6.36301,
+      "input_ms": {
+        "max": 0.336951,
+        "median": 0.20333400000000001,
+        "n": 9,
+        "p95": 0.336951
+      },
+      "interval_ms": {
+        "max": 6.192757,
+        "median": 6.047117999999999,
+        "n": 18,
+        "p95": 6.160879
+      },
+      "peak_fds": 123,
+      "peak_rss_kib": 159316,
+      "peak_threads": 19,
+      "phase": "cancel-refresh",
+      "read_bytes": 0,
+      "rss_end_kib": 159316,
+      "ui_ms": {
+        "max": 0.5571900000000001,
+        "median": 0.202982,
+        "n": 18,
+        "p95": 0.336951
+      }
+    }
+  ],
+  "startup_ms": 155.172238
+}
