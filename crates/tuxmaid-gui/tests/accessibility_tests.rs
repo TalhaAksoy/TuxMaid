@@ -1,6 +1,6 @@
 //! Accessibility through the AccessKit tree the real application frame produces (what a screen
 //! reader sees): every interactive control has a name, and a destructive review can be
-//! authorized by an assistive technology's "click" while Enter and Space still never confirm it.
+//! authorized by an assistive technology's "click", while Enter and an unfocused Space never confirm it.
 
 #[path = "../../tuxmaid-core/tests/support/isolated_home.rs"]
 mod isolated_home;
@@ -160,7 +160,7 @@ fn a_screen_reader_can_authorize_but_enter_and_space_never_do() {
         frame(&ctx, &mut app, key(activation, false));
         assert!(
             !app.review_modal.is_executing,
-            "{activation:?} must never authorize"
+            "{activation:?} must never authorize while the button has no focus"
         );
     }
 

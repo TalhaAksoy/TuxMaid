@@ -6,7 +6,7 @@
 //! never dropped: it follows as a technical detail, because it names the file, the package or the
 //! system's own diagnostic. A message no fragment matches is shown unchanged.
 
-use tuxmaid_core::i18n::{translate, Language};
+use tuxmaid_core::i18n::{has_turkish_entry, translate, Language};
 
 /// A fragment of an application-owned message, and the catalogue key that explains it. More
 /// specific fragments come first.
@@ -132,6 +132,48 @@ pub fn explanation_for(message: &str) -> Option<&'static str> {
     None
 }
 
+/// Application-owned texts that carry a value (a path, a unit, a name): (English prefix, English
+/// suffix, catalogue key with `{value}`). The value itself stays exact.
+pub const VALUE_TEMPLATES: &[(&str, &str, &str)] = &[
+    (
+        "Moves ",
+        " back to its original location",
+        "Moves {value} back to its original location",
+    ),
+    ("Terminate Process ", "", "Terminate process {value}"),
+    ("Create a snapshot of ", "", "Create a snapshot of {value}"),
+    ("Delete snapshot ", "", "Delete snapshot {value}"),
+    ("Enable repository ", "", "Enable repository {value}"),
+    ("Disable repository ", "", "Disable repository {value}"),
+    ("Clean ", "", "Clean {value}"),
+];
+
+/// An operation name, a History label or a result line TuxMaid itself wrote, in `language`: a
+/// catalogue entry, "<catalogue word>: <value>", or one of [`VALUE_TEMPLATES`]. Anything else
+/// (a file name, a system tool's own message) is shown as it is.
+pub fn localized_record_text(text: &str, language: Language) -> String {
+    if language == Language::English {
+        return text.to_string();
+    }
+    if has_turkish_entry(text) {
+        return translate(text, language).to_string();
+    }
+    if let Some((head, value)) = text.split_once(": ") {
+        if has_turkish_entry(head) {
+            return format!("{}: {value}", translate(head, language));
+        }
+    }
+    for (prefix, suffix, key) in VALUE_TEMPLATES {
+        if let Some(value) = text
+            .strip_prefix(prefix)
+            .and_then(|rest| rest.strip_suffix(suffix))
+        {
+            return translate(key, language).replace("{value}", translate(value, language));
+        }
+    }
+    text.to_string()
+}
+
 /// `message` as the interface shows it: in English unchanged; in another language, the translated
 /// explanation followed by the original message as a technical detail.
 pub fn localized(message: &str, language: Language) -> String {
@@ -144,14 +186,47 @@ pub fn localized(message: &str, language: Language) -> String {
             translate(key, language),
             translate("Technical details", language)
         ),
-        None => message.to_string(),
+        None => localized_record_text(message, language),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tuxmaid_core::i18n::has_turkish_entry;
+
+    #[test]
+    fn every_value_template_has_a_turkish_entry() {
+        for (_, _, key) in VALUE_TEMPLATES {
+            assert!(has_turkish_entry(key), "missing Turkish entry: {key}");
+        }
+    }
+
+    #[test]
+    fn operation_names_and_restore_texts_read_in_turkish() {
+        let tr = |text| localized_record_text(text, Language::Turkish);
+        assert_eq!(
+            tr("Restored: /home/u/a.txt"),
+            "Geri yüklendi: /home/u/a.txt"
+        );
+        assert_eq!(
+            tr("Moves /home/u/.local/share/Trash/files/a.txt back to its original location"),
+            "/home/u/.local/share/Trash/files/a.txt öğesini özgün konumuna geri taşır"
+        );
+        assert_eq!(tr("Restore from Trash"), "Çöp Kutusundan Geri Yükle");
+        assert_eq!(tr("Project Artifact Purge"), "Proje Çıktılarını Temizleme");
+        assert_eq!(tr("Browser Cache Cleanup"), "Tarayıcı Önbelleği Temizliği");
+        assert_eq!(tr("Terminate Process gedit"), "gedit işlemini sonlandır");
+        assert_eq!(
+            tr("Stop service: cups.service"),
+            "Servisi durdur: cups.service"
+        );
+        // A file name or a system tool's message stays exact.
+        assert_eq!(tr("notes.txt"), "notes.txt");
+        assert_eq!(
+            localized_record_text("Restored: /x", Language::English),
+            "Restored: /x"
+        );
+    }
 
     #[test]
     fn every_explanation_has_a_turkish_entry() {

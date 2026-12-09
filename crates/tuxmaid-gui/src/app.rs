@@ -193,11 +193,12 @@ pub struct TuxMaidGuiApp {
     pub settings_state: SettingsViewState,
 
     pub review_modal: ReviewModalState,
-    pub global_status: Option<(String, bool)>,
-    /// The page a banner belongs to; it is shown on that page only, until dismissed. A successful
-    /// result belongs to its module's page. An error or a partial result belongs to the page that
-    /// was open when it arrived, so it is seen also when it arrives while another page is open.
-    pub status_tab: Option<NavTab>,
+    /// Result banners, one per page at most. A successful result belongs to its module's page.
+    /// An error or a partial result belongs to the page that was open when it arrived, so it is
+    /// seen also when it arrives while another page is open. Each stays until dismissed or until
+    /// a newer result for the same page replaces it.
+    pub banners: crate::banners::Banners,
+    banner_settle: crate::banners::BannerSettle,
     /// A review being prepared on a worker (see [`PreparingReview`]).
     pub preparing_review: Option<PreparingReview>,
     next_preparation: u64,
@@ -297,8 +298,8 @@ impl TuxMaidGuiApp {
             next_preparation: 0,
             window_fit: crate::layout::WindowFit::default(),
             sidebar_compact_choice: None,
-            global_status: None,
-            status_tab: None,
+            banners: crate::banners::Banners::default(),
+            banner_settle: crate::banners::BannerSettle::default(),
             scan_progress: ScanProgressRegistry::default(),
             treemap_cache: TreemapSessionCache::default(),
             treemap_job: None,
@@ -339,11 +340,12 @@ impl TuxMaidGuiApp {
             },
         };
         if let Err(error) = self.config.save_settings(&settings) {
-            self.global_status = Some((
-                format!("{}: {error}", self.t("Could not save settings.")),
-                true,
-            ));
-            self.status_tab = Some(self.current_tab);
+            let message = format!("{}: {error}", self.t("Could not save settings."));
+            self.banners.push(crate::banners::Banner {
+                tab: Some(self.current_tab),
+                message,
+                kind: crate::banners::BannerKind::Error,
+            });
         }
     }
 
@@ -360,9 +362,21 @@ impl TuxMaidGuiApp {
     }
 
     fn set_error(&mut self, message: impl Into<String>) {
-        self.status_tab = Some(self.current_tab);
-        let message = crate::localize::localized(&message.into(), self.language);
-        self.global_status = Some((format!("{}: {message}", self.t("Error")), true));
+        let message = message.into();
+        let kind = crate::banners::BannerKind::of_error(&message);
+        let message = crate::localize::localized(&message, self.language);
+        self.banners.push(crate::banners::Banner {
+            tab: Some(self.current_tab),
+            message: format!("{}: {message}", self.t(kind.error_prefix())),
+            kind,
+        });
+    }
+
+    /// The most recent banner's text and whether it needs attention.
+    pub fn status(&self) -> Option<(String, bool)> {
+        self.banners
+            .latest()
+            .map(|banner| (banner.message.clone(), banner.kind.is_problem()))
     }
 
     /// A new scan replaces the items an open review was built from, so the review of that scope
@@ -1226,16 +1240,17 @@ impl TuxMaidGuiApp {
                     self.smart_clean_state.is_scanning = false;
                     match result {
                         Ok(scan) => {
-                            self.smart_clean_state.has_scanned = true;
                             if scan.is_complete() {
-                                self.smart_clean_state.selected_ids = scan
-                                    .items
-                                    .iter()
-                                    .filter(|item| item.risk == RiskLevel::Safe)
-                                    .map(|item| item.id.clone())
-                                    .collect();
+                                self.smart_clean_state.selected_ids = rescan_selection(
+                                    &scan.items,
+                                    &self.smart_clean_state.items,
+                                    &self.smart_clean_state.selected_ids,
+                                    self.smart_clean_state.has_scanned,
+                                );
+                                self.smart_clean_state.has_scanned = true;
                                 self.smart_clean_state.items = scan.items;
                             } else {
+                                self.smart_clean_state.has_scanned = true;
                                 self.smart_clean_state.items.clear();
                                 self.smart_clean_state.selected_ids.clear();
                                 self.set_error(format!(
@@ -1555,24 +1570,60 @@ impl TuxMaidGuiApp {
                                 // A restore put a directory entry back: every listing that
                                 // predates it may describe storage that has changed.
                                 self.invalidate_treemap_listings();
-                                self.auto_started.remove(&NavTab::History);
                             }
                             self.clear_selection_for_scope(&report.scope);
+                            self.mark_history_stale(ctx);
+                            if report.scope == "hosts" {
+                                self.hosts_state.keep_draft_on_reload =
+                                    report.failed > 0 || report.skipped > 0 || report.partial > 0;
+                            }
                             let message = operation_result_message(&report, self.language);
                             let problem =
                                 report.failed > 0 || report.skipped > 0 || report.partial > 0;
-                            self.global_status = Some((message, problem));
-                            self.status_tab = if problem {
-                                Some(self.current_tab)
+                            if report.scope == "clean" {
+                                let line = message.lines().next().unwrap_or_default();
+                                self.smart_clean_state.last_result =
+                                    Some((line.to_string(), problem));
+                            }
+                            let kind = if report.failed > 0 || report.skipped > 0 {
+                                crate::banners::BannerKind::Failure
+                            } else if report.partial > 0 {
+                                crate::banners::BannerKind::Partial
                             } else {
-                                tab_for_scope(&report.scope)
+                                crate::banners::BannerKind::Success
                             };
+                            self.banners.push(crate::banners::Banner {
+                                tab: if problem {
+                                    Some(self.current_tab)
+                                } else {
+                                    tab_for_scope(&report.scope)
+                                },
+                                message,
+                                kind,
+                            });
                             if !(report.scope == "analyzer" && treemap_patched) {
                                 self.refresh_after_operation(&report.scope, ctx);
                             }
                         }
                         Err(error) => {
                             self.invalidate_treemap_listings();
+                            self.mark_history_stale(ctx);
+                            if active_scope.as_deref() == Some("hosts") {
+                                self.hosts_state.keep_draft_on_reload = true;
+                            }
+                            if active_scope.as_deref() == Some("clean") {
+                                self.smart_clean_state.last_result = Some((
+                                    format!(
+                                        "{}: {}",
+                                        self.t("Cleanup not completed"),
+                                        crate::localize::localized(&error, self.language)
+                                            .lines()
+                                            .next()
+                                            .unwrap_or_default()
+                                    ),
+                                    true,
+                                ));
+                            }
                             self.set_error(error);
                             if let Some(scope) = active_scope {
                                 self.refresh_after_operation(&scope, ctx);
@@ -1693,6 +1744,16 @@ impl TuxMaidGuiApp {
         }
     }
 
+    /// History lists every operation; after any of them its page reloads the next time it is
+    /// shown (at once when it is the visible page). Nothing polls the disk.
+    fn mark_history_stale(&mut self, ctx: &egui::Context) {
+        self.auto_started.remove(&NavTab::History);
+        if self.current_tab == NavTab::History {
+            self.auto_started.insert(NavTab::History);
+            self.start_history_load(ctx);
+        }
+    }
+
     fn refresh_after_operation(&mut self, scope: &str, ctx: &egui::Context) {
         match (scope, self.current_tab) {
             ("clean", NavTab::SmartClean) => self.start_clean_scan(ctx),
@@ -1712,7 +1773,6 @@ impl TuxMaidGuiApp {
                 self.start_downloads_scan(self.downloads_state.min_age_days, ctx)
             }
             ("browser", NavTab::BrowserPrivacy) => self.start_browser_scan(ctx),
-            ("restore", NavTab::History) => self.start_history_load(ctx),
             ("smart", NavTab::Hardware) => self.start_hardware_load(ctx),
             ("hosts", NavTab::Hosts) => self.start_hosts_load(ctx),
             ("snapshots", NavTab::Snapshots) => self.start_snapshots_read(ctx),
@@ -1989,6 +2049,17 @@ impl TuxMaidGuiApp {
             ModalAction::None => {}
             ModalAction::Cancel => {
                 if !self.review_modal.is_executing {
+                    if self
+                        .review_modal
+                        .staged
+                        .as_ref()
+                        .is_some_and(|staged| staged.scope() == "clean")
+                    {
+                        self.smart_clean_state.last_result = Some((
+                            self.t("Review cancelled. Nothing was deleted.").to_string(),
+                            false,
+                        ));
+                    }
                     self.review_modal.staged = None;
                     self.review_modal.staged_at = None;
                     self.review_modal.allow_extra_opt_in = false;
@@ -2044,6 +2115,41 @@ fn tab_for_scope(scope: &str) -> Option<NavTab> {
     })
 }
 
+/// The Smart Clean selection after a scan. The first scan of a profile proposes its safe items;
+/// a rescan (after a cleanup, or the user's own) keeps only what the user still had selected and
+/// still exists, and never selects an item it newly found. A scan gives its items new ids, so an
+/// item is recognised by its category, label and path.
+pub fn rescan_selection(
+    items: &[tuxmaid_core::models::CleanupItem],
+    previous_items: &[tuxmaid_core::models::CleanupItem],
+    previous: &HashSet<String>,
+    rescan: bool,
+) -> HashSet<String> {
+    let key = |item: &tuxmaid_core::models::CleanupItem| {
+        (
+            format!("{:?}", item.category),
+            item.label.clone(),
+            item.path.clone(),
+        )
+    };
+    let kept: HashSet<_> = previous_items
+        .iter()
+        .filter(|item| previous.contains(&item.id))
+        .map(key)
+        .collect();
+    items
+        .iter()
+        .filter(|item| {
+            if rescan {
+                kept.contains(&key(item))
+            } else {
+                item.risk == RiskLevel::Safe
+            }
+        })
+        .map(|item| item.id.clone())
+        .collect()
+}
+
 fn operation_result_message(report: &OperationReport, language: Language) -> String {
     let t = |key| translate(key, language);
     let headline = operation_headline(report);
@@ -2051,7 +2157,10 @@ fn operation_result_message(report: &OperationReport, language: Language) -> Str
     // goes. A size reclaimed is reported for cleanups (also when it is 0 B: a Trash move frees
     // nothing yet), never for a hosts edit, a service or a package change.
     let mut message = t(headline).trim_end_matches('.').to_string();
-    if report.reclaimed_bytes > 0 || tuxmaid_core::review::scope_reclaims_space(&report.scope) {
+    // Moving to the Trash frees nothing yet, so a Trash move reports only what it moved.
+    if report.reclaimed_bytes > 0
+        || (tuxmaid_core::review::scope_reclaims_space(&report.scope) && report.trashed_bytes == 0)
+    {
         message.push_str(&format!(
             " · {} {}",
             human_bytes(report.reclaimed_bytes),
@@ -2258,17 +2367,29 @@ impl TuxMaidGuiApp {
                 ),
             ))
             .show(root, |ui| {
-                let banner_here = self.global_status.is_some()
-                    && self.status_tab.is_none_or(|tab| tab == self.current_tab);
-                if let Some((message, is_error)) =
-                    self.global_status.clone().filter(|_| banner_here)
-                {
-                    if status_banner(ui, &self.theme_mode, &message, is_error, self.t("Dismiss")) {
-                        self.global_status = None;
-                        self.status_tab = None;
+                let banners_top = ui.cursor().top();
+                for (index, banner) in self.banners.for_tab(self.current_tab) {
+                    if status_banner(
+                        ui,
+                        &self.theme_mode,
+                        &banner.message,
+                        banner.kind,
+                        self.t("Dismiss"),
+                    ) {
+                        self.banners.dismiss(index);
                     }
                     ui.add_space(8.0);
                 }
+                let now = std::time::Instant::now();
+                let holding_clicks = self.banner_settle.update(
+                    self.current_tab,
+                    ui.cursor().top() - banners_top,
+                    now,
+                );
+                let page_rect = egui::Rect::from_min_max(
+                    egui::pos2(ui.max_rect().left(), ui.cursor().top()),
+                    ui.max_rect().max,
+                );
 
                 // The status banner above stays in view; the page below scrolls when the window
                 // is smaller than the layout needs.
@@ -2607,6 +2728,22 @@ impl TuxMaidGuiApp {
                         self.handle_settings_action(action);
                     }
                 });
+                if holding_clicks {
+                    // The banners above just changed height, so the page moved under the
+                    // pointer: an invisible layer takes the clicks until it has settled.
+                    egui::Area::new(egui::Id::unique("tuxmaid_banner_settle"))
+                        .order(egui::Order::Middle)
+                        .fixed_pos(page_rect.min)
+                        .show(ctx, |ui| {
+                            ui.allocate_rect(
+                                egui::Rect::from_min_size(page_rect.min, page_rect.size()),
+                                egui::Sense::click_and_drag(),
+                            );
+                        });
+                }
+                if let Some(left) = self.banner_settle.remaining(now) {
+                    ctx.request_repaint_after(left);
+                }
             });
 
         if self.language != previous_language || self.theme_mode != previous_theme {
@@ -2752,9 +2889,18 @@ mod tests {
             trashed_bytes: 520_000_000,
             ..OperationReport::default()
         };
+        // A Trash move frees nothing yet: it says what it moved, not "0 B reclaimed".
         let message = operation_result_message(&trash_move, Language::English);
-        assert!(message.contains("0 B reclaimed"), "{message}");
+        assert!(message.contains("moved to Trash"), "{message}");
+        assert!(!message.contains("reclaimed"), "{message}");
         assert!(!message.contains(". ·"), "{message}");
+        // A permanent cleanup reports what it freed, also when that was nothing.
+        let permanent = OperationReport {
+            scope: "large-files".into(),
+            ..OperationReport::default()
+        };
+        let message = operation_result_message(&permanent, Language::English);
+        assert!(message.contains("0 B reclaimed"), "{message}");
     }
 
     #[test]
@@ -2884,9 +3030,7 @@ mod tests {
 
         assert!(!app.treemap_state.is_scanning);
         assert!(
-            app.global_status
-                .as_ref()
-                .is_some_and(|(_, is_error)| *is_error),
+            app.status().as_ref().is_some_and(|(_, is_error)| *is_error),
             "a walk of the current epoch fails on real terms and is reported"
         );
         app.resume_treemap_refresh(&ctx);
@@ -2972,10 +3116,7 @@ mod tests {
             MeasurementState::Unavailable,
             "a pending row must settle instead of keeping `Measuring…` forever"
         );
-        assert!(app
-            .global_status
-            .as_ref()
-            .is_some_and(|(_, is_error)| *is_error));
+        assert!(app.status().as_ref().is_some_and(|(_, is_error)| *is_error));
     }
 
     #[test]
@@ -3024,9 +3165,7 @@ mod tests {
             "an empty listing whose refresh failed is not an exact empty folder"
         );
         assert!(
-            app.global_status
-                .as_ref()
-                .is_some_and(|(_, is_error)| *is_error),
+            app.status().as_ref().is_some_and(|(_, is_error)| *is_error),
             "the failure is still reported"
         );
     }
@@ -3149,7 +3288,7 @@ mod tests {
         app.poll_workers(&ctx);
 
         assert!(
-            app.global_status.is_none(),
+            app.status().is_none(),
             "a failure from before the operation must not become the visible tab's status"
         );
         assert!(!app.treemap_state.is_scanning);
@@ -3575,7 +3714,7 @@ mod tests {
     }
 
     #[test]
-    fn tab_reaches_a_reviews_cancel_with_a_visible_ring_and_never_authorize() {
+    fn tab_reaches_both_review_buttons_with_a_visible_ring_and_never_authorizes() {
         let mut app = TuxMaidGuiApp::new();
         app.language = Language::English;
         let ctx = egui::Context::default();
@@ -3591,7 +3730,7 @@ mod tests {
             repeat: false,
             modifiers: egui::Modifiers::NONE,
         };
-        let mut cancel_ringed = false;
+        let mut ringed_buttons = std::collections::HashSet::new();
         // egui moves focus at the end of the pass that saw Tab; every other frame has no input
         // and shows the result.
         for frame in 0..60 {
@@ -3630,32 +3769,34 @@ mod tests {
             let focused = ctx
                 .memory(|memory| memory.focused())
                 .and_then(|id| ctx.read_response(id));
-            if let (Some(focused), Some(authorize)) =
-                (focused.as_ref(), text_rect("Authorize & Execute"))
-            {
-                assert!(
-                    !focused.rect.contains_rect(authorize),
-                    "Authorize & Execute received keyboard focus"
-                );
-            }
-            let cancel = text_rect("Cancel").expect("the review shows Cancel");
-            let focused_on_cancel = focused
-                .as_ref()
-                .is_some_and(|f| f.rect.contains_rect(cancel));
-            let ringed = shapes.iter().any(|shape| match shape {
-                // The dialog fades in, so the ring's colour is the focus colour at some opacity;
-                // its width is the focus ring's own.
-                egui::epaint::Shape::Rect(rect) => {
-                    rect.stroke.width == 1.5 && rect.rect.contains_rect(cancel)
+            for label in ["Cancel", "Authorize & Execute"] {
+                let button = text_rect(label).expect("the review shows both buttons");
+                let focused_here = focused
+                    .as_ref()
+                    .is_some_and(|f| f.rect.contains_rect(button));
+                let ringed = shapes.iter().any(|shape| match shape {
+                    // The dialog fades in, so the ring's colour is the focus colour at some
+                    // opacity; its width is the focus ring's own.
+                    egui::epaint::Shape::Rect(rect) => {
+                        rect.stroke.width == 1.5 && rect.rect.contains_rect(button)
+                    }
+                    _ => false,
+                });
+                if focused_here && frame % 2 == 1 {
+                    assert!(ringed, "the focused {label} shows no focus ring");
+                    ringed_buttons.insert(label);
                 }
-                _ => false,
-            });
-            if focused_on_cancel && frame % 2 == 1 {
-                assert!(ringed, "the focused Cancel shows no focus ring");
-                cancel_ringed = true;
             }
+            assert!(
+                !app.review_modal.is_executing,
+                "moving the focus with Tab must never authorize"
+            );
         }
-        assert!(cancel_ringed, "Tab never reached Cancel");
+        assert_eq!(
+            ringed_buttons.len(),
+            2,
+            "Tab reached only {ringed_buttons:?}"
+        );
     }
 
     /// A preparation that takes longer than the notice delay shows "Preparing the review…" over
@@ -3804,7 +3945,7 @@ mod tests {
             app.review_modal.staged.is_none(),
             "the stale review is dropped"
         );
-        assert!(app.global_status.as_ref().is_some_and(|(_, error)| *error));
+        assert!(app.status().as_ref().is_some_and(|(_, error)| *error));
     }
 
     #[test]
@@ -3828,8 +3969,180 @@ mod tests {
     fn staging_is_refused_while_the_list_is_being_rescanned() {
         let mut app = TuxMaidGuiApp::new();
         assert!(app.refuse_while_scanning(true));
-        assert!(app.global_status.as_ref().is_some_and(|(_, error)| *error));
+        assert!(app.status().as_ref().is_some_and(|(_, error)| *error));
         assert!(app.review_modal.staged.is_none());
         assert!(!app.refuse_while_scanning(false));
+    }
+
+    #[test]
+    fn a_hosts_change_that_did_not_complete_keeps_the_draft_for_a_new_review() {
+        let ctx = egui::Context::default();
+        let mut app = TuxMaidGuiApp::new();
+        app.language = Language::English;
+        let file = "127.0.0.1 localhost\n";
+        app.hosts_state.set_loaded(Ok(file.into()), Vec::new());
+        let draft =
+            tuxmaid_core::hosts::HostsFile::parse("127.0.0.1 localhost\n10.0.0.7 fixture.test\n");
+        let edited = draft.render();
+        app.hosts_state.draft = Some(draft);
+
+        // The password dialog was cancelled: the operation ends in an error.
+        app.active_operation_scope = Some("hosts".into());
+        app.worker_tx
+            .send(WorkerMessage::OperationFinished(Err(
+                "authorization was cancelled".into(),
+            )))
+            .expect("send");
+        app.poll_workers(&ctx);
+        assert!(app.hosts_state.keep_draft_on_reload);
+
+        // The reload that follows reads the file as it is now, someone else having changed it
+        // meanwhile; the draft is kept and the next review compares it with that file.
+        let changed = "127.0.0.1 localhost\n192.168.1.9 nas.lan\n";
+        app.hosts_state.set_loaded(Ok(changed.into()), Vec::new());
+        assert!(app.hosts_state.draft_kept);
+        assert_eq!(
+            app.hosts_state.draft.as_ref().map(|d| d.render()),
+            Some(edited)
+        );
+        assert_eq!(
+            app.hosts_state.original.as_ref().map(|o| o.render()),
+            Some(tuxmaid_core::hosts::HostsFile::parse(changed).render())
+        );
+
+        // After a change that completed, the reload shows the file and drops the draft.
+        app.hosts_state.keep_draft_on_reload = false;
+        app.hosts_state.set_loaded(Ok(changed.into()), Vec::new());
+        assert!(!app.hosts_state.draft_kept);
+        assert_eq!(
+            app.hosts_state.draft.as_ref().map(|d| d.render()),
+            app.hosts_state.original.as_ref().map(|o| o.render())
+        );
+    }
+
+    #[test]
+    fn history_reloads_after_an_operation_on_another_page() {
+        let ctx = egui::Context::default();
+        let mut app = TuxMaidGuiApp::new();
+        app.auto_started.insert(NavTab::History);
+        app.current_tab = NavTab::SmartClean;
+        let report = OperationReport {
+            scope: "clean".into(),
+            title: "Cleanup".into(),
+            trashed_bytes: 4_096,
+            ..OperationReport::default()
+        };
+        app.worker_tx
+            .send(WorkerMessage::OperationFinished(Ok(report)))
+            .expect("send");
+        app.poll_workers(&ctx);
+        assert!(
+            !app.auto_started.contains(&NavTab::History),
+            "History reloads the next time it is shown"
+        );
+        assert!(
+            !app.history_state.is_loading,
+            "nothing loads in the background"
+        );
+
+        // Shown while an operation finishes, it reloads at once.
+        app.current_tab = NavTab::History;
+        app.auto_started.insert(NavTab::History);
+        app.worker_tx
+            .send(WorkerMessage::OperationFinished(Err("refused".into())))
+            .expect("send");
+        app.poll_workers(&ctx);
+        assert!(app.history_state.is_loading);
+    }
+
+    #[test]
+    fn smart_clean_reports_a_trash_move_without_claiming_space_was_freed() {
+        let ctx = egui::Context::default();
+        let mut app = TuxMaidGuiApp::new();
+        app.language = Language::English;
+        app.current_tab = NavTab::Dashboard;
+        let report = OperationReport {
+            scope: "clean".into(),
+            title: "Cleanup".into(),
+            processed_bytes: 4 << 20,
+            trashed_bytes: 4 << 20,
+            ..OperationReport::default()
+        };
+        app.worker_tx
+            .send(WorkerMessage::OperationFinished(Ok(report)))
+            .expect("send");
+        app.poll_workers(&ctx);
+        let (line, problem) = app
+            .smart_clean_state
+            .last_result
+            .clone()
+            .expect("Smart Clean keeps the result");
+        assert!(!problem);
+        assert!(line.contains("moved to Trash"), "{line}");
+        assert!(!line.contains("reclaimed"), "{line}");
+
+        app.active_operation_scope = Some("clean".into());
+        app.worker_tx
+            .send(WorkerMessage::OperationFinished(Err(
+                "the item changed after the review".into(),
+            )))
+            .expect("send");
+        app.poll_workers(&ctx);
+        let (line, problem) = app.smart_clean_state.last_result.clone().expect("result");
+        assert!(problem);
+        assert!(line.starts_with("Cleanup not completed"), "{line}");
+    }
+
+    #[test]
+    fn a_banner_that_moves_the_page_holds_clicks_back_until_it_settles() {
+        let ctx = egui::Context::default();
+        let mut app = TuxMaidGuiApp::new();
+        app.language = Language::English;
+        app.current_tab = NavTab::SmartClean;
+        // No scan of the real home: only the page's own buttons are used.
+        app.auto_started.insert(NavTab::SmartClean);
+        app.disk_stats_loaded = true;
+        for _ in 0..3 {
+            frame_texts(&mut app, &ctx, Vec::new());
+        }
+        let click = |app: &mut TuxMaidGuiApp, pos: egui::Pos2| {
+            frame_texts(app, &ctx, vec![egui::Event::PointerMoved(pos)]);
+            for pressed in [true, false] {
+                frame_texts(
+                    app,
+                    &ctx,
+                    vec![egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                );
+            }
+        };
+
+        // A result arrives and its banner pushes the page down.
+        app.set_error("fixture failure");
+        let texts = frame_texts(&mut app, &ctx, Vec::new());
+        let deep = texts
+            .iter()
+            .find(|(text, _)| text == "Deep")
+            .map(|(_, rect)| rect.center())
+            .expect("the Deep profile button");
+        click(&mut app, deep);
+        assert_eq!(
+            app.smart_clean_state.profile,
+            tuxmaid_core::models::CleanupProfile::Safe,
+            "a click right after the page moved must not land on what is now under the pointer"
+        );
+
+        std::thread::sleep(crate::banners::BANNER_SETTLE + std::time::Duration::from_millis(50));
+        frame_texts(&mut app, &ctx, Vec::new());
+        click(&mut app, deep);
+        assert_eq!(
+            app.smart_clean_state.profile,
+            tuxmaid_core::models::CleanupProfile::Deep,
+            "once settled, the page takes clicks again"
+        );
     }
 }

@@ -174,7 +174,7 @@ pub fn quiet_button(ui: &mut egui::Ui, theme: &ThemeMode, label: &str, enabled: 
         theme.text_secondary()
     }))
     .fill(theme.bg())
-    .stroke(theme.hairline())
+    .stroke(theme.control_outline())
     .corner_radius(theme.corner_radius_sm())
     .min_size(egui::vec2(0.0, 28.0));
     let response = ui.add_enabled(enabled, button);
@@ -207,6 +207,17 @@ pub fn action_button<'a>(
     .stroke(Stroke::NONE)
     .corner_radius(theme.corner_radius_sm())
     .min_size(egui::vec2(0.0, 28.0))
+}
+
+/// The width [`badge_pill`] takes for `label`, so a column can be sized to its widest badge.
+pub fn badge_pill_width(ui: &egui::Ui, label: &str) -> f32 {
+    let galley = egui::WidgetText::from(RichText::new(label).size(text::META)).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        egui::TextStyle::Small,
+    );
+    galley.size().x + 14.0
 }
 
 /// Small neutral pill for risk, scope and size metadata.
@@ -422,14 +433,17 @@ pub fn status_banner(
     ui: &mut egui::Ui,
     theme: &ThemeMode,
     message: &str,
-    is_error: bool,
+    kind: crate::banners::BannerKind,
     dismiss_label: &str,
 ) -> bool {
+    use crate::banners::BannerKind;
     let mut dismissed = false;
-    let color = if is_error {
-        theme.danger()
-    } else {
-        theme.success()
+    let (color, banner_icon) = match kind {
+        BannerKind::Success => (theme.success(), Icon::CheckCircle),
+        BannerKind::Partial => (theme.warning(), Icon::AlertTriangle),
+        BannerKind::Failure | BannerKind::Error => (theme.danger(), Icon::AlertTriangle),
+        BannerKind::Refused => (theme.danger(), Icon::Shield),
+        BannerKind::Cancelled => (theme.text_secondary(), Icon::Info),
     };
     egui::Frame::NONE
         .fill(theme.subtle_surface())
@@ -452,16 +466,7 @@ pub fn status_banner(
                         dismissed = true;
                     }
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        icon(
-                            ui,
-                            if is_error {
-                                Icon::AlertTriangle
-                            } else {
-                                Icon::CheckCircle
-                            },
-                            color,
-                            13.0,
-                        );
+                        icon(ui, banner_icon, color, 13.0);
                         ui.add(
                             egui::Label::new(
                                 RichText::new(message)

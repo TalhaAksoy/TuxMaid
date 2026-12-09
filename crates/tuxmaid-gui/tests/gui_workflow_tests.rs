@@ -208,6 +208,10 @@ fn smart_clean_scan_review_cancel_then_execute_changes_only_the_reviewed_cache()
     let cache = home.join(".cache/fixture-app");
     fs::create_dir_all(&cache).unwrap();
     fs::write(cache.join("blob.bin"), vec![3u8; 64 * 1024]).unwrap();
+    // A second safe cache the user leaves unselected: no later scan may select it by itself.
+    let other = home.join(".cache/other-app");
+    fs::create_dir_all(&other).unwrap();
+    fs::write(other.join("blob.bin"), vec![4u8; 32 * 1024]).unwrap();
     fs::create_dir_all(home.join("Documents")).unwrap();
     fs::write(home.join("Documents/keep.txt"), b"personal").unwrap();
     for dir in [".local/share", ".local/state", ".config"] {
@@ -237,6 +241,25 @@ fn smart_clean_scan_review_cancel_then_execute_changes_only_the_reviewed_cache()
         .smart_clean_state
         .selected_ids
         .contains(&fixture.id));
+    let other_id = items
+        .iter()
+        .find(|i| i.path.as_deref() == Some(other.as_path()))
+        .expect("the second cache is a candidate")
+        .id
+        .clone();
+    // What unticking its checkbox does (the row is inside a collapsed category here).
+    driver.app.smart_clean_state.selected_ids.remove(&other_id);
+    let unselected = |app: &TuxMaidGuiApp| {
+        app.smart_clean_state
+            .items
+            .iter()
+            .filter(|i| i.path.as_deref() == Some(other.as_path()))
+            .all(|i| !app.smart_clean_state.selected_ids.contains(&i.id))
+    };
+    assert!(
+        unselected(&driver.app),
+        "the user unselected the second cache"
+    );
 
     let before = snapshot(&home);
 
@@ -257,12 +280,24 @@ fn smart_clean_scan_review_cancel_then_execute_changes_only_the_reviewed_cache()
         before,
         "cancelling a review changes nothing"
     );
+    driver.frame(Vec::new());
+    assert!(
+        driver
+            .find("Last cleanup: Review cancelled. Nothing was deleted.")
+            .is_some(),
+        "the page says the review was cancelled"
+    );
 
     // 6. Scan again.
     driver.click("Scan again");
     driver.wait_until("the second scan", |app| {
         app.smart_clean_state.has_scanned && !app.smart_clean_state.is_scanning
     });
+
+    assert!(
+        unselected(&driver.app),
+        "scanning again keeps the user's selection"
+    );
 
     // 7. Review and authorize, 8. execute.
     driver.click("Review selected");
@@ -272,6 +307,30 @@ fn smart_clean_scan_review_cancel_then_execute_changes_only_the_reviewed_cache()
 
     // 9. The reviewed cache is gone; personal files are untouched.
     assert!(!cache.exists(), "the reviewed cache was removed");
+    // The page rescans after the cleanup: it reports the cleanup's own result, never "Nothing
+    // deleted", and selects nothing by itself (it selected everything again).
+    driver.wait_until("the rescan after the cleanup", |app| {
+        !app.smart_clean_state.is_scanning
+    });
+    driver.frame(Vec::new());
+    assert!(
+        driver.find("Nothing deleted").is_none(),
+        "a deletion is never reported as nothing deleted"
+    );
+    let shown = texts(driver.last.as_ref().unwrap());
+    assert!(
+        shown.iter().any(
+            |(text, _)| text.starts_with("Last cleanup: Operation completed")
+                && text.contains("reclaimed")
+        ),
+        "the page shows the cleanup's result: {:?}",
+        shown.iter().map(|(t, _)| t).collect::<Vec<_>>()
+    );
+    assert!(
+        driver.app.smart_clean_state.selected_ids.is_empty(),
+        "a rescan after a cleanup selects nothing by itself"
+    );
+    assert!(other.exists(), "the unselected cache was kept");
     assert_eq!(
         fs::read(home.join("Documents/keep.txt")).unwrap(),
         b"personal"
@@ -344,7 +403,7 @@ fn a_partial_cleanup_is_reported_in_turkish_at_the_minimum_window() {
 
     assert_eq!(fs::read(cache.join("part/late.bin")).unwrap(), b"late");
     assert!(!cache.join("part/blob.bin").exists());
-    let (message, is_error) = driver.app.global_status.clone().expect("a result banner");
+    let (message, is_error) = driver.app.status().expect("a result banner");
     assert!(is_error, "a partial result is not shown as a plain success");
     assert!(
         message.starts_with(

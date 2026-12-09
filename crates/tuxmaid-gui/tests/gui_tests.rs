@@ -763,7 +763,7 @@ fn headers_and_status_banners_stay_inside_a_narrow_center_column() {
                     ui,
                     &theme,
                     "Tarama başarısız oldu: korunan dizinlere erişim izni verilmedi ve işlem durduruldu.",
-                    true,
+                    tuxmaid_gui::banners::BannerKind::Error,
                     translate("Dismiss", Language::Turkish),
                 );
                 banner_width = ui.min_rect().width();

@@ -23,6 +23,8 @@ pub struct SmartCleanViewState {
     pub items: Vec<CleanupItem>,
     pub selected_ids: HashSet<String>,
     pub category_filter: Option<CleanupCategory>,
+    /// The last cleanup's result line (its outcome and figures) and whether it had a problem.
+    pub last_result: Option<(String, bool)>,
 }
 
 impl Default for SmartCleanViewState {
@@ -36,6 +38,7 @@ impl Default for SmartCleanViewState {
             items: Vec::new(),
             selected_ids: HashSet::new(),
             category_filter: None,
+            last_result: None,
         }
     }
 }
@@ -161,6 +164,7 @@ pub fn render_smart_clean_view(
         }
         ui.add_space(space::SM);
 
+        crate::layout::scroll_bar_beside_content(ui);
         egui::ScrollArea::vertical()
             .id_salt("smart_clean_results")
             .auto_shrink([false, false])
@@ -260,6 +264,21 @@ fn hero_summary(
                     .size(text::DESCRIPTION)
                     .color(theme.text_secondary()),
                 );
+                if let Some((result, problem)) = &state.last_result {
+                    ui.add_space(2.0);
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!("{}: {result}", t("Last cleanup")))
+                                .size(text::DESCRIPTION)
+                                .color(if *problem {
+                                    theme.warning()
+                                } else {
+                                    theme.text_secondary()
+                                }),
+                        )
+                        .wrap(),
+                    );
+                }
             },
         );
         ui.allocate_ui_with_layout(
@@ -283,12 +302,14 @@ fn hero_summary(
                         .size(text::DESCRIPTION)
                         .color(theme.text_secondary()),
                 );
-                ui.add_space(space::SM);
-                ui.label(
-                    RichText::new(t("Nothing deleted"))
-                        .size(text::DESCRIPTION)
-                        .color(theme.text_secondary()),
-                );
+                if state.last_result.is_none() {
+                    ui.add_space(space::SM);
+                    ui.label(
+                        RichText::new(t("Nothing deleted"))
+                            .size(text::DESCRIPTION)
+                            .color(theme.text_secondary()),
+                    );
+                }
             },
         );
     });

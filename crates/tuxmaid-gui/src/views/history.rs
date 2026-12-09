@@ -201,13 +201,26 @@ pub fn render_history_view(
         );
     } else {
         card_frame(theme, 10).show(ui, |ui| {
+            // The status column fits its widest badge in this language ("Partially completed"
+            // overflowed a fixed width into the size column).
+            let status_width = [
+                t("Status"),
+                t("Completed"),
+                t("Partially completed"),
+                t("Failed"),
+                t("Skipped"),
+            ]
+            .into_iter()
+            .map(|label| crate::views::widgets::badge_pill_width(ui, label))
+            .fold(92.0_f32, f32::max)
+                + 4.0;
             TableBuilder::new(ui)
                 .striped(true)
                 .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
                 .column(Column::initial(145.0))
                 .column(Column::initial(160.0).resizable(true))
                 .column(Column::remainder().clip(true))
-                .column(Column::initial(92.0))
+                .column(Column::exact(status_width))
                 .column(Column::initial(88.0))
                 .header(24.0, |mut header| {
                     for label in [t("Date"), t("Name"), t("Path"), t("Status"), t("Size")] {
@@ -235,8 +248,19 @@ pub fn render_history_view(
                                 );
                             });
                             row.col(|ui| {
-                                let name = operation.label.as_deref().unwrap_or(
-                                    operation.category.as_deref().unwrap_or(t("Operation")),
+                                // Recorded in English; shown in the window's language.
+                                let name = operation.label.as_deref().map_or_else(
+                                    || {
+                                        operation.category.as_deref().map_or_else(
+                                            || t("Operation").to_string(),
+                                            |category| {
+                                                crate::localize::localized_record_text(
+                                                    category, language,
+                                                )
+                                            },
+                                        )
+                                    },
+                                    |label| crate::localize::localized_record_text(label, language),
                                 );
                                 ui.add(
                                     egui::Label::new(RichText::new(name).size(11.0).strong())

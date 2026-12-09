@@ -26,6 +26,12 @@ pub struct HostsViewState {
     pub form_error: Option<String>,
     /// Previous versions saved by the helper: (path, file name).
     pub backups: Vec<(String, String)>,
+    /// Set when a hosts change did not complete (the password dialog was cancelled, the
+    /// authorization was denied or the helper failed): the next reload keeps the draft, so the
+    /// user can review it again against the file as it is then.
+    pub keep_draft_on_reload: bool,
+    /// The draft survived a change that did not complete.
+    pub draft_kept: bool,
 }
 
 pub enum HostsAction {
@@ -45,7 +51,15 @@ impl HostsViewState {
         match result {
             Ok(text) => {
                 let file = HostsFile::parse(&text);
-                self.draft = Some(file.clone());
+                let unsaved = self
+                    .draft
+                    .as_ref()
+                    .zip(self.original.as_ref())
+                    .is_some_and(|(draft, original)| draft.render() != original.render());
+                self.draft_kept = self.keep_draft_on_reload && unsaved;
+                if !self.draft_kept {
+                    self.draft = Some(file.clone());
+                }
                 self.original = Some(file);
                 self.error = None;
             }
@@ -55,8 +69,11 @@ impl HostsViewState {
                 self.error = Some(error);
             }
         }
-        self.editing = None;
-        self.form_error = None;
+        self.keep_draft_on_reload = false;
+        if !self.draft_kept {
+            self.editing = None;
+            self.form_error = None;
+        }
     }
 }
 
@@ -292,8 +309,18 @@ pub fn render_hosts_view(
         if ready && quiet_button(ui, theme, t("Discard draft"), true).clicked() {
             state.draft = Some(original.clone());
             state.editing = None;
+            state.draft_kept = false;
         }
     });
+    if state.draft_kept && !changes.is_empty() {
+        ui.label(
+            RichText::new(t(
+                "The change was not made. Your edits are kept: review them again to retry.",
+            ))
+            .size(text::META)
+            .color(theme.text_secondary()),
+        );
+    }
 
     if !state.backups.is_empty() {
         ui.add_space(space::SM);

@@ -116,6 +116,15 @@ impl ThemeMode {
         }
     }
 
+    /// The outline of a secondary button (Cancel), whose fill is the page's own: in the light
+    /// theme the hairline was too faint to see the button, so it gets a 3:1 border there.
+    pub fn control_outline(self) -> Stroke {
+        match self {
+            Self::Dark => self.hairline(),
+            Self::Light => Stroke::new(1.0_f32, Color32::from_rgb(0x8E, 0x8E, 0x8B)),
+        }
+    }
+
     pub fn hover_fill(self) -> Color32 {
         match self {
             Self::Dark => Color32::from_rgba_unmultiplied(255, 255, 255, 10),

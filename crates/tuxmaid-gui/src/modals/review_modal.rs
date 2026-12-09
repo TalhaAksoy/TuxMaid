@@ -1,10 +1,11 @@
 //! The Safety Review modal, restyled to Pure without weakening any guarantee: single-use token,
-//! arm delay, explicit non-Enter click barrier, full target paths and typed reversibility.
+//! arm delay, Enter never authorizes (a deliberate click, a fresh Space on the focused button or
+//! an assistive technology's click does), full target paths and typed reversibility.
 
 use crate::icons::{icon, Icon};
 use crate::theme::{metrics, space, text, ThemeMode};
 use crate::views::widgets::{
-    action_button, badge_pill, checkbox, quiet_button, separator, trailing_label,
+    action_button, badge_pill, checkbox, quiet_button, separator, trailing_label, with_focus_ring,
 };
 use eframe::egui::{self, Color32, RichText, Stroke};
 use std::time::{Duration, Instant};
@@ -144,7 +145,7 @@ pub fn render_review_modal(
         let measured_header = ui.cursor().top() - header_top;
         // The title and the action footer stay fixed; the review body scrolls inside the window
         // so the modal always fits, down to the minimum window size.
-        crate::layout::show_scroll_handles(ui);
+        crate::layout::scroll_bar_beside_content(ui);
         egui::ScrollArea::vertical()
             // A new review starts at its top: the previous review's scroll position is not
             // carried over, also not to a new review of the same plan.
@@ -225,7 +226,12 @@ pub fn render_review_modal(
                 }
                 let recovery = plan_recovery_label(plan, language);
                 let recovery_color = match plan.recovery_summary() {
-                    _ if plan.scope == "hosts" || plan.scope == "repositories" => theme.warning(),
+                    _ if plan.scope == "hosts"
+                        || plan.scope == "repositories"
+                        || undone_on_its_page(plan) =>
+                    {
+                        theme.warning()
+                    }
                     RecoverySummary::AllRecoverable if plan.scope != "memory" => theme.success(),
                     RecoverySummary::Mixed { .. } | RecoverySummary::AllRecoverable => {
                         theme.warning()
@@ -327,7 +333,9 @@ pub fn render_review_modal(
                                 RichText::new(
                                     item.reason
                                         .split(" · ")
-                                        .map(t)
+                                        .map(|part| {
+                                            crate::localize::localized_record_text(part, language)
+                                        })
                                         .collect::<Vec<_>>()
                                         .join(" · "),
                                 )
@@ -406,17 +414,40 @@ pub fn render_review_modal(
         ui.add_space(footer_gap);
         separator(ui, theme);
         ui.add_space(footer_gap);
-        // Neither Enter nor Space may ever activate the destructive button, even if it somehow
-        // holds keyboard focus.
-        let keyboard_activation = ctx.input(|input| {
-            input.key_pressed(egui::Key::Enter)
-                || input.key_pressed(egui::Key::Space)
-                || input.key_down(egui::Key::Enter)
-                || input.key_down(egui::Key::Space)
+        // Enter never activates the destructive button. Space does only as a fresh, deliberate
+        // press: the button must already have held keyboard focus, enabled, with Space and Enter
+        // up, on an earlier frame. A key held since before the button gained focus or armed, a
+        // key-repeat, or a press with a modifier never authorizes.
+        let (enter_held, space_held, fresh_space) = ctx.input(|input| {
+            (
+                input.key_pressed(egui::Key::Enter) || input.key_down(egui::Key::Enter),
+                input.key_down(egui::Key::Space),
+                input.events.iter().any(|event| {
+                    matches!(
+                        event,
+                        egui::Event::Key {
+                            key: egui::Key::Space,
+                            pressed: true,
+                            repeat: false,
+                            modifiers,
+                            ..
+                        } if modifiers.is_none()
+                    )
+                }),
+            )
         });
         ui.horizontal(|ui| {
             // The outline button draws a focus ring and scrolls into view when Tab reaches it.
-            if quiet_button(ui, theme, t("Cancel"), !state.is_executing).clicked() {
+            let cancel = quiet_button(ui, theme, t("Cancel"), !state.is_executing);
+            // Cancel holds the keyboard focus when a review opens, so the first key a user
+            // presses can only lead away from the change.
+            let opened_id = egui::Id::unique("tuxmaid_review_initial_focus");
+            if ctx.data(|data| data.get_temp::<Option<Instant>>(opened_id)) != Some(state.staged_at)
+            {
+                cancel.request_focus();
+                ctx.data_mut(|data| data.insert_temp(opened_id, state.staged_at));
+            }
+            if cancel.clicked() {
                 action = ModalAction::Cancel;
             }
 
@@ -434,10 +465,27 @@ pub fn render_review_modal(
                 let confirm =
                     action_button(theme, t("Authorize & Execute"), can_confirm, theme.danger());
                 let confirm_resp = ui.add_enabled(can_confirm, confirm);
-                if confirm_resp.has_focus() {
-                    confirm_resp.surrender_focus();
-                }
-                if confirm_resp.clicked() && !keyboard_activation {
+                let confirm_resp = with_focus_ring(ui, theme, confirm_resp);
+                let focused = confirm_resp.has_focus();
+                let ready_id = confirm_resp.id.with("space_ready");
+                let space_was_ready = ctx
+                    .data(|data| data.get_temp::<bool>(ready_id))
+                    .unwrap_or(false);
+                let ready_next = can_confirm && focused && !space_held && !enter_held;
+                ctx.data_mut(|data| data.insert_temp(ready_id, ready_next));
+
+                // `clicked()` would also report Enter; each way in is checked on its own here.
+                let pointer = confirm_resp.clicked_by(egui::PointerButton::Primary)
+                    && !enter_held
+                    && !space_held;
+                let keyboard = space_was_ready && focused && fresh_space && !enter_held;
+                let assistive = ctx.input(|input| {
+                    input.has_accesskit_action_request(
+                        confirm_resp.id,
+                        egui::accesskit::Action::Click,
+                    )
+                });
+                if can_confirm && (pointer || keyboard || assistive) {
                     action = ModalAction::Confirm {
                         allow_extra: state.allow_extra_opt_in,
                     };
@@ -494,7 +542,7 @@ fn review_meta_row_colored(
 /// can never drift apart in a translation.
 pub fn enter_warning(language: Language) -> String {
     translate(
-        "Pressing Enter does not authorize. Click “{button}” explicitly.",
+        "Enter does not authorize. Click “{button}” or focus it and press Space.",
         language,
     )
     .replace("{button}", translate("Authorize & Execute", language))
@@ -535,6 +583,11 @@ pub fn plan_recovery_label(plan: &ReviewPlan, language: Language) -> String {
     if plan.scope == "hosts" || plan.scope == "repositories" {
         return translate("Backup kept", language).to_string();
     }
+    // Starting, stopping, enabling or disabling a service or a login entry deletes nothing: the
+    // opposite action on the same page undoes it.
+    if undone_on_its_page(plan) {
+        return translate("Can be undone on this page", language).to_string();
+    }
     match plan.recovery_summary() {
         RecoverySummary::AllRecoverable => translate("Reversible via Trash", language).to_string(),
         RecoverySummary::Mixed { permanent } => format!(
@@ -544,6 +597,12 @@ pub fn plan_recovery_label(plan: &ReviewPlan, language: Language) -> String {
         ),
         RecoverySummary::AllPermanent => translate("Permanent Action", language).to_string(),
     }
+}
+
+/// A service or login-entry change whose opposite action, on the same page, undoes it.
+fn undone_on_its_page(plan: &ReviewPlan) -> bool {
+    (plan.scope == "services" || plan.scope == "startup")
+        && plan.recovery_summary() == RecoverySummary::AllPermanent
 }
 
 pub fn localized_operation_title(plan: &ReviewPlan, language: Language) -> String {
@@ -593,7 +652,7 @@ pub fn localized_operation_title(plan: &ReviewPlan, language: Language) -> Strin
                 .unwrap_or("")
         ),
         // Fixed titles (hosts, journal, Docker, …) are catalogue entries themselves.
-        _ => t(&plan.title).to_string(),
+        _ => crate::localize::localized_record_text(&plan.title, language),
     }
 }
 
@@ -609,7 +668,7 @@ fn localized_item_label(label: &str, language: Language) -> String {
     if let Some(name) = label.strip_prefix("Application: ") {
         return format!("{}: {name}", translate("Application", language));
     }
-    translate(label, language).to_string()
+    crate::localize::localized_record_text(label, language)
 }
 
 fn localized_action(action: &str, language: Language) -> &str {

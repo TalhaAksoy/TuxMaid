@@ -69,6 +69,7 @@ pub fn populated_smart_clean_state() -> SmartCleanViewState {
         items,
         selected_ids,
         category_filter: None,
+        last_result: None,
     }
 }
 

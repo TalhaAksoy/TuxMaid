@@ -220,9 +220,9 @@ fn enter_key_never_confirms_safety_review_modal() {
     let _ = confirm_center(&ctx, theme, &mut state);
 
     // Walk keyboard focus through every focusable widget of the modal — the checkbox, Cancel and
-    // the confirm button — and press Enter and Space at each stop. A button that keeps focus
-    // would be activated by either key, so this fails if the destructive button can be reached
-    // and fired from the keyboard.
+    // the confirm button — and press Enter at each stop. egui activates a focused button on
+    // Enter, so this fails if Enter can fire the destructive button. (Space authorizes only as a
+    // fresh press on the focused button: keyboard_authorization_tests.rs.)
     let mut actions = Vec::new();
     for _ in 0..8 {
         let _ = render_modal_frame(
@@ -232,7 +232,8 @@ fn enter_key_never_confirms_safety_review_modal() {
             &mut state,
             vec![key(egui::Key::Tab, true), key(egui::Key::Tab, false)],
         );
-        for activation in [egui::Key::Enter, egui::Key::Space] {
+        {
+            let activation = egui::Key::Enter;
             let (_, action) = render_modal_frame(
                 &ctx,
                 theme,
@@ -255,11 +256,13 @@ fn enter_key_never_confirms_safety_review_modal() {
         actions
             .iter()
             .all(|action| !matches!(action, ModalAction::Confirm { .. })),
-        "neither Enter nor Space may ever authorize a destructive action"
+        "Enter may never authorize a destructive action"
     );
 
     // Positive control: the same armed, opted-in modal is confirmable by an explicit click, so
-    // the refusals above came from the keyboard guard and not from a disabled button.
+    // the refusals above came from the keyboard guard and not from a disabled button. (Enter on
+    // the opt-in checkbox may have toggled it during the walk.)
+    state.allow_extra_opt_in = true;
     let pos = confirm_center(&ctx, theme, &mut state);
     assert!(matches!(
         click(&ctx, theme, &mut state, pos),
@@ -1029,5 +1032,312 @@ fn a_new_review_of_the_same_plan_opens_at_its_top() {
     assert!(
         (reopened - top).abs() < 1.0,
         "a new review opened at {reopened}, its top is {top}"
+    );
+}
+
+/// One History frame (after settling) at the minimum window width: its painted texts.
+fn history_texts(language: Language, status: &str) -> Vec<(String, Rect)> {
+    let ctx = egui::Context::default();
+    let theme = ThemeMode::Light;
+    theme.apply(&ctx);
+    let mut state = populated_history_state();
+    state.operations[0].status = status.into();
+    state.operations[0].label = Some("Restore from Trash".into());
+    let mut output = None;
+    for _ in 0..4 {
+        let mut frame = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(640.0, 600.0))),
+                ..Default::default()
+            },
+            |root| {
+                egui::CentralPanel::default().show(root, |ui| {
+                    let _ = render_history_view(ui, &theme, &mut state, language);
+                });
+            },
+        );
+        frame.textures_delta.clear();
+        output = Some(frame);
+    }
+    painted_texts(&output.expect("frame"))
+}
+
+#[test]
+fn a_partially_completed_badge_stays_in_its_column_and_names_read_in_the_language() {
+    for language in [Language::English, Language::Turkish] {
+        let size_cell = |texts: &[(String, Rect)]| {
+            texts
+                .iter()
+                .find(|(text, _)| text.ends_with(" GB") && !text.contains('·'))
+                .map(|(_, rect)| *rect)
+                .unwrap_or_else(|| panic!("{language:?}: no size cell: {texts:?}"))
+        };
+        let completed = history_texts(language, "completed");
+        let partial = history_texts(language, "partial");
+        let badge = partial
+            .iter()
+            .find(|(text, _)| text == translate("Partially completed", language))
+            .map(|(_, rect)| *rect)
+            .expect("the badge is painted");
+        let size = size_cell(&partial);
+        assert!(
+            badge.right() < size.left(),
+            "{language:?}: the badge {badge:?} runs into the size column {size:?}"
+        );
+        assert_eq!(
+            size.left(),
+            size_cell(&completed).left(),
+            "{language:?}: a partially completed row moves the size column"
+        );
+        assert!(
+            partial
+                .iter()
+                .any(|(text, _)| text == translate("Restore from Trash", language)),
+            "{language:?}: the operation name is in the window's language"
+        );
+    }
+}
+
+/// The review's size column when the window is `height` points high (640 wide): the right edge
+/// of the item's size, and of the dialog's Cancel/Authorize row for reference.
+fn review_size_column(height: f32) -> (f32, f32) {
+    let ctx = egui::Context::default();
+    ThemeMode::Light.apply(&ctx);
+    let mut state = stage_extra_opt_in_modal_state();
+    let mut last = None;
+    for step in 0..12 {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(640.0, height))),
+                time: Some(step as f64 * 0.1),
+                ..Default::default()
+            },
+            |ui| {
+                render_review_modal(ui.ctx(), &ThemeMode::Light, &mut state, Language::English);
+            },
+        );
+        output.textures_delta.clear();
+        last = Some(output);
+    }
+    // Right-aligned galleys start left of their position, so each text's own rect is used.
+    let output = last.expect("frame");
+    let mut texts = Vec::new();
+    for clipped in &output.shapes {
+        let mut shapes = Vec::new();
+        flatten(&clipped.shape, &mut shapes);
+        for shape in shapes {
+            if let epaint::Shape::Text(text) = shape {
+                let rect = text.galley.rect.translate(text.pos.to_vec2());
+                if rect.intersects(clipped.clip_rect) {
+                    texts.push((text.galley.text().to_owned(), rect));
+                }
+            }
+        }
+    }
+    let size = texts
+        .iter()
+        .find(|(text, _)| text == "64.0 MB")
+        .map(|(_, rect)| rect.right())
+        .unwrap_or_else(|| panic!("no item size: {texts:?}"));
+    let authorize = texts
+        .iter()
+        .find(|(text, _)| text == "Authorize & Execute")
+        .map(|(_, rect)| rect.right())
+        .expect("Authorize");
+    (size, authorize)
+}
+
+#[test]
+fn the_review_scroll_bar_never_covers_the_size_column() {
+    let (size_fits, authorize_fits) = review_size_column(1200.0);
+    // 520 points high: the review's body scrolls and shows its bar.
+    let (size_scrolls, authorize_scrolls) = review_size_column(520.0);
+    assert_eq!(
+        authorize_fits, authorize_scrolls,
+        "the dialog keeps its width"
+    );
+    let bar = egui::style::ScrollStyle::default().bar_width;
+    assert!(
+        size_scrolls <= size_fits - bar,
+        "the size column ({size_scrolls}) moves left of the scroll bar (fits: {size_fits}, bar {bar})"
+    );
+}
+
+/// The right edge of Smart Clean's size column in a 640-wide window `height` points high.
+fn smart_clean_size_column(height: f32) -> f32 {
+    let ctx = egui::Context::default();
+    ThemeMode::Light.apply(&ctx);
+    let mut state = redesigned_fixtures::populated_smart_clean_state();
+    let mut last = None;
+    for _ in 0..4 {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(640.0, height))),
+                ..Default::default()
+            },
+            |root| {
+                egui::CentralPanel::default().show(root, |ui| {
+                    let _ = render_smart_clean_view(
+                        ui,
+                        &ThemeMode::Light,
+                        &mut state,
+                        None,
+                        Language::English,
+                    );
+                });
+            },
+        );
+        output.textures_delta.clear();
+        last = Some(output);
+    }
+    let output = last.expect("frame");
+    let mut right = f32::MIN;
+    for clipped in &output.shapes {
+        let mut shapes = Vec::new();
+        flatten(&clipped.shape, &mut shapes);
+        for shape in shapes {
+            if let epaint::Shape::Text(text) = shape {
+                let rect = text.galley.rect.translate(text.pos.to_vec2());
+                let size_cell = ["B", "KB", "MB", "GB"]
+                    .iter()
+                    .any(|unit| text.galley.text().ends_with(&format!(" {unit}")));
+                // Rows inside the results list (it is clipped below the summary).
+                if size_cell && rect.intersects(clipped.clip_rect) && clipped.clip_rect.top() > 0.0
+                {
+                    right = right.max(rect.right());
+                }
+            }
+        }
+    }
+    right
+}
+
+#[test]
+fn the_smart_clean_scroll_bar_never_covers_the_size_column() {
+    let fits = smart_clean_size_column(1600.0);
+    let scrolls = smart_clean_size_column(520.0);
+    assert!(
+        fits > 0.0 && scrolls > 0.0,
+        "sizes are shown ({fits}, {scrolls})"
+    );
+    let bar = egui::style::ScrollStyle::default().bar_width;
+    assert!(
+        scrolls <= fits - bar,
+        "the size column ({scrolls}) moves left of the scroll bar (fits: {fits})"
+    );
+}
+
+fn relative_luminance(color: egui::Color32) -> f32 {
+    let channel = |value: u8| {
+        let c = value as f32 / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(color.r()) + 0.7152 * channel(color.g()) + 0.0722 * channel(color.b())
+}
+
+#[test]
+fn the_light_review_cancel_button_has_a_visible_outline() {
+    let theme = ThemeMode::Light;
+    let outline = theme.control_outline().color;
+    let background = theme.popup_bg();
+    let (lighter, darker) = {
+        let (a, b) = (relative_luminance(outline), relative_luminance(background));
+        (a.max(b), a.min(b))
+    };
+    let contrast = (lighter + 0.05) / (darker + 0.05);
+    assert!(
+        contrast >= 3.0,
+        "the Cancel outline needs 3:1 against the dialog, has {contrast:.2}"
+    );
+
+    // And the review's Cancel button is drawn with it.
+    let ctx = egui::Context::default();
+    theme.apply(&ctx);
+    let mut state = stage_extra_opt_in_modal_state();
+    let mut last = None;
+    for _ in 0..4 {
+        let (output, _) =
+            render_modal_frame(&ctx, theme, Language::English, &mut state, Vec::new());
+        last = Some(output);
+    }
+    let output = last.expect("frame");
+    let cancel = painted_texts(&output)
+        .into_iter()
+        .find(|(text, _)| text == "Cancel")
+        .map(|(_, rect)| rect)
+        .expect("Cancel");
+    let mut shapes = Vec::new();
+    for clipped in &output.shapes {
+        flatten(&clipped.shape, &mut shapes);
+    }
+    // The dialog fades in, so the stroke is the outline colour at some opacity.
+    let same_hue = |color: egui::Color32| {
+        let opaque = color.to_opaque();
+        [
+            (opaque.r(), outline.r()),
+            (opaque.g(), outline.g()),
+            (opaque.b(), outline.b()),
+        ]
+        .iter()
+        .all(|(a, b)| a.abs_diff(*b) <= 3)
+    };
+    assert!(
+        shapes.iter().any(|shape| matches!(
+            shape,
+            epaint::Shape::Rect(rect)
+                if rect.rect.contains_rect(cancel)
+                    && rect.stroke.width >= 1.0
+                    && same_hue(rect.stroke.color)
+        )),
+        "the review's Cancel button is drawn with the control outline"
+    );
+}
+
+#[test]
+fn a_startup_or_service_change_is_not_called_permanent() {
+    use tuxmaid_core::startup::StartupChange;
+    use tuxmaid_gui::modals::review_modal::plan_recovery_label;
+    let path = std::path::Path::new("/home/tester/.config/autostart/fixture.desktop");
+    for change in [
+        StartupChange::Add {
+            name: "Fixture".into(),
+            exec: "/usr/bin/true".into(),
+        },
+        StartupChange::Disable {
+            id: "fixture".into(),
+        },
+        StartupChange::Enable {
+            id: "fixture".into(),
+        },
+    ] {
+        let plan =
+            tuxmaid_core::review::startup_plan(&change, path, "Fixture", Some("/usr/bin/true"));
+        for language in [Language::English, Language::Turkish] {
+            let label = plan_recovery_label(&plan, language);
+            assert_eq!(
+                label,
+                translate("Can be undone on this page", language),
+                "{change:?}"
+            );
+        }
+    }
+    // A cleanup that deletes for good still says so.
+    let mut plan = tuxmaid_core::review::startup_plan(
+        &StartupChange::Add {
+            name: "Fixture".into(),
+            exec: "/usr/bin/true".into(),
+        },
+        path,
+        "Fixture",
+        None,
+    );
+    plan.scope = "clean".into();
+    assert_eq!(
+        plan_recovery_label(&plan, Language::English),
+        "Permanent Action"
     );
 }
