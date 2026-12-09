@@ -570,9 +570,58 @@ fn main() {
             println!("{}", serde_json::to_string(&m).unwrap());
         }
         Some("run") => run(&args),
+        Some("gen-links") => {
+            // `--entries` files spread over 100 directories in two rows, every file with a second
+            // name in the other row: every inode goes through the shared inode map.
+            let out = PathBuf::from(arg(&args, "--out").expect("--out"));
+            let entries: u64 = arg(&args, "--entries").expect("--entries").parse().unwrap();
+            assert!(std::fs::symlink_metadata(&out).is_err(), "exists");
+            for i in 0..entries {
+                let d = i % 100;
+                let a = out.join(format!("a/d{d:03}"));
+                let b = out.join(format!("b/d{d:03}"));
+                if i < 100 {
+                    std::fs::create_dir_all(&a).unwrap();
+                    std::fs::create_dir_all(&b).unwrap();
+                }
+                std::fs::write(a.join(format!("f{i}")), b"0123456789").unwrap();
+                std::fs::hard_link(a.join(format!("f{i}")), b.join(format!("f{i}"))).unwrap();
+            }
+            println!("{{\"files\":{entries}}}");
+        }
+        Some("gen-errors") => {
+            // `--entries` unreadable directories (each one an issue), in 10 rows.
+            use std::os::unix::fs::PermissionsExt;
+            let out = PathBuf::from(arg(&args, "--out").expect("--out"));
+            let entries: u64 = arg(&args, "--entries").expect("--entries").parse().unwrap();
+            assert!(std::fs::symlink_metadata(&out).is_err(), "exists");
+            for i in 0..entries {
+                let d = out.join(format!("row-{}/locked-{i}", i % 10));
+                std::fs::create_dir_all(&d).unwrap();
+                std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o000)).unwrap();
+            }
+            println!("{{\"unreadable\":{entries}}}");
+        }
+        Some("gen-wide") => {
+            // One row holding one directory of `--entries` empty files (inodes only).
+            let out = PathBuf::from(arg(&args, "--out").expect("--out"));
+            let entries: u64 = arg(&args, "--entries").expect("--entries").parse().unwrap();
+            if std::fs::symlink_metadata(&out).is_ok() {
+                eprintln!("gen-wide: {} already exists", out.display());
+                std::process::exit(1);
+            }
+            let dir = out.join("wide");
+            std::fs::create_dir_all(&dir).unwrap();
+            for i in 0..entries {
+                std::fs::File::create_new(dir.join(format!("entry-{i:08}"))).unwrap();
+            }
+            println!("{{\"entries\":{entries}}}");
+        }
         Some("exec") => exec(&args),
         #[cfg(feature = "engine")]
         Some("parity") => parity(&args),
+        #[cfg(feature = "engine")]
+        Some("concurrent") => concurrent(&args),
         _ => {
             eprintln!("usage: scanbench gen|run|exec …");
             std::process::exit(2);
@@ -765,6 +814,67 @@ fn parity(args: &[String]) {
     if !mismatches.is_empty() {
         std::process::exit(1);
     }
+}
+
+/// `--requests N` Treemap measurements of `--root` at once (parallel walk, `--threads` each),
+/// sampling the process's threads and descriptors; reports their peaks, the budget's capacity and
+/// peak, and the wall time. Every result must equal the sequential measurement.
+#[cfg(feature = "engine")]
+fn concurrent(args: &[String]) {
+    use tuxmaid_core::analyzer::{IncrementalAnalyzer, MeasureBackend};
+    let root = std::fs::canonicalize(arg(args, "--root").expect("--root")).expect("root");
+    let requests: usize = arg(args, "--requests").map_or(4, |s| s.parse().unwrap());
+    let threads: usize = arg(args, "--threads").map_or(8, |s| s.parse().unwrap());
+    let listing = IncrementalAnalyzer::list_immediate(&root, None).expect("listing");
+    let total = |l: &tuxmaid_core::analyzer::DirectoryListing| -> u64 { l.entries.iter().map(|e| e.bytes).sum() };
+    let expected = total(
+        &IncrementalAnalyzer::measure_sizes_with(&listing, None, MeasureBackend::Sequential, |_, _| {}, |_| {})
+            .expect("sequential"),
+    );
+    let stop = Arc::new(AtomicBool::new(false));
+    let sampler = sampler(stop.clone());
+    let start = Instant::now();
+    let results: Vec<u64> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..requests)
+            .map(|_| {
+                scope.spawn(|| {
+                    total(
+                        &IncrementalAnalyzer::measure_sizes_with(
+                            &listing,
+                            None,
+                            MeasureBackend::Parallel { threads },
+                            |_, _| {},
+                            |_| {},
+                        )
+                        .expect("parallel"),
+                    )
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let wall = start.elapsed();
+    stop.store(true, Ordering::Relaxed);
+    let (peak_threads, peak_fds) = sampler.join().unwrap();
+    let budget = tuxmaid_core::scan_budget::process_budget();
+    let r = rusage(libc::RUSAGE_SELF);
+    println!(
+        "{}",
+        serde_json::json!({
+            "requests": requests,
+            "threads_per_request": threads,
+            "wall_ms": wall.as_secs_f64() * 1000.0,
+            "all_equal_sequential": results.iter().all(|t| *t == expected),
+            "budget_workers": budget.capacity().workers,
+            "budget_descriptors": budget.capacity().descriptors,
+            "budget_peak_workers": budget.peak_workers_in_use(),
+            "peak_threads_sampled": peak_threads,
+            "peak_fds_sampled": peak_fds,
+            "peak_rss_kib": r.ru_maxrss,
+            "user_cpu_ms": ms(r.ru_utime),
+            "sys_cpu_ms": ms(r.ru_stime),
+        })
+    );
 }
 
 /// Run an external reference tool (fd, find, du) and report its wall time and resource use.

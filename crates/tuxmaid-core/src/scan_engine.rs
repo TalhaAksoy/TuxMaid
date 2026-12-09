@@ -50,109 +50,16 @@ use crate::fs_ops::{AnchoredDirectory, AnchoredEntry, AnchoredEntryKind, EntryTy
 pub const QUEUE_PER_WORKER: usize = 2;
 const INODE_SHARDS: usize = 64;
 
-/// A pool of worker threads that scans running at the same time share.
-pub struct WorkerBudget {
-    left: AtomicUsize,
+/// Descriptors one worker may hold at once: one per directory level it is inside (up to
+/// `max_depth`), the row's parent lookups, and its share of the shared queue.
+pub fn descriptors_per_worker(max_depth: usize) -> u64 {
+    (max_depth + 2 + QUEUE_PER_WORKER) as u64
 }
 
-impl WorkerBudget {
-    pub const fn new(total: usize) -> Self {
-        Self {
-            left: AtomicUsize::new(total),
-        }
-    }
-
-    /// Take up to `wanted` workers. A scan always gets at least one worker, so scans running
-    /// together never wait for each other; the budget only keeps them from multiplying the
-    /// machine's thread count.
-    pub fn acquire(&self, wanted: usize) -> WorkerPermit<'_> {
-        let wanted = wanted.max(1);
-        let mut left = self.left.load(Ordering::SeqCst);
-        loop {
-            let taken = left.min(wanted);
-            match self.left.compare_exchange_weak(
-                left,
-                left - taken,
-                Ordering::SeqCst,
-                Ordering::SeqCst,
-            ) {
-                Ok(_) => {
-                    return WorkerPermit {
-                        budget: self,
-                        taken,
-                    }
-                }
-                Err(now) => left = now,
-            }
-        }
-    }
-}
-
-/// Every engine walk in this process takes its workers from here, so walks running at the same
-/// time share the machine instead of multiplying its thread count.
-static PROCESS_BUDGET: std::sync::OnceLock<WorkerBudget> = std::sync::OnceLock::new();
-
-/// The process-wide worker budget: the machine's parallelism.
-pub fn process_budget() -> &'static WorkerBudget {
-    PROCESS_BUDGET.get_or_init(|| WorkerBudget::new(budget_total()))
-}
-
-fn budget_total() -> usize {
-    std::thread::available_parallelism().map_or(4, |n| n.get())
-}
-
-/// Worker threads taken from a budget; returned when dropped.
-pub struct WorkerPermit<'a> {
-    budget: &'a WorkerBudget,
-    taken: usize,
-}
-
-impl WorkerPermit<'_> {
-    /// Workers to start: the ones taken, or one when the budget was exhausted.
-    pub fn workers(&self) -> usize {
-        self.taken.max(1)
-    }
-}
-
-impl Drop for WorkerPermit<'_> {
-    fn drop(&mut self) {
-        self.budget.left.fetch_add(self.taken, Ordering::SeqCst);
-    }
-}
-
-/// Workers a walk may run without risking the descriptor limit: each worker holds one directory
-/// descriptor per level it is inside (up to `max_depth`), and the queue holds
-/// [`QUEUE_PER_WORKER`] more each. The descriptors the process already has open and a reserve of
-/// 64 are set aside first. With a low limit this is 1, which is what the sequential walk needs:
-/// a parallel walk never turns a complete row into a partial one for lack of descriptors.
-pub fn workers_within_descriptor_limit(wanted: usize, max_depth: usize) -> usize {
-    let mut limit = libc::rlimit {
-        rlim_cur: 0,
-        rlim_max: 0,
-    };
-    // SAFETY: `limit` is a valid out-pointer for getrlimit.
-    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } != 0 {
-        return 1;
-    }
-    let open = std::fs::read_dir("/proc/self/fd").map_or(256, |dir| dir.count() as u64);
-    workers_for_limit(wanted, max_depth, limit.rlim_cur, open)
-}
-
-fn workers_for_limit(wanted: usize, max_depth: usize, limit: u64, open: u64) -> usize {
-    let per_worker = (max_depth + 2 + QUEUE_PER_WORKER) as u64;
-    let free = limit.saturating_sub(open + 64);
-    (free / per_worker).clamp(1, wanted.max(1) as u64) as usize
-}
-
-/// The default worker count: at most 8, and one core left for the interface. Measured on 1M
-/// entries (docs/scan-engine/REPORT.md): 8 workers take 217 ms, 20 take 169 ms for 77 % more
-/// system CPU, so more than 8 buys little.
+/// The workers one walk asks for: at most 8 (measured: more buys little, docs/scan-engine).
+/// The process budget ([`crate::scan_budget`]) decides how many it gets.
 pub fn default_workers() -> usize {
-    default_workers_for(budget_total())
-}
-
-fn default_workers_for(cores: usize) -> usize {
-    cores.saturating_sub(1).clamp(1, 8)
+    crate::scan_budget::available_cpus().clamp(1, 8)
 }
 
 /// Why a row was not walked at all (its issue says which entry and why).
@@ -315,6 +222,10 @@ struct Shared<'a> {
     pending: Vec<AtomicUsize>,
     bytes: Vec<AtomicI64>,
     incomplete: Vec<AtomicBool>,
+    /// The row holds an inode with more than one name (or every inode is recorded): a row of
+    /// lower rank that is still walking may take it over, so its total is final only when every
+    /// lower row has finished.
+    holds_shared: Vec<AtomicBool>,
     inodes: InodeMap,
     stop: AtomicBool,
     remeasure: AtomicBool,
@@ -326,13 +237,18 @@ struct Shared<'a> {
 struct Local {
     counts: WalkCounts,
     issues: Vec<String>,
+    /// getdents64 buffers, one per directory level this worker is inside, reused.
+    buffers: Vec<Vec<u64>>,
 }
 
-/// Walk `rows` with `config.workers` threads. `parent` is the directory [`RowSource::Child`]
-/// rows are opened from. `seeds` are inodes already counted by the caller, with the rank that
-/// owns them. `on_row_done(row, total)` is called on the calling thread as each row finishes, in
-/// completion order, with that row's total so far (a row of lower rank can still take over a
-/// hard-linked inode later; the final totals are in the outcome).
+/// One getdents64 buffer: 32 KiB (u64 words keep it aligned like the kernel's records).
+const DIRENT_BUFFER_WORDS: usize = 4096;
+
+/// Walk `rows` (in rank order) with `config.workers` threads. `parent` is the directory
+/// [`RowSource::Child`] rows are opened from. `seeds` are inodes already counted by the caller,
+/// with the rank that owns them. `on_row_done(row, total)` is called on the calling thread once
+/// per row with that row's final total, as soon as it cannot change any more; never for a row of
+/// a cancelled walk that had not finished, and never twice.
 pub fn walk<F>(
     parent: Option<&AnchoredDirectory>,
     rows: Vec<Row>,
@@ -346,6 +262,10 @@ where
 {
     let row_count = rows.len();
     let ranks: Vec<u32> = rows.iter().map(|row| row.rank).collect();
+    debug_assert!(
+        ranks.windows(2).all(|pair| pair[0] < pair[1]),
+        "rows must be given in rank order"
+    );
     let rank_to_row = ranks.iter().enumerate().map(|(i, r)| (*r, i)).collect();
     let shared = Shared {
         config,
@@ -365,6 +285,7 @@ where
         pending: (0..row_count).map(|_| AtomicUsize::new(0)).collect(),
         bytes: (0..row_count).map(|_| AtomicI64::new(0)).collect(),
         incomplete: (0..row_count).map(|_| AtomicBool::new(false)).collect(),
+        holds_shared: (0..row_count).map(|_| AtomicBool::new(false)).collect(),
         inodes: InodeMap::new(),
         stop: AtomicBool::new(false),
         remeasure: AtomicBool::new(false),
@@ -384,9 +305,30 @@ where
             })
             .collect();
         drop(done_tx);
-        // The caller's callbacks run here, on its own thread, while the workers walk.
+        // The caller's callbacks run here, on its own thread, while the workers walk. Each row is
+        // reported once, with its final total: at once when it holds no shared inode, otherwise
+        // when every row of lower rank (rows are in rank order) has finished too.
+        let mut done = vec![false; row_count];
+        let mut waiting: Vec<usize> = Vec::new();
+        let mut lowest_unfinished = 0;
         for row in done_rx {
-            on_row_done(row, shared.total(row));
+            done[row] = true;
+            while lowest_unfinished < row_count && done[lowest_unfinished] {
+                lowest_unfinished += 1;
+            }
+            if shared.holds_shared[row].load(Ordering::SeqCst) {
+                waiting.push(row);
+            } else {
+                on_row_done(row, shared.total(row));
+            }
+            waiting.retain(|&candidate| {
+                if lowest_unfinished >= candidate {
+                    on_row_done(candidate, shared.total(candidate));
+                    false
+                } else {
+                    true
+                }
+            });
         }
         handles
             .into_iter()
@@ -659,99 +601,112 @@ fn walk_directory(shared: &Shared<'_>, local: &mut Local, task: Task, row_bytes:
         shared.stop.store(true, Ordering::SeqCst);
         return;
     }
-    // Every directory the walk reads was opened by the walk and is read once.
-    let names = match dir.read_fresh_typed_entries(shared.cancellation) {
-        Ok(names) => names,
-        Err(error) => {
-            if shared.cancelled() {
-                return;
-            }
-            local.issues.push(format!("{}: {error}", path.display()));
-            mark_incomplete(shared, row);
-            return;
-        }
-    };
+    // Every directory the walk reads was opened by the walk and is read once, a bufferful at a
+    // time: memory per directory is bounded by the buffer, not by the number of names. Names
+    // handled before a read error stay counted; the row is then incomplete (a lower bound).
     let rank = shared.ranks[row];
-    for (name, hint) in names {
+    let mut buffer = local
+        .buffers
+        .pop()
+        .unwrap_or_else(|| vec![0u64; DIRENT_BUFFER_WORDS]);
+    let mut chunk = Vec::new();
+    loop {
+        match dir.read_fresh_chunk(&mut buffer, &mut chunk) {
+            Ok(true) => {}
+            Ok(false) => break,
+            Err(error) => {
+                if !shared.cancelled() {
+                    local.issues.push(format!("{}: {error}", path.display()));
+                    mark_incomplete(shared, row);
+                }
+                break;
+            }
+        }
         if shared.cancelled() {
             return;
         }
-        local.counts.entries += 1;
-        match hint {
-            // A symbolic link or a special file is never followed and holds no bytes of its own
-            // that the walk counts; readdir's type is enough.
-            EntryTypeHint::Symlink => {
-                local.counts.symlinks += 1;
-                continue;
+        for (name, hint) in chunk.drain(..) {
+            if shared.cancelled() {
+                return;
             }
-            EntryTypeHint::Other => {
-                local.counts.other += 1;
-                continue;
+            local.counts.entries += 1;
+            match hint {
+                // A symbolic link or a special file is never followed and holds no bytes of its own
+                // that the walk counts; readdir's type is enough.
+                EntryTypeHint::Symlink => {
+                    local.counts.symlinks += 1;
+                    continue;
+                }
+                EntryTypeHint::Other => {
+                    local.counts.other += 1;
+                    continue;
+                }
+                EntryTypeHint::File if !config.sizes => {
+                    local.counts.files += 1;
+                    continue;
+                }
+                _ => {}
             }
-            EntryTypeHint::File if !config.sizes => {
-                local.counts.files += 1;
-                continue;
-            }
-            _ => {}
-        }
-        let entry_path = || path.join(&name);
-        let meta = match dir.entry(&name) {
-            Ok(meta) => meta,
-            Err(error) => {
-                local
-                    .issues
-                    .push(format!("{}: {error}", entry_path().display()));
-                mark_incomplete(shared, row);
-                continue;
-            }
-        };
-        match meta.kind {
-            AnchoredEntryKind::File => {
-                local.counts.files += 1;
-                count_file(shared, local, rank, &meta, row_bytes);
-            }
-            AnchoredEntryKind::Directory => {
-                local.counts.dirs += 1;
-                if meta.device != config.device {
-                    local.issues.push(format!(
-                        "Skipped a directory on another filesystem: {}",
-                        entry_path().display()
-                    ));
+            let entry_path = || path.join(&name);
+            let meta = match dir.entry(&name) {
+                Ok(meta) => meta,
+                Err(error) => {
+                    local
+                        .issues
+                        .push(format!("{}: {error}", entry_path().display()));
                     mark_incomplete(shared, row);
                     continue;
                 }
-                let child = match dir.open_child(&name) {
-                    Ok(child) => child,
-                    Err(error) => {
-                        local
-                            .issues
-                            .push(format!("{}: {error}", entry_path().display()));
+            };
+            match meta.kind {
+                AnchoredEntryKind::File => {
+                    local.counts.files += 1;
+                    count_file(shared, local, (row, rank), &meta, row_bytes);
+                }
+                AnchoredEntryKind::Directory => {
+                    local.counts.dirs += 1;
+                    if meta.device != config.device {
+                        local.issues.push(format!(
+                            "Skipped a directory on another filesystem: {}",
+                            entry_path().display()
+                        ));
                         mark_incomplete(shared, row);
                         continue;
                     }
-                };
-                if (child.device(), child.inode()) != (meta.device, meta.inode) {
-                    local.issues.push(format!(
-                        "Directory changed while it was being opened: {}",
-                        entry_path().display()
-                    ));
-                    mark_incomplete(shared, row);
-                    continue;
+                    let child = match dir.open_child(&name) {
+                        Ok(child) => child,
+                        Err(error) => {
+                            local
+                                .issues
+                                .push(format!("{}: {error}", entry_path().display()));
+                            mark_incomplete(shared, row);
+                            continue;
+                        }
+                    };
+                    if (child.device(), child.inode()) != (meta.device, meta.inode) {
+                        local.issues.push(format!(
+                            "Directory changed while it was being opened: {}",
+                            entry_path().display()
+                        ));
+                        mark_incomplete(shared, row);
+                        continue;
+                    }
+                    let task = Task {
+                        dir: child,
+                        path: entry_path(),
+                        depth: depth + 1,
+                        row,
+                    };
+                    if let Some(task) = shared.offer(task) {
+                        walk_directory(shared, local, task, row_bytes);
+                    }
                 }
-                let task = Task {
-                    dir: child,
-                    path: entry_path(),
-                    depth: depth + 1,
-                    row,
-                };
-                if let Some(task) = shared.offer(task) {
-                    walk_directory(shared, local, task, row_bytes);
-                }
+                AnchoredEntryKind::Symlink => local.counts.symlinks += 1,
+                AnchoredEntryKind::Other => local.counts.other += 1,
             }
-            AnchoredEntryKind::Symlink => local.counts.symlinks += 1,
-            AnchoredEntryKind::Other => local.counts.other += 1,
         }
     }
+    local.buffers.push(buffer);
 }
 
 /// Count one file for the row ranked `rank` (its bytes go to `row_bytes`): directly when its inode
@@ -760,7 +715,7 @@ fn walk_directory(shared: &Shared<'_>, local: &mut Local, task: Task, row_bytes:
 fn count_file(
     shared: &Shared<'_>,
     local: &mut Local,
-    rank: u32,
+    (row, rank): (usize, u32),
     meta: &AnchoredEntry,
     row_bytes: &mut i64,
 ) {
@@ -772,10 +727,12 @@ fn count_file(
     }
     match shared.inodes.claim(key, rank, bytes) {
         Claim::New => {
+            shared.holds_shared[row].store(true, Ordering::SeqCst);
             *row_bytes += bytes as i64;
             local.counts.logical_bytes += bytes;
         }
         Claim::Moved { from, bytes } => {
+            shared.holds_shared[row].store(true, Ordering::SeqCst);
             *row_bytes += bytes as i64;
             if let Some(previous) = shared.rank_to_row.get(&from) {
                 shared.add_bytes(*previous, -(bytes as i64));
@@ -861,9 +818,13 @@ where
 {
     let first = AnchoredDirectory::open(roots.first().ok_or("no root to scan")?)
         .map_err(|error| error.to_string())?;
+    let max_depth = crate::analyzer::MAX_ANALYZER_DEPTH;
+    let grant = crate::scan_budget::process_budget()
+        .acquire(workers, descriptors_per_worker(max_depth), cancellation)
+        .map_err(|error| format!("{error:?}"))?;
     let mut config = WalkConfig {
-        workers: workers_within_descriptor_limit(workers, crate::analyzer::MAX_ANALYZER_DEPTH),
-        max_depth: crate::analyzer::MAX_ANALYZER_DEPTH,
+        workers: grant.workers(),
+        max_depth,
         device: first.device(),
         mount: first.mount_id(),
         record_every_inode: mounts_below(&roots.iter().map(PathBuf::as_path).collect::<Vec<_>>()),
@@ -885,38 +846,6 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_worker_budget_is_shared_and_returned() {
-        let budget = WorkerBudget::new(6);
-        let first = budget.acquire(4);
-        assert_eq!(first.workers(), 4);
-        let second = budget.acquire(4);
-        assert_eq!(second.workers(), 2, "only what is left");
-        let third = budget.acquire(4);
-        assert_eq!(third.workers(), 1, "a scan always gets one worker");
-        drop((first, second, third));
-        assert_eq!(budget.acquire(6).workers(), 6, "every permit came back");
-    }
-
-    #[test]
-    fn a_low_descriptor_limit_leaves_one_worker() {
-        // 1024 (a common soft limit), 200 open: (1024 - 264) / 100 = 7 workers.
-        assert_eq!(workers_for_limit(8, 96, 1024, 200), 7);
-        assert_eq!(workers_for_limit(8, 96, 1 << 20, 200), 8);
-        assert_eq!(workers_for_limit(8, 96, 256, 100), 1);
-        assert_eq!(workers_for_limit(8, 96, 64, 100), 1);
-        assert_eq!(workers_for_limit(0, 96, 1 << 20, 0), 1);
-    }
-
-    #[test]
-    fn the_default_leaves_a_core_for_the_interface() {
-        assert_eq!(default_workers_for(1), 1);
-        assert_eq!(default_workers_for(2), 1);
-        assert_eq!(default_workers_for(4), 3);
-        assert_eq!(default_workers_for(9), 8);
-        assert_eq!(default_workers_for(20), 8);
-    }
 
     #[test]
     fn mountinfo_escapes_are_decoded() {

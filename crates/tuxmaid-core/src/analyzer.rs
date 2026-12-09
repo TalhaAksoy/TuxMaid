@@ -414,6 +414,43 @@ impl IncrementalAnalyzer {
         P: FnMut(usize, &Path),
     {
         Self::check_cancelled(cancellation)?;
+        // A parallel walk first takes its workers and descriptors from the process budget,
+        // waiting (cancellably) behind other walks. If the budget cannot hold even one worker,
+        // the whole measurement is the sequential walk, and the listing says so.
+        let mut budget_note = None;
+        let mut _low_resource_turn = None;
+        let (backend, _grant) = match backend {
+            MeasureBackend::Parallel { threads } => {
+                match crate::scan_budget::process_budget().acquire(
+                    threads,
+                    crate::scan_engine::descriptors_per_worker(MAX_ANALYZER_DEPTH),
+                    cancellation,
+                ) {
+                    Ok(grant) => (
+                        MeasureBackend::Parallel {
+                            threads: grant.workers(),
+                        },
+                        Some(grant),
+                    ),
+                    Err(crate::scan_budget::BudgetError::Cancelled) => {
+                        Self::check_cancelled(cancellation)?;
+                        return Err("operation cancelled".to_string());
+                    }
+                    Err(crate::scan_budget::BudgetError::Insufficient { .. }) => {
+                        _low_resource_turn = Some(
+                            crate::scan_budget::low_resource_turn(cancellation)
+                                .map_err(|_| "operation cancelled".to_string())?,
+                        );
+                        budget_note = Some(
+                            "Measured one directory at a time: the descriptor limit leaves no room for parallel workers"
+                                .to_string(),
+                        );
+                        (MeasureBackend::Sequential, None)
+                    }
+                }
+            }
+            MeasureBackend::Sequential => (MeasureBackend::Sequential, None),
+        };
         let directory = AnchoredDirectory::open(&listing.root_path)
             .map_err(|error| Self::listing_open_error(&listing.root_path, &error))?;
         if listing.anchor != ListingAnchor::default()
@@ -516,6 +553,7 @@ impl IncrementalAnalyzer {
         let mut listing = listing.clone();
         listing.entries = entries;
         listing.issues.extend(issues);
+        listing.issues.extend(budget_note);
         listing.complete = true;
         sort_entries_for_display(&mut listing.entries);
         Ok(listing)
@@ -703,12 +741,8 @@ impl IncrementalAnalyzer {
             }
         };
 
-        let permit = scan_engine::process_budget().acquire(threads);
         let mut config = WalkConfig {
-            workers: scan_engine::workers_within_descriptor_limit(
-                permit.workers(),
-                MAX_ANALYZER_DEPTH,
-            ),
+            workers: threads,
             max_depth: MAX_ANALYZER_DEPTH,
             device: directory.device(),
             mount: directory.mount_id(),

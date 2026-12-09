@@ -649,6 +649,42 @@ impl AnchoredDirectory {
         }
     }
 
+    /// One `getdents64` read from this freshly opened descriptor into `buffer`, its names (and
+    /// `readdir` types) decoded into `chunk` (cleared first). `Ok(false)` at the end of the
+    /// directory. Lets a walk handle a directory a bufferful at a time, so a directory with a
+    /// million names never has to be held in memory at once. Same rules as
+    /// [`Self::read_fresh_typed_entries`].
+    pub fn read_fresh_chunk(
+        &self,
+        buffer: &mut [u64],
+        chunk: &mut Vec<(OsString, EntryTypeHint)>,
+    ) -> io::Result<bool> {
+        chunk.clear();
+        let length = std::mem::size_of_val(buffer);
+        // SAFETY: the pointer and length describe `buffer`, which outlives the call; the kernel
+        // writes at most `length` bytes and returns how many it wrote.
+        let read = unsafe {
+            libc::syscall(
+                libc::SYS_getdents64,
+                self.guard.fd(),
+                buffer.as_mut_ptr(),
+                length,
+            )
+        };
+        if read < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if read == 0 {
+            return Ok(false);
+        }
+        // SAFETY: the kernel initialized the first `read` bytes of the u64 buffer; viewing them
+        // as bytes is valid for any bit pattern.
+        let bytes =
+            unsafe { std::slice::from_raw_parts(buffer.as_ptr().cast::<u8>(), read as usize) };
+        parse_dirents(bytes, chunk)?;
+        Ok(true)
+    }
+
     /// Metadata of one entry of this directory, without following a final symbolic link.
     ///
     /// `name` must be one normal path component. An empty name, `.`, `..` and any name containing

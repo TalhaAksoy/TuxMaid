@@ -241,58 +241,166 @@ fn a_mount_below_the_root_is_seen_in_mountinfo() {
     assert!(scan_engine::mounts_below(&[Path::new("/")]));
 }
 
-#[test]
-fn deep_rows_under_a_low_descriptor_limit_measure_like_the_sequential_walk() {
-    const CHILD: &str = "TUXMAID_SCAN_LOW_LIMIT_CHILD";
-    if std::env::var_os(CHILD).is_none() {
-        // The limit is per process; lower it in a child so no other test is affected.
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "deep_rows_under_a_low_descriptor_limit_measure_like_the_sequential_walk",
-                "--exact",
-                "--test-threads=1",
-            ])
-            .env(CHILD, "1")
-            .status()
-            .unwrap();
-        assert!(status.success(), "the low-limit child failed");
-        return;
+/// Re-run this test binary for one test in a child process with `env` set; the descriptor limit
+/// is per process, so lowering it in a child affects no other test.
+fn in_child(test: &str, env: &[(&str, String)]) {
+    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    command.args([test, "--exact", "--test-threads=1"]);
+    for (key, value) in env {
+        command.env(key, value);
     }
-    let fixture = tempfile::tempdir().unwrap();
-    let root = fs::canonicalize(fixture.path()).unwrap();
-    // Eight rows, each a chain 90 levels deep: eight workers would need ~740 descriptors.
-    for row in 0..8 {
-        let mut dir = root.join(format!("row-{row}"));
+    let output = command.output().unwrap();
+    assert!(
+        output.status.success(),
+        "child {test} {env:?} failed:\n{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+}
+
+const LIMIT_CHILD: &str = "TUXMAID_SCAN_LIMIT_CHILD";
+const BUDGET_NOTE: &str = "Measured one directory at a time";
+
+/// A tree with deep rows (90 levels, side branches at every level so workers have to descend
+/// themselves) and wide rows (2000 entries in one directory).
+fn deep_and_wide_tree(root: &Path) {
+    for row in 0..6 {
+        let mut dir = root.join(format!("deep-{row}"));
         for level in 0..90 {
             dir = dir.join(format!("{level}"));
-            // Side branches at every level keep the shared queue full, so workers have to
-            // descend the chains themselves, holding a descriptor per level.
-            for side in 0..3 {
+            for side in 0..2 {
                 let branch = dir.join(format!("side-{side}"));
                 fs::create_dir_all(&branch).unwrap();
                 write(&branch.join("f"), 1);
             }
         }
         fs::create_dir_all(&dir).unwrap();
-        // Enough work at the bottom that every worker sits at full depth at the same time.
-        for f in 0..3000 {
+        for f in 0..500 {
             write(&dir.join(format!("bottom-{f}")), 1 + row);
         }
     }
+    for row in 0..4 {
+        let dir = root.join(format!("wide-{row}"));
+        fs::create_dir_all(&dir).unwrap();
+        for f in 0..2000 {
+            write(&dir.join(format!("entry-{f}")), 2);
+        }
+        for d in 0..50 {
+            fs::create_dir_all(dir.join(format!("sub-{d}/inner"))).unwrap();
+            write(&dir.join(format!("sub-{d}/inner/x")), 3);
+        }
+    }
+}
+
+#[test]
+fn every_descriptor_limit_gives_the_sequential_answer_or_says_why_not() {
+    if let Ok(limit) = std::env::var(LIMIT_CHILD) {
+        let limit: u64 = limit.parse().unwrap();
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(fixture.path()).unwrap();
+        deep_and_wide_tree(&root);
+        let listing = IncrementalAnalyzer::list_immediate(&root, None).unwrap();
+        let lowered = libc::rlimit {
+            rlim_cur: limit,
+            rlim_max: limit,
+        };
+        assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &lowered) }, 0);
+        let expected = measure(&listing, MeasureBackend::Sequential);
+        assert!(expected.issues.is_empty(), "{:?}", expected.issues);
+        // Four measurements at once, all drawing from the same process budget.
+        let results: Vec<_> = std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..4)
+                .map(|_| scope.spawn(|| measure(&listing, MeasureBackend::Parallel { threads: 8 })))
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let budget = tuxmaid_core::scan_budget::process_budget();
+        for got in &results {
+            assert_eq!(rows(got), rows(&expected), "limit {limit}");
+            // No row is partial for lack of descriptors; the only possible issue is the note
+            // that the budget could not hold one parallel worker.
+            assert!(
+                got.issues
+                    .iter()
+                    .all(|issue| issue.starts_with(BUDGET_NOTE)),
+                "limit {limit}: {:?}",
+                got.issues
+            );
+            let ran_sequentially = got.issues.iter().any(|i| i.starts_with(BUDGET_NOTE));
+            let fits_one_worker = budget.capacity().descriptors
+                >= scan_engine::descriptors_per_worker(MAX_ANALYZER_DEPTH);
+            assert_eq!(ran_sequentially, !fits_one_worker, "limit {limit}");
+        }
+        assert!(budget.peak_workers_in_use() <= budget.capacity().workers);
+        println!(
+            "limit {limit}: capacity {:?}, peak workers {}",
+            budget.capacity(),
+            budget.peak_workers_in_use()
+        );
+        return;
+    }
+    for limit in [128u64, 160, 256, 512, 1024] {
+        in_child(
+            "every_descriptor_limit_gives_the_sequential_answer_or_says_why_not",
+            &[(LIMIT_CHILD, limit.to_string())],
+        );
+    }
+}
+
+#[test]
+fn every_published_row_is_final_and_published_once() {
+    // "a" ranks first but is slow; "b" and "c" are quick and hold inodes that "a" also reaches.
+    // The quick rows must not be published before "a" has finished, or they would show bytes
+    // that "a" later takes over.
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(fixture.path()).unwrap();
+    for i in 0..4000 {
+        let dir = root.join(format!("a/d{}", i % 40));
+        fs::create_dir_all(&dir).unwrap();
+        write(&dir.join(format!("f{i}")), 10);
+    }
+    fs::create_dir_all(root.join("b")).unwrap();
+    fs::create_dir_all(root.join("c")).unwrap();
+    fs::create_dir_all(root.join("d")).unwrap();
+    write(&root.join("b/shared-1"), 60_000);
+    write(&root.join("c/shared-2"), 70_000);
+    write(&root.join("d/alone"), 80_000);
+    fs::hard_link(root.join("b/shared-1"), root.join("a/d39/link-1")).unwrap();
+    fs::hard_link(root.join("c/shared-2"), root.join("a/d38/link-2")).unwrap();
     let listing = IncrementalAnalyzer::list_immediate(&root, None).unwrap();
-    // The sequential walk needs ~100 descriptors; give the process 160 in all.
-    let limit = libc::rlimit {
-        rlim_cur: 160,
-        rlim_max: 160,
-    };
-    assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) }, 0);
     let expected = measure(&listing, MeasureBackend::Sequential);
-    assert!(expected.issues.is_empty(), "{:?}", expected.issues);
-    let got = measure(&listing, MeasureBackend::Parallel { threads: 8 });
-    assert_eq!(rows(&got), rows(&expected));
-    assert!(
-        got.issues.is_empty(),
-        "no row may be partial for lack of descriptors: {:?}",
-        got.issues
-    );
+    let finals: std::collections::HashMap<PathBuf, (u64, String)> = expected
+        .entries
+        .iter()
+        .map(|e| (e.path.clone(), (e.bytes, format!("{:?}", e.state))))
+        .collect();
+    for _ in 0..30 {
+        let mut published: Vec<(PathBuf, u64, String)> = Vec::new();
+        let got = IncrementalAnalyzer::measure_sizes_with(
+            &listing,
+            None,
+            MeasureBackend::Parallel { threads: 4 },
+            |_, _| {},
+            |rows| {
+                for row in rows {
+                    published.push((row.path.clone(), row.bytes, format!("{:?}", row.state)));
+                }
+            },
+        )
+        .unwrap();
+        assert_eq!(rows(&got), rows(&expected));
+        let mut seen = std::collections::HashSet::new();
+        for (path, bytes, state) in &published {
+            assert!(
+                seen.insert(path.clone()),
+                "{} published twice",
+                path.display()
+            );
+            assert_eq!(
+                Some(&(*bytes, state.clone())),
+                finals.get(path),
+                "{} was published with a value that is not its final one",
+                path.display()
+            );
+        }
+    }
 }

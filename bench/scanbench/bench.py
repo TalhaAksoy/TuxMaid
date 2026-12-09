@@ -26,6 +26,8 @@ BINARIES = {
     "NEW": os.path.join(HERE, "target", "release", "scanbench"),
     # The engine reading directories through dup + fdopendir instead of getdents64 (A/B only).
     "STREAM": os.path.join(ROOT, "build", "scanbench-stream"),
+    # The engine collecting each directory's names before handling them (A/B only).
+    "VEC": os.path.join(ROOT, "build", "scanbench-vec"),
 }
 EXTERNAL = {
     # Equivalent policy: hidden included, no ignore files, no symlink following, one filesystem.
