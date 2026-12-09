@@ -7,9 +7,10 @@
 **Proposed title:** TuxMaid 0.1.0-beta.2 — first public beta
 
 **Proposed tag (not created):** `v0.1.0-beta.2` on commit
-`d24853b71d183e6cc80f024087a0fb29c4c938ee`, marked as a pre-release. Tagging that commit (not a later documentation commit) keeps
-GitHub's own source archive identical in content to the artifacts below, which were built from
-it. `v0.1.0-beta.1` (937c0ac) was tagged but never released; it can stay as it is.
+`d24853b71d183e6cc80f024087a0fb29c4c938ee`, marked as a pre-release (or the latest documentation
+commit; see [BETA2_CANDIDATE_REPORT](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/BETA2_CANDIDATE_REPORT.md) for the trade-off).
+Tagging d24853b keeps GitHub's own source archive identical in content to the artifacts below,
+which were built from it. `v0.1.0-beta.1` (937c0ac) was tagged but never released; it can stay as it is.
 
 The release body is everything from "About this beta" down; its links are absolute so they work
 when pasted into GitHub.
@@ -70,8 +71,13 @@ of large folders runs in the background and can be cancelled.
 
 ## Supported environments
 
-See [SUPPORTED_PLATFORMS](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/SUPPORTED_PLATFORMS.md) for the exact versions and results. Labels used
-there:
+The checks run on this build, per distribution and desktop, are in
+[BETA2_CANDIDATE_REPORT](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/BETA2_CANDIDATE_REPORT.md):
+Ubuntu 24.04 GNOME (Wayland and X11), Fedora 45 GNOME (Wayland) and Arch Linux + KDE Plasma
+(Wayland) passed every automated check including the desktop VMs; Ubuntu 22.04, Debian 12,
+Fedora, openSUSE Tumbleweed and Leap 15.6 and Arch Linux passed build, tests and package checks in
+containers. [SUPPORTED_PLATFORMS](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/SUPPORTED_PLATFORMS.md)
+gives the exact versions and the earlier detail. Labels used there:
 
 - **BETA CANDIDATE** — every automated check passed on the final commit.
 - **ALPHA READY** — builds, passes its tests, and the safety model was exercised there; some

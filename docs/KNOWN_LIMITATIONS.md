@@ -102,7 +102,6 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
     operations on other pages it needs Refresh;
   - only one result banner is kept: a later operation's result replaces an undismissed warning
     that belongs to another page;
-  - Ctrl+1 opens the first module of the sidebar list (Smart Clean), not the Dashboard;
   - a banner that appears pushes the page down, so the control under the pointer can change
     (every change still needs its own review);
   - History names operations in the language they ran in, and the "Restored: …" line and the

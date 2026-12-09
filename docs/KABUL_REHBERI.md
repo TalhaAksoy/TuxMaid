@@ -33,7 +33,7 @@ gerekirse önce `scripts/build-packages.sh`, sonra `scripts/test-vm-desktop.sh <
   `tuxmaid-accept-verify` çıktısının ilk `build:` satırı, kurulan paketin hangi commit'ten
   derlendiğini ve sağlama toplamını gösterir. İkisi de `d24853b` ile başlamalı; sağlama toplamı
   Ubuntu'da `84dd1c87…` (deb), KDE'de `dcaa4778…` (Arch paketi) olmalıdır
-  (tam liste: `build/packages/SHA256SUMS`, [FINAL_RELEASE_PREP](FINAL_RELEASE_PREP.md)).
+  (tam liste: `build/packages/SHA256SUMS`, [BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md)).
   `start` ile açılan VM diski kapatılınca saklanır ve aynı sürümdeki yeni bir paketi yeniden
   kurmaz; daha önceki bir adayla başlatılmış bir VM varsa önce
   `scripts/acceptance-vm.sh dispose <dağıtım>` çalıştırın. (Şu an hiç VM diski yok.)

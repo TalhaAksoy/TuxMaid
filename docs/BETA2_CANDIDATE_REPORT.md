@@ -17,8 +17,16 @@ two agent-driven acceptance passes found ([AGENT_ACCEPTANCE_PASS](AGENT_ACCEPTAN
 | `79a3f11` | fixes from the pass on c54300c: History counts every cleanup; Turkish wording; no size on non-cleanup reviews; a new review starts at its top; error banners stay on their page |
 | `d24853b` | `serde` 1.0.230 (1.0.229 was yanked upstream) |
 
-The proposed tag target is `d24853b` itself: GitHub's own source archive of the tag then has the
-same content as the artifacts below. Commits after it change documentation only.
+**Tag target: the owner's choice.** Commits after d24853b change documentation only (no file
+outside `docs/`, `CHANGELOG.md` and `ROADMAP.md`).
+
+- **Tag d24853b** (proposed): GitHub's source archive of the tag has the same content as the
+  artifacts below, which were built from it. Its tree still carries the 0.1.0-beta.1 changelog and
+  known limitations; the release notes and the up-to-date documents are on `main`.
+- **Tag the latest documentation commit**: the tag's tree carries the beta.2 changelog and
+  documents; the binaries are the same code, but the source archive below and the one the Arch and
+  RPM packages were built from would differ from the tag's in documentation files, so they would
+  be rebuilt from that commit first.
 
 ## Automated checks on d24853b
 
@@ -52,14 +60,14 @@ line `commit=d24853b…` with the package checksums below, and `tuxmaid-accept-v
 
 | | Ubuntu GNOME | KDE Plasma |
 |---|---|---|
-| operations authorized (two failed: a cancelled password dialog, a restore whose path was taken after the review) | 16 | 15 |
-| History's count / reclaimed total | 16 / 4.5 MB | 15 / 4.5 MB |
+| operations authorized | 16 (two failed: a cancelled password dialog, a restore whose path was taken after the review) | 15 (one failed: a cancelled password dialog; two partial) |
+| History's count / reclaimed total (after Refresh: History does not reload after operations on other pages) | 16 / 4.5 MB | 15 / 4.5 MB |
 | History rows: own row per Smart Clean run, "Restored", Trash moves with their size, occupied path refused | pass | pass |
 | Turkish: "Çöp Kutusuna taşındı", "Seçimi Kaldır" on all five pages, Enter warning names "Yetkilendir ve Çalıştır", sidebar labels fit | pass | pass |
 | Hosts, service and startup reviews: no size in the summary ("1 item · Backup kept"), no cleanup wording | pass | pass |
 | a new review of the same plan starts at its top | pass | pass |
-| success and error banners stay on their page | pass | pass |
-| D1 minimum window, D2 at 125 % (and 150 % on KDE) opens maximised, D4 keyboard, C4 service banner, C6b refusal text, "1 unit" | pass | pass |
+| success and error banners stay on their page | pass (that a partial warning returns to its page could not be confirmed: a later result replaced it) | pass |
+| D1 minimum window, D2 at 125 % (and 150 % on KDE) opens maximised, D4 keyboard (Cancel ringed; Authorize never activated by keys), C4 service banner, C6b refusal text, "1 unit" | pass | pass |
 
 Screenshots: [screenshots/agent-pass-beta2](screenshots/agent-pass-beta2/). Remarks the agents
 made that remain open are listed under "Interface" in

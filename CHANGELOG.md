@@ -32,7 +32,8 @@ Found by an agent-driven pass of the manual checklist on 0.1.0-beta.1
   Başlatma" and "Büyük/Eski Dosyalar" fit the sidebar (a test now measures every module name);
   "Onay geçerli".
 - Each page keeps its own scroll position; a review opens at its top; a successful result banner
-  stays on its own page (errors and partial results show everywhere); "1 unit", "1 category".
+  stays on its own page (at first errors and partial results still showed on every page; see
+  below); "1 unit", "1 category".
 
 From a second agent pass, on c54300c:
 
