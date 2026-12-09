@@ -404,3 +404,56 @@ fn every_published_row_is_final_and_published_once() {
         }
     }
 }
+
+#[test]
+fn a_panicking_visitor_stops_the_walk_instead_of_hanging_it() {
+    use tuxmaid_core::fs_ops::AnchoredEntry;
+    use tuxmaid_core::scan_engine::{SeenKind, VisitSink, Visitor, WalkConfig};
+    struct Exploding;
+    struct Sink;
+    impl Visitor for Exploding {
+        fn sink(&self) -> Box<dyn VisitSink + Send + '_> {
+            Box::new(Sink)
+        }
+    }
+    impl VisitSink for Sink {
+        fn entry(&mut self, _: &Path, name: &OsStr, _: SeenKind, _: Option<&AnchoredEntry>) {
+            if name.as_bytes() == b"boom" {
+                panic!("visitor failure");
+            }
+        }
+    }
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(fixture.path()).unwrap();
+    for d in 0..30 {
+        let dir = root.join(format!("d{d}"));
+        fs::create_dir(&dir).unwrap();
+        for f in 0..200 {
+            write(&dir.join(format!("f{f}")), 1);
+        }
+    }
+    write(&root.join("d7/boom"), 1);
+    let rows = scan_engine::rows_from_paths(std::slice::from_ref(&root)).unwrap();
+    let dir = tuxmaid_core::fs_ops::AnchoredDirectory::open(&root).unwrap();
+    let config = WalkConfig {
+        workers: 4,
+        max_depth: MAX_ANALYZER_DEPTH,
+        device: dir.device(),
+        mount: dir.mount_id(),
+        record_every_inode: false,
+        sizes: true,
+        totals: true,
+        stay_on_device: true,
+    };
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            scan_engine::walk(None, rows, &[], &config, Some(&Exploding), None, |_, _| {})
+        }));
+        let _ = tx.send(result.is_err());
+    });
+    let panicked = rx
+        .recv_timeout(Duration::from_secs(20))
+        .expect("the walk hung after a worker panicked");
+    assert!(panicked, "the visitor's panic reaches the caller");
+}

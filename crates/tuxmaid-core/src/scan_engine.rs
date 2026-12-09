@@ -62,6 +62,34 @@ pub fn default_workers() -> usize {
     crate::scan_budget::available_cpus().clamp(1, 8)
 }
 
+/// Which walk a module uses: its existing sequential one or the engine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScanBackend {
+    Sequential,
+    Parallel { threads: usize },
+}
+
+impl ScanBackend {
+    /// `TUXMAID_SCAN_ENGINE=sequential|parallel` overrides a module's `default` (a rollback
+    /// switch for testers, not a user setting).
+    pub fn for_application(default: Self) -> Self {
+        Self::from_setting(
+            std::env::var("TUXMAID_SCAN_ENGINE").ok().as_deref(),
+            default,
+        )
+    }
+
+    pub fn from_setting(setting: Option<&str>, default: Self) -> Self {
+        match setting {
+            Some("sequential") => Self::Sequential,
+            Some("parallel") => Self::Parallel {
+                threads: default_workers(),
+            },
+            _ => default,
+        }
+    }
+}
+
 /// Why a row was not walked at all (its issue says which entry and why).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowFailure {
@@ -155,7 +183,8 @@ pub enum SeenKind {
 /// Per-entry hooks for a module that needs more than totals (file lists, candidates). The walk
 /// stays read-only and anchored; a visitor only observes.
 pub trait Visitor: Sync {
-    /// A sink for one worker; it is dropped when the worker ends (flush there).
+    /// A sink for one worker. It is dropped after the walk, before [`walk`] returns (flush
+    /// there). A walk with `totals` that has to measure again visits entries again.
     fn sink(&self) -> Box<dyn VisitSink + Send + '_>;
     /// Whether to read the subdirectory `name` of `parent` (exclusions). Not consulted for rows.
     fn descend(&self, parent: &Path, name: &OsStr) -> bool {
@@ -265,6 +294,8 @@ struct Shared<'a> {
     stop: AtomicBool,
     remeasure: AtomicBool,
     cancellation: Option<&'a CancellationToken>,
+    /// Entries seen so far, for progress (updated a directory at a time).
+    entries_seen: std::sync::atomic::AtomicU64,
 }
 
 /// Per-worker state, merged once at the end.
@@ -300,11 +331,51 @@ pub fn walk<F>(
     config: &WalkConfig,
     visitor: Option<&dyn Visitor>,
     cancellation: Option<&CancellationToken>,
-    mut on_row_done: F,
+    on_row_done: F,
 ) -> Result<WalkOutcome, WalkError>
 where
     F: FnMut(usize, RowTotal),
 {
+    walk_with_progress(
+        WalkInput {
+            parent,
+            rows,
+            seeds,
+        },
+        config,
+        visitor,
+        cancellation,
+        on_row_done,
+        |_| {},
+    )
+}
+
+/// The directories a walk starts from (see [`walk`]).
+pub struct WalkInput<'a> {
+    pub parent: Option<&'a AnchoredDirectory>,
+    pub rows: Vec<Row>,
+    pub seeds: &'a [((u64, u64), u32, u64)],
+}
+
+/// [`walk`] that also calls `on_progress(entries seen so far)` on the calling thread about every
+/// 100 ms while the workers walk.
+pub fn walk_with_progress<F, G>(
+    input: WalkInput<'_>,
+    config: &WalkConfig,
+    visitor: Option<&dyn Visitor>,
+    cancellation: Option<&CancellationToken>,
+    mut on_row_done: F,
+    mut on_progress: G,
+) -> Result<WalkOutcome, WalkError>
+where
+    F: FnMut(usize, RowTotal),
+    G: FnMut(u64),
+{
+    let WalkInput {
+        parent,
+        rows,
+        seeds,
+    } = input;
     let row_count = rows.len();
     let ranks: Vec<u32> = rows.iter().map(|row| row.rank).collect();
     debug_assert!(
@@ -336,6 +407,7 @@ where
         stop: AtomicBool::new(false),
         remeasure: AtomicBool::new(false),
         cancellation,
+        entries_seen: std::sync::atomic::AtomicU64::new(0),
     };
     for (key, rank, bytes) in seeds {
         let _ = shared.inodes.claim(*key, *rank, *bytes);
@@ -357,7 +429,15 @@ where
         let mut done = vec![false; row_count];
         let mut waiting: Vec<usize> = Vec::new();
         let mut lowest_unfinished = 0;
-        for row in done_rx {
+        loop {
+            let row = match done_rx.recv_timeout(std::time::Duration::from_millis(100)) {
+                Ok(row) => row,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    on_progress(shared.entries_seen.load(Ordering::Relaxed));
+                    continue;
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            };
             done[row] = true;
             while lowest_unfinished < row_count && done[lowest_unfinished] {
                 lowest_unfinished += 1;
@@ -501,7 +581,21 @@ impl Shared<'_> {
 
     fn add_bytes(&self, row: usize, delta: i64) {
         if delta != 0 {
-            self.bytes[row].fetch_add(delta, Ordering::SeqCst);
+            // Saturating, like the sequential walk's totals: a filesystem reporting absurd block
+            // counts gives a capped total, never a wrapped one.
+            let mut current = self.bytes[row].load(Ordering::SeqCst);
+            loop {
+                let next = current.saturating_add(delta);
+                match self.bytes[row].compare_exchange_weak(
+                    current,
+                    next,
+                    Ordering::SeqCst,
+                    Ordering::SeqCst,
+                ) {
+                    Ok(_) => break,
+                    Err(now) => current = now,
+                }
+            }
         }
     }
 }
@@ -517,21 +611,48 @@ fn worker<'a>(shared: &Shared<'a>, done: SyncSender<usize>) -> Local<'a> {
         ..Local::default()
     };
     while let Some(work) = shared.next() {
-        // A row that cannot be started has its failure recorded and finishes like any other.
-        let (row, task) = match work {
-            Work::Task(task) => (task.row, Some(task)),
-            Work::Start(row, start) => (row, open_row(shared, &mut local, row, start)),
+        let row = match &work {
+            Work::Task(task) => task.row,
+            Work::Start(row, _) => *row,
         };
-        let mut row_bytes = 0i64;
+        // Finishes this unit of work even if a visitor (or anything below) panics: the walk then
+        // stops, every other worker is woken and the panic reaches the caller, instead of the
+        // others waiting forever for a worker that will never finish.
+        let mut guard = FinishGuard {
+            shared,
+            row,
+            done: &done,
+            row_bytes: 0,
+        };
+        // A row that cannot be started has its failure recorded and finishes like any other.
+        let task = match work {
+            Work::Task(task) => Some(task),
+            Work::Start(row, start) => open_row(shared, &mut local, row, start),
+        };
         if let Some(task) = task {
             if !shared.cancelled() {
-                walk_directory(shared, &mut local, task, &mut row_bytes);
+                walk_directory(shared, &mut local, task, &mut guard.row_bytes);
             }
         }
-        shared.add_bytes(row, row_bytes);
-        shared.finished(row, &done);
     }
     local
+}
+
+struct FinishGuard<'g, 'a> {
+    shared: &'g Shared<'a>,
+    row: usize,
+    done: &'g SyncSender<usize>,
+    row_bytes: i64,
+}
+
+impl Drop for FinishGuard<'_, '_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.shared.stop.store(true, Ordering::SeqCst);
+        }
+        self.shared.add_bytes(self.row, self.row_bytes);
+        self.shared.finished(self.row, self.done);
+    }
 }
 
 /// Open a row the way the sequential Treemap walk does: look the name up, require a directory on
@@ -548,7 +669,30 @@ fn open_row(shared: &Shared<'_>, local: &mut Local<'_>, row: usize, start: Row) 
         }
     };
     let dir = match start.source {
-        RowSource::Opened(dir) => dir,
+        RowSource::Opened(dir) => {
+            // A descriptor that was listed before may not be at its start; the walk reads it
+            // from the first name.
+            if let Err(error) = dir.rewind() {
+                fail(
+                    local,
+                    RowFailure::Unavailable,
+                    format!("{}: {error}", start.path.display()),
+                );
+                return None;
+            }
+            if shared.config.stay_on_device && dir.device() != shared.config.device {
+                fail(
+                    local,
+                    RowFailure::OtherDevice,
+                    format!(
+                        "Skipped a directory on another filesystem: {}",
+                        start.path.display()
+                    ),
+                );
+                return None;
+            }
+            dir
+        }
         RowSource::Child(name) => {
             let Some(parent) = shared.parent else {
                 fail(
@@ -674,6 +818,9 @@ fn walk_directory(shared: &Shared<'_>, local: &mut Local<'_>, task: Task, row_by
         if shared.cancelled() {
             return;
         }
+        shared
+            .entries_seen
+            .fetch_add(chunk.len() as u64, Ordering::Relaxed);
         for (name, hint) in chunk.drain(..) {
             if shared.cancelled() {
                 return;
@@ -788,22 +935,24 @@ fn count_file(
     row_bytes: &mut i64,
 ) {
     let (key, bytes) = ((meta.device, meta.inode), meta.bytes);
+    let signed = i64::try_from(bytes).unwrap_or(i64::MAX);
     if meta.links <= 1 && !shared.config.record_every_inode {
-        *row_bytes += bytes as i64;
-        local.counts.logical_bytes += bytes;
+        *row_bytes = row_bytes.saturating_add(signed);
+        local.counts.logical_bytes = local.counts.logical_bytes.saturating_add(bytes);
         return;
     }
     match shared.inodes.claim(key, rank, bytes) {
         Claim::New => {
             shared.holds_shared[row].store(true, Ordering::SeqCst);
-            *row_bytes += bytes as i64;
-            local.counts.logical_bytes += bytes;
+            *row_bytes = row_bytes.saturating_add(signed);
+            local.counts.logical_bytes = local.counts.logical_bytes.saturating_add(bytes);
         }
         Claim::Moved { from, bytes } => {
             shared.holds_shared[row].store(true, Ordering::SeqCst);
-            *row_bytes += bytes as i64;
+            let moved = i64::try_from(bytes).unwrap_or(i64::MAX);
+            *row_bytes = row_bytes.saturating_add(moved);
             if let Some(previous) = shared.rank_to_row.get(&from) {
-                shared.add_bytes(*previous, -(bytes as i64));
+                shared.add_bytes(*previous, moved.saturating_neg());
             }
         }
         Claim::Counted => {}

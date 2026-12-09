@@ -773,7 +773,13 @@ impl IncrementalAnalyzer {
                     let index = dir_rows[row].0;
                     let current = &listing.entries[index];
                     let measured = to_entry(current, total);
-                    if measured.bytes != current.bytes || measured.state != current.state {
+                    // Compared with what this row last showed: after a remeasure a row whose
+                    // value changed is published again, one that did not is left alone.
+                    let shown = published
+                        .get(&index)
+                        .copied()
+                        .unwrap_or((current.bytes, current.state));
+                    if (measured.bytes, measured.state) != shown {
                         publish(&[EntryMeasurement {
                             path: measured.path.clone(),
                             bytes: measured.bytes,

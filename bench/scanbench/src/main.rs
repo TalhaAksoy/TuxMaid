@@ -920,6 +920,40 @@ fn run(args: &[String]) {
         "ignore" => ignore_backend(&root, threads, meta_on, &first),
         "stdpar" => stdpar_backend(&root, threads, meta_on, &first),
         "treemap-legacy" => treemap_backend(&root, 0, &first, &first_row, cancel),
+        "largefiles" | "largefiles-parallel" => {
+            // Large & Old Files only scans below $HOME: the dataset's parent stands in for it.
+            std::env::set_var("HOME", root.parent().expect("parent"));
+            #[cfg(feature = "engine")]
+            let backend_choice = if backend == "largefiles-parallel" {
+                tuxmaid_core::scan_engine::ScanBackend::Parallel { threads }
+            } else {
+                tuxmaid_core::scan_engine::ScanBackend::Sequential
+            };
+            #[cfg(feature = "engine")]
+            let found = tuxmaid_core::large_files::LargeOldFileScanner::scan_with(
+                std::slice::from_ref(&root),
+                50_000,
+                None,
+                cancel,
+                backend_choice,
+                |_, _| first.mark(),
+            );
+            #[cfg(not(feature = "engine"))]
+            let found = tuxmaid_core::large_files::LargeOldFileScanner::scan(
+                std::slice::from_ref(&root),
+                50_000,
+                None,
+                cancel,
+                |_, _| first.mark(),
+            );
+            Found {
+                entries: found.len() as u64,
+                files: found.len() as u64,
+                logical_bytes: found.iter().map(|f| f.size).sum(),
+                complete: true,
+                ..Found::default()
+            }
+        }
         level @ ("ignore-count" | "ignore-paths" | "ignore-filter" | "ignore-stream"
         | "ignore-print") => ignore_level(&root, threads, &level["ignore-".len()..], &first),
         #[cfg(feature = "engine")]

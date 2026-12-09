@@ -257,6 +257,12 @@ pub struct AnchoredEntry {
     pub bytes: u64,
     /// The number of names the inode has (`st_nlink`).
     pub links: u64,
+    /// The entry's length in bytes (`st_size`), which is not what it occupies on disk.
+    pub length: u64,
+    /// The owner's user id.
+    pub owner: u32,
+    /// Last modification time, seconds and nanoseconds since the epoch.
+    pub modified: (i64, i64),
 }
 
 /// Metadata of one name or one open descriptor, reduced to the identity a caller checks.
@@ -649,6 +655,15 @@ impl AnchoredDirectory {
         }
     }
 
+    /// Move this descriptor's read position back to its first name (`lseek` to 0).
+    pub fn rewind(&self) -> io::Result<()> {
+        // SAFETY: lseek on a descriptor this value owns.
+        if unsafe { libc::lseek(self.guard.fd(), 0, libc::SEEK_SET) } < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
     /// One `getdents64` read from this freshly opened descriptor into `buffer`, its names (and
     /// `readdir` types) decoded into `chunk` (cleared first). `Ok(false)` at the end of the
     /// directory. Lets a walk handle a directory a bufferful at a time, so a directory with a
@@ -701,6 +716,9 @@ impl AnchoredDirectory {
             inode: stat.st_ino as u64,
             bytes: allocated_or_length(stat.st_blocks.max(0) as u64, stat.st_size.max(0) as u64),
             links: stat.st_nlink as u64,
+            length: stat.st_size.max(0) as u64,
+            owner: stat.st_uid,
+            modified: (stat.st_mtime, stat.st_mtime_nsec),
         })
     }
 
