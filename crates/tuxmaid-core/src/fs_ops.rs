@@ -231,6 +231,8 @@ pub struct AnchoredDirectory {
     guard: DirFdGuard,
     device: u64,
     inode: u64,
+    /// The mount the directory is reached through (`statx` mount id of the descriptor).
+    mount: u64,
 }
 
 /// What one entry of an [`AnchoredDirectory`] is, without following a final symbolic link.
@@ -253,6 +255,8 @@ pub struct AnchoredEntry {
     pub inode: u64,
     /// Allocated bytes when the filesystem reports them, otherwise the entry length.
     pub bytes: u64,
+    /// The number of names the inode has (`st_nlink`).
+    pub links: u64,
 }
 
 /// Metadata of one name or one open descriptor, reduced to the identity a caller checks.
@@ -382,6 +386,46 @@ fn cancelled_enumeration() -> io::Error {
     io::Error::new(io::ErrorKind::Interrupted, "operation cancelled")
 }
 
+/// What `readdir` says an entry is, before any lookup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryTypeHint {
+    Directory,
+    File,
+    Symlink,
+    Other,
+    /// `DT_UNKNOWN`: the filesystem does not say; the entry has to be looked up.
+    Unknown,
+}
+
+/// [`next_entry_name`] with the entry's `d_type`.
+fn next_typed_entry(stream: *mut libc::DIR) -> io::Result<Option<(Vec<u8>, EntryTypeHint)>> {
+    clear_errno();
+    let entry = unsafe { libc::readdir(stream) };
+    if entry.is_null() {
+        let errno = read_errno();
+        if errno == 0 {
+            return Ok(None);
+        }
+        return Err(io::Error::from_raw_os_error(errno));
+    }
+    // SAFETY: `entry` is the non-null record `readdir` just returned for this stream; it stays
+    // valid until the next `readdir` or `closedir` on the stream, and both fields are read here.
+    let (name, d_type) = unsafe {
+        (
+            CStr::from_ptr((*entry).d_name.as_ptr()).to_bytes().to_vec(),
+            (*entry).d_type,
+        )
+    };
+    let hint = match d_type {
+        libc::DT_DIR => EntryTypeHint::Directory,
+        libc::DT_REG => EntryTypeHint::File,
+        libc::DT_LNK => EntryTypeHint::Symlink,
+        libc::DT_UNKNOWN => EntryTypeHint::Unknown,
+        _ => EntryTypeHint::Other,
+    };
+    Ok(Some((name, hint)))
+}
+
 fn next_entry_name(stream: *mut libc::DIR) -> io::Result<Option<Vec<u8>>> {
     clear_errno();
     let entry = unsafe { libc::readdir(stream) };
@@ -415,6 +459,7 @@ impl AnchoredDirectory {
             guard,
             device: identity.device,
             inode: identity.inode,
+            mount: identity.mount,
         })
     }
 
@@ -426,6 +471,12 @@ impl AnchoredDirectory {
     /// Inode of the directory this descriptor names.
     pub fn inode(&self) -> u64 {
         self.inode
+    }
+
+    /// The kernel's id of the mount this directory is reached through. A bind mount of the same
+    /// filesystem keeps the device number but has its own mount id.
+    pub fn mount_id(&self) -> u64 {
+        self.mount
     }
 
     /// The names in this directory, in the order the filesystem reports them.
@@ -481,6 +532,46 @@ impl AnchoredDirectory {
         Ok(names)
     }
 
+    /// The names in this directory with the type `readdir` reports for each (`d_type`), stopping
+    /// cooperatively when `cancellation` is set.
+    ///
+    /// The type is a hint the caller may use to skip a lookup it does not need: a directory is
+    /// still opened with `O_NOFOLLOW | O_DIRECTORY` and its identity read from the descriptor, so a
+    /// hint that went stale between `readdir` and `openat` is refused by the kernel, not trusted.
+    /// [`EntryTypeHint::Unknown`] (`DT_UNKNOWN`, which some filesystems always report) means the
+    /// caller has to look the entry up. Same failure rules as [`Self::entry_names_cancellable`].
+    pub fn typed_entry_names_cancellable(
+        &self,
+        cancellation: Option<&CancellationToken>,
+    ) -> io::Result<Vec<(OsString, EntryTypeHint)>> {
+        if cancellation.is_some_and(CancellationToken::is_cancelled) {
+            return Err(cancelled_enumeration());
+        }
+        let duplicate = duplicate_for_stream(self.guard.fd())?;
+        // From here on `duplicate` belongs to the stream, so only `closedir` may release it.
+        let stream = unsafe { libc::fdopendir(duplicate) };
+        if stream.is_null() {
+            let error = io::Error::last_os_error();
+            unsafe {
+                libc::close(duplicate);
+            }
+            return Err(error);
+        }
+        let stream = DirStreamGuard(stream);
+
+        let mut names = Vec::new();
+        while let Some((bytes, kind)) = next_typed_entry(stream.0)? {
+            if cancellation.is_some_and(CancellationToken::is_cancelled) {
+                return Err(cancelled_enumeration());
+            }
+            if bytes == b"." || bytes == b".." {
+                continue;
+            }
+            names.push((OsString::from_vec(bytes), kind));
+        }
+        Ok(names)
+    }
+
     /// Metadata of one entry of this directory, without following a final symbolic link.
     ///
     /// `name` must be one normal path component. An empty name, `.`, `..` and any name containing
@@ -496,6 +587,7 @@ impl AnchoredDirectory {
             device: stat.st_dev as u64,
             inode: stat.st_ino as u64,
             bytes: allocated_or_length(stat.st_blocks.max(0) as u64, stat.st_size.max(0) as u64),
+            links: stat.st_nlink as u64,
         })
     }
 
@@ -528,6 +620,7 @@ impl AnchoredDirectory {
             guard,
             device: identity.device,
             inode: identity.inode,
+            mount: identity.mount,
         })
     }
 }
