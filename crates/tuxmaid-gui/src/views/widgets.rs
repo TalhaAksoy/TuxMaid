@@ -50,17 +50,16 @@ pub fn section_heading_action(
     let mut clicked = false;
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            clicked = ui
-                .add_enabled(
-                    enabled,
-                    egui::Button::new(
-                        RichText::new(action_label)
-                            .size(text::META)
-                            .color(theme.text_primary()),
-                    )
-                    .frame(false),
+            let action = ui.add_enabled(
+                enabled,
+                egui::Button::new(
+                    RichText::new(action_label)
+                        .size(text::META)
+                        .color(theme.text_primary()),
                 )
-                .clicked();
+                .frame(false),
+            );
+            clicked = with_focus_ring(ui, theme, action).clicked();
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 section_heading(ui, theme, title);
             });
@@ -452,17 +451,15 @@ pub fn status_banner(
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .add(
-                            egui::Button::new(
-                                RichText::new(dismiss_label)
-                                    .size(text::META)
-                                    .color(theme.text_secondary()),
-                            )
-                            .frame(false),
+                    let dismiss = ui.add(
+                        egui::Button::new(
+                            RichText::new(dismiss_label)
+                                .size(text::META)
+                                .color(theme.text_secondary()),
                         )
-                        .clicked()
-                    {
+                        .frame(false),
+                    );
+                    if with_focus_ring(ui, theme, dismiss).clicked() {
                         dismissed = true;
                     }
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {

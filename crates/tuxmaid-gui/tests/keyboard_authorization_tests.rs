@@ -403,3 +403,61 @@ fn a_space_in_the_frame_that_moves_focus_to_the_button_never_authorizes() {
         "a Space that arrives with the focus change is not yet a deliberate activation"
     );
 }
+
+#[test]
+fn a_banner_dismiss_and_a_heading_link_show_a_focus_ring() {
+    use tuxmaid_gui::views::widgets::{section_heading_action, status_banner};
+    let ctx = egui::Context::default();
+    THEME.apply(&ctx);
+    let mut ringed = std::collections::HashSet::new();
+    for step in 0..12 {
+        let events = if step % 2 == 0 { tab() } else { Vec::new() };
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 400.0))),
+                events,
+                ..Default::default()
+            },
+            |root| {
+                egui::CentralPanel::default().show(root, |ui| {
+                    status_banner(
+                        ui,
+                        &THEME,
+                        "Operation completed",
+                        tuxmaid_gui::banners::BannerKind::Success,
+                        "Dismiss",
+                    );
+                    section_heading_action(ui, &THEME, "Scan results", "Clear all", true);
+                });
+            },
+        );
+        output.textures_delta.clear();
+        let mut shapes = Vec::new();
+        for clipped in &output.shapes {
+            flatten(&clipped.shape, &mut shapes);
+        }
+        for label in ["Dismiss", "Clear all"] {
+            let Some(text) = shapes.iter().find_map(|shape| match shape {
+                epaint::Shape::Text(text) if text.galley.text() == label => {
+                    Some(text.galley.rect.translate(text.pos.to_vec2()))
+                }
+                _ => None,
+            }) else {
+                continue;
+            };
+            let focused = ctx
+                .memory(|memory| memory.focused())
+                .and_then(|id| ctx.read_response(id))
+                .is_some_and(|response| response.rect.contains_rect(text));
+            let ring = shapes.iter().any(|shape| {
+                matches!(shape, epaint::Shape::Rect(rect)
+                    if rect.stroke.color == THEME.focus_ring() && rect.rect.contains_rect(text))
+            });
+            if focused && step % 2 == 1 {
+                assert!(ring, "the focused {label} shows no focus ring");
+                ringed.insert(label);
+            }
+        }
+    }
+    assert_eq!(ringed.len(), 2, "Tab reached only {ringed:?}");
+}

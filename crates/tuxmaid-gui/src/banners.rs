@@ -1,16 +1,33 @@
-//! Result banners. Each page keeps its own latest result until it is dismissed or a newer result
-//! for the same page replaces it, so a warning is never lost because an operation on another page
-//! finished. The store is small and bounded.
+//! Result banners. A success replaces only an earlier success of its page; a warning (a failure,
+//! a refusal, a cancellation, a partial result or an error) stays until the user dismisses it,
+//! whatever finishes later. The store is bounded: past [`MAX_BANNERS`] the oldest success goes,
+//! and only if there is none the oldest warning, which is then counted and said, never silently
+//! dropped.
 
 use crate::views::sidebar::NavTab;
 use std::time::{Duration, Instant};
 
-/// At most this many banners are kept (one per page at most, plus one that belongs to no page).
+/// At most this many banners are kept.
 pub const MAX_BANNERS: usize = 6;
 
 /// After the banners above a page change height, clicks on the page are held back this long: the
 /// control under the pointer may just have moved.
 pub const BANNER_SETTLE: Duration = Duration::from_millis(500);
+
+/// Phrases of the messages with which TuxMaid, or a package manager, refuses to go on: a target
+/// that changed after its review, a path that is taken, a package that is needed.
+const REFUSAL_MARKERS: &[&str] = &[
+    "refus",
+    "changed since",
+    "changed after",
+    "no longer",
+    "already exists",
+    "never removed",
+    "nothing is offered",
+    "nothing was",
+    "dependency problems",
+    "could not satisfy dependencies",
+];
 
 /// What a result means for the user; each kind has its own colour, icon and wording.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,7 +58,7 @@ impl BannerKind {
         let lower = message.to_lowercase();
         if lower.contains("cancelled") || lower.contains("canceled") {
             BannerKind::Cancelled
-        } else if lower.contains("refus") {
+        } else if REFUSAL_MARKERS.iter().any(|marker| lower.contains(marker)) {
             BannerKind::Refused
         } else {
             BannerKind::Error
@@ -69,21 +86,38 @@ pub struct Banner {
 #[derive(Default)]
 pub struct Banners {
     items: Vec<Banner>,
+    /// Warnings removed because the store was full; the interface says how many.
+    evicted_warnings: usize,
 }
 
 impl Banners {
-    /// Adds `banner`, replacing the earlier banner of the same page. When the store is full the
-    /// oldest success goes first, then the oldest banner.
+    /// Adds `banner`. A success replaces earlier successes of its page; a warning replaces only
+    /// the same warning shown again on its page. When the store is full the oldest success goes
+    /// first, then the oldest warning (counted in [`Self::evicted_warnings`]).
     pub fn push(&mut self, banner: Banner) {
-        self.items.retain(|existing| existing.tab != banner.tab);
+        self.items.retain(|existing| {
+            existing.tab != banner.tab
+                || if banner.kind.is_problem() {
+                    existing.message != banner.message
+                } else {
+                    existing.kind.is_problem()
+                }
+        });
         self.items.push(banner);
         while self.items.len() > MAX_BANNERS {
-            let index = self
+            match self
                 .items
                 .iter()
                 .position(|banner| !banner.kind.is_problem())
-                .unwrap_or(0);
-            self.items.remove(index);
+            {
+                Some(index) => {
+                    self.items.remove(index);
+                }
+                None => {
+                    self.items.remove(0);
+                    self.evicted_warnings += 1;
+                }
+            }
         }
     }
 
@@ -101,6 +135,15 @@ impl Banners {
         if index < self.items.len() {
             self.items.remove(index);
         }
+    }
+
+    /// How many warnings had to be removed because too many were waiting.
+    pub fn evicted_warnings(&self) -> usize {
+        self.evicted_warnings
+    }
+
+    pub fn clear_evicted(&mut self) {
+        self.evicted_warnings = 0;
     }
 
     /// The most recent banner, wherever it is shown.
@@ -175,25 +218,59 @@ mod tests {
     }
 
     #[test]
-    fn a_newer_result_on_the_same_page_replaces_the_older() {
+    fn a_success_replaces_only_an_earlier_success_of_its_page() {
+        let mut banners = Banners::default();
+        banners.push(banner(
+            Some(NavTab::SmartClean),
+            "first",
+            BannerKind::Success,
+        ));
+        banners.push(banner(
+            Some(NavTab::SmartClean),
+            "second",
+            BannerKind::Success,
+        ));
+        let shown = banners.for_tab(NavTab::SmartClean);
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].1.message, "second");
+    }
+
+    #[test]
+    fn a_warning_stays_when_a_later_result_on_its_page_arrives() {
         let mut banners = Banners::default();
         banners.push(banner(
             Some(NavTab::SmartClean),
             "partial",
             BannerKind::Partial,
         ));
+        // A clean cleanup on the same page, then an error from a background job there.
         banners.push(banner(
             Some(NavTab::SmartClean),
             "done",
             BannerKind::Success,
         ));
-        let shown = banners.for_tab(NavTab::SmartClean);
-        assert_eq!(shown.len(), 1);
-        assert_eq!(shown[0].1.message, "done");
+        banners.push(banner(
+            Some(NavTab::SmartClean),
+            "scan failed",
+            BannerKind::Error,
+        ));
+        let shown: Vec<_> = banners
+            .for_tab(NavTab::SmartClean)
+            .into_iter()
+            .map(|(_, banner)| banner.message)
+            .collect();
+        assert_eq!(shown, ["partial", "done", "scan failed"]);
+        // The same warning again is not shown twice.
+        banners.push(banner(
+            Some(NavTab::SmartClean),
+            "scan failed",
+            BannerKind::Error,
+        ));
+        assert_eq!(banners.for_tab(NavTab::SmartClean).len(), 3);
     }
 
     #[test]
-    fn the_store_stays_bounded_and_drops_successes_first() {
+    fn the_store_stays_bounded_and_counts_every_warning_it_drops() {
         let mut banners = Banners::default();
         banners.push(banner(Some(NavTab::Hosts), "warning", BannerKind::Failure));
         for tab in crate::views::sidebar::navigation_tabs() {
@@ -203,6 +280,21 @@ mod tests {
         }
         assert!(banners.len() <= MAX_BANNERS);
         assert_eq!(banners.for_tab(NavTab::Hosts)[0].1.message, "warning");
+        assert_eq!(banners.evicted_warnings(), 0);
+
+        for index in 0..MAX_BANNERS + 2 {
+            banners.push(banner(
+                Some(NavTab::Hosts),
+                &format!("warning {index}"),
+                BannerKind::Failure,
+            ));
+        }
+        assert_eq!(banners.len(), MAX_BANNERS);
+        assert_eq!(
+            banners.evicted_warnings(),
+            3,
+            "every warning that did not fit is counted"
+        );
     }
 
     #[test]
@@ -217,6 +309,24 @@ mod tests {
             BannerKind::of_error("refusing to follow a symlinked ancestor"),
             BannerKind::Refused
         );
+        // The refusals the acceptance checklist exercises, as TuxMaid words them.
+        for refusal in [
+            "Original path already exists: /home/u/a.txt",
+            "the file changed since it was reviewed; nothing was written",
+            "the packages changed since they were reviewed; nothing was removed",
+            "linux is needed by the running system and is never removed by TuxMaid",
+            "the package manager would remove a, b instead of exactly a; nothing is offered",
+            "dpkg: dependency problems prevent removal of tuxmaid-vm-leaf:",
+            "failed to prepare transaction (could not satisfy dependencies)",
+            "The item in Trash is no longer the one TuxMaid moved there: /x",
+            "item no longer matches what its scan would offer; rescan and review again",
+        ] {
+            assert_eq!(
+                BannerKind::of_error(refusal),
+                BannerKind::Refused,
+                "{refusal}"
+            );
+        }
         assert_eq!(BannerKind::of_error("disk full"), BannerKind::Error);
     }
 

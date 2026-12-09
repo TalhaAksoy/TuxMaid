@@ -652,7 +652,7 @@ pub fn localized_operation_title(plan: &ReviewPlan, language: Language) -> Strin
                 .unwrap_or("")
         ),
         // Fixed titles (hosts, journal, Docker, …) are catalogue entries themselves.
-        _ => crate::localize::localized_record_text(&plan.title, language),
+        _ => crate::localize::localized_operation_name(&plan.title, language),
     }
 }
 
@@ -665,10 +665,7 @@ fn localized_risk(risk: &str, language: Language) -> &str {
 }
 
 fn localized_item_label(label: &str, language: Language) -> String {
-    if let Some(name) = label.strip_prefix("Application: ") {
-        return format!("{}: {name}", translate("Application", language));
-    }
-    crate::localize::localized_record_text(label, language)
+    crate::localize::localized_label(label, language)
 }
 
 fn localized_action(action: &str, language: Language) -> &str {

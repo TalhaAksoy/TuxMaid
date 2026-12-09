@@ -248,20 +248,25 @@ pub fn render_history_view(
                                 );
                             });
                             row.col(|ui| {
-                                // Recorded in English; shown in the window's language.
-                                let name = operation.label.as_deref().map_or_else(
-                                    || {
-                                        operation.category.as_deref().map_or_else(
-                                            || t("Operation").to_string(),
-                                            |category| {
-                                                crate::localize::localized_record_text(
-                                                    category, language,
-                                                )
-                                            },
-                                        )
-                                    },
-                                    |label| crate::localize::localized_record_text(label, language),
-                                );
+                                // Recorded in English; shown in the window's language. An
+                                // operation's summary carries its plan's title; any other
+                                // record names an item, which is never rewritten.
+                                let summary =
+                                    operation.event_type.as_deref() == Some("operation_summary");
+                                let name = match (operation.label.as_deref(), summary) {
+                                    (Some(label), true) => {
+                                        crate::localize::localized_operation_name(label, language)
+                                    }
+                                    (Some(label), false) => {
+                                        crate::localize::localized_label(label, language)
+                                    }
+                                    (None, _) => operation.category.as_deref().map_or_else(
+                                        || t("Operation").to_string(),
+                                        |category| {
+                                            crate::localize::localized_label(category, language)
+                                        },
+                                    ),
+                                };
                                 ui.add(
                                     egui::Label::new(RichText::new(name).size(11.0).strong())
                                         .truncate(),

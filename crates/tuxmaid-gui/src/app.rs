@@ -2380,6 +2380,22 @@ impl TuxMaidGuiApp {
                     }
                     ui.add_space(8.0);
                 }
+                let evicted = self.banners.evicted_warnings();
+                if evicted > 0 {
+                    let message = self
+                        .t("{count} earlier warnings were removed to make room; History lists every operation.")
+                        .replace("{count}", &evicted.to_string());
+                    if status_banner(
+                        ui,
+                        &self.theme_mode,
+                        &message,
+                        crate::banners::BannerKind::Partial,
+                        self.t("Dismiss"),
+                    ) {
+                        self.banners.clear_evicted();
+                    }
+                    ui.add_space(8.0);
+                }
                 let now = std::time::Instant::now();
                 let holding_clicks = self.banner_settle.update(
                     self.current_tab,
@@ -4025,7 +4041,8 @@ mod tests {
         let ctx = egui::Context::default();
         let mut app = TuxMaidGuiApp::new();
         app.auto_started.insert(NavTab::History);
-        app.current_tab = NavTab::SmartClean;
+        // A page that does not rescan after a cleanup, so nothing reads the real home.
+        app.current_tab = NavTab::Dashboard;
         let report = OperationReport {
             scope: "clean".into(),
             title: "Cleanup".into(),
