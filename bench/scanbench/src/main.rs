@@ -23,6 +23,15 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// A digest of a module's result set on stderr: every reported (path or key, bytes), sorted.
+fn digest(mut rows: Vec<(String, u64)>) {
+    use std::hash::{Hash, Hasher};
+    rows.sort();
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    rows.hash(&mut h);
+    eprintln!("DIGEST {} rows {:016x}", rows.len(), h.finish());
+}
+
 #[derive(Default, Serialize, Clone, Debug)]
 struct Found {
     entries: u64,
@@ -956,6 +965,12 @@ fn run(args: &[String]) {
                 on_progress,
             );
             eprintln!("PHASES {:?}", phases.borrow());
+            digest(
+                groups
+                    .iter()
+                    .map(|g| (format!("{} {}", g.hash, g.files.join("\t")), g.size))
+                    .collect(),
+            );
             Found {
                 entries: groups.len() as u64,
                 files: groups.iter().map(|g| g.files.len() as u64).sum(),
@@ -1011,11 +1026,7 @@ fn run(args: &[String]) {
                 }
             }
             first.mark();
-            rows.sort();
-            use std::hash::{Hash, Hasher};
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            rows.hash(&mut h);
-            eprintln!("DIGEST {} rows {:016x}", rows.len(), h.finish());
+            digest(rows.clone());
             Found {
                 entries: rows.len() as u64,
                 allocated_bytes: rows.iter().map(|(_, b)| b).sum(),
@@ -1099,6 +1110,7 @@ fn run(args: &[String]) {
                 cancel,
                 |_, _| first.mark(),
             );
+            digest(found.iter().map(|f| (f.path.clone(), f.size)).collect());
             Found {
                 entries: found.len() as u64,
                 files: found.len() as u64,

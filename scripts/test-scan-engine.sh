@@ -22,6 +22,11 @@ mkdir -p "$stage/bin"
 cp "$new" "$stage/bin/scanbench"
 cp "$old" "$stage/bin/scanbench-baseline"
 echo "ROOT=$root" > "$stage/env"
+# exFAT and NTFS3 tools for the guest, if scripts/vm/fetch-test-packages.sh fetched them.
+if ls build/vm/test-pkgs/*.pkg.tar.zst >/dev/null 2>&1; then
+    mkdir -p "$stage/pkgs"
+    cp build/vm/test-pkgs/*.pkg.tar.zst "$stage/pkgs/"
+fi
 case "${1:-}" in
     debug) cp scripts/vm/inner-scan-debug.sh "$stage/run.sh" ;;
     *) cp scripts/vm/inner-scan-engine.sh "$stage/run.sh" ;;

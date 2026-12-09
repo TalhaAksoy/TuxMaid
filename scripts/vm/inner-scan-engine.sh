@@ -27,6 +27,20 @@ parity() {
     if [ $code -eq 0 ]; then echo "PARITY PASS $1 $out"; else echo "PARITY FAIL $1 $out"; status=1; fi
 }
 
+# The migrated modules on one tree, sequential against parallel (4 workers): Large & Old Files
+# and Duplicate Finder (result digests of every reported path, size and group) and the size
+# estimate of the cleanup scans (system::size_of, allocated bytes).
+module_parity() { # LABEL DIR
+    for m in largefiles dups; do
+        a=$(as_tester "$B run --backend $m --root '$2' --threads 4" 2>&1 >/dev/null | grep DIGEST)
+        b=$(as_tester "$B run --backend $m-parallel --root '$2' --threads 4" 2>&1 >/dev/null | grep DIGEST)
+        if [ -n "$a" ] && [ "$a" = "$b" ]; then echo "MODULE PASS $1 $m $a"; else echo "MODULE FAIL $1 $m sequential=[$a] parallel=[$b]"; status=1; fi
+    done
+    a=$(as_tester "$B run --backend sizeof --root '$2'" | sed 's/.*"allocated_bytes":\([0-9]*\).*/\1/')
+    b=$(as_tester "$B run --backend sizeof-parallel --root '$2' --threads 4" | sed 's/.*"allocated_bytes":\([0-9]*\).*/\1/')
+    if [ -n "$a" ] && [ "$a" = "$b" ]; then echo "MODULE PASS $1 sizeof $a"; else echo "MODULE FAIL $1 sizeof sequential=$a parallel=$b"; status=1; fi
+}
+
 # gen DIR ENTRIES [--plain]
 gen() {
     as_tester "$B gen --out '$1' --seed 42 --entries $2 --max-bytes 900000000 ${3:-}" >/dev/null 2>&1
@@ -41,11 +55,14 @@ make_fs() { # KIND SIZE -> mounted at $mnt/KIND, owned by tester
         btrfs) mkfs.btrfs -q -f "$img/$kind.img" ;;
         xfs) mkfs.xfs -q -f "$img/$kind.img" ;;
         vfat) mkfs.vfat "$img/$kind.img" >/dev/null ;;
+        exfat) mkfs.exfat "$img/$kind.img" >/dev/null ;;
+        ntfs3) mkfs.ntfs -Q -F "$img/$kind.img" >/dev/null 2>&1 ;;
     esac
     mkdir -p "$mnt/$kind"
     case "$kind" in
         btrfs) mount -o loop,compress=zstd "$img/$kind.img" "$mnt/$kind" ;;
-        vfat) mount -o loop,uid=1000,gid=1000 "$img/$kind.img" "$mnt/$kind" ;;
+        vfat|exfat) mount -o loop,uid=1000,gid=1000 "$img/$kind.img" "$mnt/$kind" ;;
+        ntfs3) mount -t ntfs3 -o loop,uid=1000,gid=1000 "$img/$kind.img" "$mnt/$kind" ;;
         *) mount -o loop "$img/$kind.img" "$mnt/$kind" ;;
     esac
     chown tester:tester "$mnt/$kind" 2>/dev/null || true
@@ -59,6 +76,7 @@ for kind in ext4 btrfs xfs; do
     echo "RESULT dataset $kind $(cat "$mnt/$kind/d200k.manifest.json" | tr -d ' \n' | cut -c1-160)"
     sync
     parity "$kind-200k" "$mnt/$kind/d200k"
+    module_parity "$kind-200k" "$mnt/$kind/d200k"
 done
 
 # 2. Btrfs: a subvolume, a nested subvolume, read-only and writable snapshots, reflinked copies.
@@ -104,8 +122,27 @@ parity "overlayfs" "$mnt/ovl"
 make_fs vfat 512M
 gen "$mnt/vfat/d10k" 10000 --plain
 parity "vfat-10k" "$mnt/vfat/d10k"
-for tool in mkfs.exfat mkfs.ntfs; do
-    command -v $tool >/dev/null 2>&1 || echo "RESULT BLOCKED $tool is not in the test image (runs have no network)"
+module_parity "vfat-10k" "$mnt/vfat/d10k"
+# exFAT and NTFS3: their mkfs tools are not in the test image and runs have no network. When
+# scripts/test-scan-engine.sh finds the packages fetched by scripts/vm/fetch-test-packages.sh,
+# they are on the payload and installed here, in this disposable guest only.
+if ls /payload/pkgs/*.pkg.tar.zst >/dev/null 2>&1; then
+    pacman -U --noconfirm /payload/pkgs/*.pkg.tar.zst > /var/tmp/test-packages.log 2>&1 \
+        || echo "RESULT test packages not installed: $(tail -n 2 /var/tmp/test-packages.log | tr '\n' ' ')"
+fi
+for pair in exfat:mkfs.exfat ntfs3:mkfs.ntfs; do
+    kind=${pair%%:*} tool=${pair#*:}
+    if ! command -v $tool >/dev/null 2>&1; then
+        echo "RESULT BLOCKED $tool is not in the test image (runs have no network)"
+        continue
+    fi
+    make_fs $kind 512M
+    if ! mountpoint -q "$mnt/$kind"; then
+        echo "PARITY FAIL $kind could not be mounted"; status=1; continue
+    fi
+    gen "$mnt/$kind/d10k" 10000 --plain
+    parity "$kind-10k" "$mnt/$kind/d10k"
+    module_parity "$kind-10k" "$mnt/$kind/d10k"
 done
 
 # 5. Changes during the walk: one process creates, renames and removes files below the

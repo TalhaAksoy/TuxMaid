@@ -33,9 +33,9 @@ for cache, report in reports(sys.argv[1:]):
     rows.setdefault(key, []).append((report, phases))
 
 print("| backend | cache | runs | startup ms | first row ms | first scan final ms | refresh final ms | "
-      "ui ms median / p95 (scan) | frame interval p95 (scan) | input ms p95 (scan) | frames (scan) | idle CPU % | "
+      "ui ms median / p95 (scan) | frame interval p95 (scan) | input ms p95 (scan) | frames (scan) | frames > 33 ms (scan) | idle CPU % | "
       "peak RSS MiB | RSS after refreshes MiB | peak threads | peak fds | into child ms | back ms | cancel ms |")
-print("|" + "---|" * 19)
+print("|" + "---|" * 20)
 adapters = sorted({str(r.get("adapter")) for items in rows.values() for r, _ in items})
 for (backend, cache), items in sorted(rows.items()):
     def ph(name, field, sub=None):
@@ -55,6 +55,7 @@ for (backend, cache), items in sorted(rows.items()):
           f"{med(ph('first-scan', 'ui_ms', 'median'))} / {med(ph('first-scan', 'ui_ms', 'p95'))} | "
           f"{med(ph('first-scan', 'interval_ms', 'p95'))} | {med(ph('first-scan', 'input_ms', 'p95'))} | "
           f"{sum(v or 0 for v in ph('first-scan', 'interval_ms', 'n'))} | "
+          f"{sum(v or 0 for v in ph('first-scan', 'interval_ms', 'over_33ms'))} | "
           f"{med([v * 100 for v in ph('idle', 'cpu_utilization')])} | "
           f"{med([v / 1024 for v in ph('first-scan', 'peak_rss_kib')])} | "
           f"{med([v / 1024 for v in ph('refresh-3', 'rss_end_kib')])} | "
