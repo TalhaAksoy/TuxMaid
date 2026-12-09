@@ -10,7 +10,8 @@ use crate::cancellation::CancellationToken;
 use crate::fs_ops::{AnchoredDirectory, AnchoredEntry, AnchoredEntryKind};
 use crate::system::allocated_or_len;
 
-const MAX_ANALYZER_DEPTH: usize = 96;
+/// Directories deeper than this below a measured row are not read.
+pub const MAX_ANALYZER_DEPTH: usize = 96;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -376,6 +377,35 @@ impl IncrementalAnalyzer {
     pub fn measure_sizes<F, P>(
         listing: &DirectoryListing,
         cancellation: Option<&CancellationToken>,
+        progress: P,
+        publish: F,
+    ) -> Result<DirectoryListing, String>
+    where
+        F: FnMut(&[EntryMeasurement]),
+        P: FnMut(usize, &Path),
+    {
+        Self::measure_sizes_with(
+            listing,
+            cancellation,
+            MeasureBackend::Sequential,
+            progress,
+            publish,
+        )
+    }
+
+    /// [`Self::measure_sizes`] with a choice of walk. [`MeasureBackend::Parallel`] measures the
+    /// child directories with the parallel engine ([`crate::scan_engine`]): the same anchored,
+    /// no-follow walk, the same row checks, the same inode ownership rule (lowest row first) and
+    /// the same issue texts, in sorted order. Rows are published as they finish, so the order of
+    /// publications differs; a row that loses a shared inode to a lower row later is published
+    /// again with its final total. Every identity is compared before any row is measured and
+    /// again after all of them, so a row replaced during the walk is refused as it is in the
+    /// sequential walk. A parallel walk that fails returns its error; it is never mixed with
+    /// sequential results.
+    pub fn measure_sizes_with<F, P>(
+        listing: &DirectoryListing,
+        cancellation: Option<&CancellationToken>,
+        backend: MeasureBackend,
         mut progress: P,
         mut publish: F,
     ) -> Result<DirectoryListing, String>
@@ -396,8 +426,6 @@ impl IncrementalAnalyzer {
             ));
         }
 
-        let mut walker = SizeWalker::new(directory.device(), cancellation);
-        let mut entries = listing.entries.clone();
         let observations = listing
             .observed
             .iter()
@@ -408,7 +436,7 @@ impl IncrementalAnalyzer {
         let check_phase_one = !listing.observed.is_empty();
         // Immediate files first, then directories, both in name order: the same order the
         // immediate listing used for a hard link shared by two immediate files.
-        let mut order = (0..entries.len()).collect::<Vec<_>>();
+        let mut order = (0..listing.entries.len()).collect::<Vec<_>>();
         order.sort_by(|left, right| {
             let left = &listing.entries[*left];
             let right = &listing.entries[*right];
@@ -417,63 +445,21 @@ impl IncrementalAnalyzer {
                 .then_with(|| left.path.cmp(&right.path))
         });
 
-        let mut measured_rows = 0usize;
-        for index in order {
-            Self::check_cancelled(cancellation)?;
-            let current = &listing.entries[index];
-            let Some(name) = current.path.file_name() else {
-                // The listing is built from the root descriptor, so every entry ends in a name. A
-                // caller-constructed listing that does not is refused rather than interpreted.
-                return Err(format!(
-                    "Listing entry has no file name: {}",
-                    current.path.display()
-                ));
-            };
-            // The identity at the start of this row's measurement. A name that vanished, changed
-            // kind or was replaced by another object since phase one is refused instead of being
-            // measured as the entry the user saw.
-            let before = directory.entry(name).map_err(|error| {
-                changed_while_measuring(&current.path, &format!("entry disappeared: {error}"))
-            })?;
-            if check_phase_one {
-                if let Some(observation) = observations.get(&current.path) {
-                    if !observation.matches(&before) {
-                        return Err(changed_while_measuring(
-                            &current.path,
-                            "entry identity differs from the immediate listing",
-                        ));
-                    }
-                }
+        let frame = MeasureFrame {
+            listing,
+            directory: &directory,
+            observations: &observations,
+            check_phase_one,
+            cancellation,
+        };
+        let (entries, issues) = match backend {
+            MeasureBackend::Sequential => {
+                Self::measure_rows_sequential(&frame, order, &mut progress, &mut publish)?
             }
-            let measured = if current.is_dir {
-                walker.measure_directory(&directory, name, current)?
-            } else {
-                walker.measure_file(&directory, name, current)
-            };
-            if measured.bytes != current.bytes || measured.state != current.state {
-                publish(&[EntryMeasurement {
-                    path: measured.path.clone(),
-                    bytes: measured.bytes,
-                    state: measured.state,
-                }]);
+            MeasureBackend::Parallel { threads } => {
+                Self::measure_rows_parallel(&frame, order, threads, &mut progress, &mut publish)?
             }
-            // The row can be replaced while its subtree is measured, including by the publisher
-            // that just ran. Compare again so a result describing another inode is not retained.
-            let after = directory.entry(name).map_err(|error| {
-                changed_while_measuring(&current.path, &format!("entry disappeared: {error}"))
-            })?;
-            if !same_identity(&before, &after) {
-                return Err(changed_while_measuring(
-                    &current.path,
-                    "entry changed while it was being measured",
-                ));
-            }
-            entries[index] = measured;
-            if current.is_dir {
-                measured_rows += 1;
-                progress(measured_rows, &current.path);
-            }
-        }
+        };
 
         // Phase one observed every name, not only the drawn ones. Re-enumerating here catches an
         // immediate child that was added or removed between the two phases, including the empty
@@ -529,10 +515,290 @@ impl IncrementalAnalyzer {
 
         let mut listing = listing.clone();
         listing.entries = entries;
-        listing.issues.extend(walker.issues);
+        listing.issues.extend(issues);
         listing.complete = true;
         sort_entries_for_display(&mut listing.entries);
         Ok(listing)
+    }
+
+    /// The sequential walk: one row after another, each compared before and after its walk.
+    fn measure_rows_sequential<F, P>(
+        frame: &MeasureFrame<'_>,
+        order: Vec<usize>,
+        progress: &mut P,
+        publish: &mut F,
+    ) -> Result<(Vec<DirectoryEntry>, Vec<String>), String>
+    where
+        F: FnMut(&[EntryMeasurement]),
+        P: FnMut(usize, &Path),
+    {
+        let MeasureFrame {
+            listing,
+            directory,
+            observations,
+            check_phase_one,
+            cancellation,
+        } = *frame;
+        let mut walker = SizeWalker::new(directory.device(), cancellation);
+        let mut entries = listing.entries.clone();
+        let mut measured_rows = 0usize;
+        for index in order {
+            Self::check_cancelled(cancellation)?;
+            let current = &listing.entries[index];
+            let Some(name) = current.path.file_name() else {
+                // The listing is built from the root descriptor, so every entry ends in a name. A
+                // caller-constructed listing that does not is refused rather than interpreted.
+                return Err(format!(
+                    "Listing entry has no file name: {}",
+                    current.path.display()
+                ));
+            };
+            // The identity at the start of this row's measurement. A name that vanished, changed
+            // kind or was replaced by another object since phase one is refused instead of being
+            // measured as the entry the user saw.
+            let before = directory.entry(name).map_err(|error| {
+                changed_while_measuring(&current.path, &format!("entry disappeared: {error}"))
+            })?;
+            if check_phase_one {
+                if let Some(observation) = observations.get(&current.path) {
+                    if !observation.matches(&before) {
+                        return Err(changed_while_measuring(
+                            &current.path,
+                            "entry identity differs from the immediate listing",
+                        ));
+                    }
+                }
+            }
+            let measured = if current.is_dir {
+                walker.measure_directory(directory, name, current)?
+            } else {
+                walker.measure_file(directory, name, current)
+            };
+            if measured.bytes != current.bytes || measured.state != current.state {
+                publish(&[EntryMeasurement {
+                    path: measured.path.clone(),
+                    bytes: measured.bytes,
+                    state: measured.state,
+                }]);
+            }
+            // The row can be replaced while its subtree is measured, including by the publisher
+            // that just ran. Compare again so a result describing another inode is not retained.
+            let after = directory.entry(name).map_err(|error| {
+                changed_while_measuring(&current.path, &format!("entry disappeared: {error}"))
+            })?;
+            if !same_identity(&before, &after) {
+                return Err(changed_while_measuring(
+                    &current.path,
+                    "entry changed while it was being measured",
+                ));
+            }
+            entries[index] = measured;
+            if current.is_dir {
+                measured_rows += 1;
+                progress(measured_rows, &current.path);
+            }
+        }
+
+        Ok((entries, walker.issues))
+    }
+
+    /// The parallel walk (see [`Self::measure_sizes_with`]).
+    fn measure_rows_parallel<F, P>(
+        frame: &MeasureFrame<'_>,
+        order: Vec<usize>,
+        threads: usize,
+        progress: &mut P,
+        publish: &mut F,
+    ) -> Result<(Vec<DirectoryEntry>, Vec<String>), String>
+    where
+        F: FnMut(&[EntryMeasurement]),
+        P: FnMut(usize, &Path),
+    {
+        use crate::scan_engine::{
+            self, Row, RowFailure, RowSource, RowTotal, WalkConfig, WalkError,
+        };
+        let MeasureFrame {
+            listing,
+            directory,
+            observations,
+            check_phase_one,
+            cancellation,
+        } = *frame;
+        let name_of = |current: &DirectoryEntry| {
+            current
+                .path
+                .file_name()
+                .map(OsStr::to_os_string)
+                .ok_or_else(|| {
+                    format!("Listing entry has no file name: {}", current.path.display())
+                })
+        };
+
+        // Every row's identity before any row is measured, compared with phase one.
+        let mut before = HashMap::new();
+        for &index in &order {
+            Self::check_cancelled(cancellation)?;
+            let current = &listing.entries[index];
+            let name = name_of(current)?;
+            let identity = directory.entry(&name).map_err(|error| {
+                changed_while_measuring(&current.path, &format!("entry disappeared: {error}"))
+            })?;
+            if check_phase_one {
+                if let Some(observation) = observations.get(&current.path) {
+                    if !observation.matches(&identity) {
+                        return Err(changed_while_measuring(
+                            &current.path,
+                            "entry identity differs from the immediate listing",
+                        ));
+                    }
+                }
+            }
+            before.insert(index, identity);
+        }
+
+        // Immediate files first, in row order, as the sequential walk does; their inodes seed
+        // the engine so a directory row never takes one of them over.
+        let mut entries = listing.entries.clone();
+        let mut files = SizeWalker::new(directory.device(), cancellation);
+        let mut seeds = Vec::new();
+        let mut dir_rows = Vec::new();
+        for (rank, &index) in order.iter().enumerate() {
+            let current = &listing.entries[index];
+            let name = name_of(current)?;
+            if current.is_dir {
+                dir_rows.push((index, name, rank as u32));
+                continue;
+            }
+            let measured = files.measure_file(directory, &name, current);
+            if let Some(identity) = before.get(&index) {
+                seeds.push((
+                    (identity.device, identity.inode),
+                    rank as u32,
+                    measured.bytes,
+                ));
+            }
+            if measured.bytes != current.bytes || measured.state != current.state {
+                publish(&[EntryMeasurement {
+                    path: measured.path.clone(),
+                    bytes: measured.bytes,
+                    state: measured.state,
+                }]);
+            }
+            entries[index] = measured;
+        }
+
+        let to_entry = |current: &DirectoryEntry, total: RowTotal| {
+            let (bytes, state) = match total.failure {
+                Some(RowFailure::Unavailable | RowFailure::Changed) => {
+                    (0, MeasurementState::Unavailable)
+                }
+                Some(RowFailure::OtherDevice) => (0, MeasurementState::Partial),
+                None if total.complete => (total.bytes, MeasurementState::Complete),
+                None => (total.bytes, MeasurementState::Partial),
+            };
+            DirectoryEntry {
+                bytes,
+                state,
+                ..current.clone()
+            }
+        };
+
+        let permit = scan_engine::process_budget().acquire(threads);
+        let mut config = WalkConfig {
+            workers: permit.workers(),
+            max_depth: MAX_ANALYZER_DEPTH,
+            device: directory.device(),
+            mount: directory.mount_id(),
+            record_every_inode: scan_engine::mounts_below(&[listing.root_path.as_path()]),
+            sizes: true,
+        };
+        let mut published: HashMap<usize, (u64, MeasurementState)> = HashMap::new();
+        let outcome = loop {
+            let rows = dir_rows
+                .iter()
+                .map(|(index, name, rank)| Row {
+                    source: RowSource::Child(name.clone()),
+                    path: listing.entries[*index].path.clone(),
+                    rank: *rank,
+                })
+                .collect();
+            let mut measured_rows = 0usize;
+            let result = scan_engine::walk(
+                Some(directory),
+                rows,
+                &seeds,
+                &config,
+                cancellation,
+                |row, total| {
+                    let index = dir_rows[row].0;
+                    let current = &listing.entries[index];
+                    let measured = to_entry(current, total);
+                    if measured.bytes != current.bytes || measured.state != current.state {
+                        publish(&[EntryMeasurement {
+                            path: measured.path.clone(),
+                            bytes: measured.bytes,
+                            state: measured.state,
+                        }]);
+                    }
+                    published.insert(index, (measured.bytes, measured.state));
+                    measured_rows += 1;
+                    progress(measured_rows, &current.path);
+                },
+            );
+            match result {
+                Ok(outcome) => break outcome,
+                Err(WalkError::Cancelled(message)) => return Err(message),
+                Err(WalkError::Remeasure) if !config.record_every_inode => {
+                    config.record_every_inode = true;
+                }
+                Err(WalkError::Remeasure) => {
+                    return Err(changed_while_measuring(
+                        &listing.root_path,
+                        "a mount appeared while it was being measured",
+                    ));
+                }
+            }
+        };
+        Self::check_cancelled(cancellation)?;
+
+        // Final totals: a row whose total changed after it was published (it lost a shared
+        // inode to a lower row) is published again.
+        for (row, total) in outcome.totals.into_iter().enumerate() {
+            let index = dir_rows[row].0;
+            let measured = to_entry(&listing.entries[index], total);
+            if published.get(&index) != Some(&(measured.bytes, measured.state)) {
+                publish(&[EntryMeasurement {
+                    path: measured.path.clone(),
+                    bytes: measured.bytes,
+                    state: measured.state,
+                }]);
+            }
+            entries[index] = measured;
+        }
+
+        // Every row's identity again: a row replaced while the walk ran is refused.
+        for &index in &order {
+            Self::check_cancelled(cancellation)?;
+            let current = &listing.entries[index];
+            let name = name_of(current)?;
+            let after = directory.entry(&name).map_err(|error| {
+                changed_while_measuring(&current.path, &format!("entry disappeared: {error}"))
+            })?;
+            if before
+                .get(&index)
+                .is_some_and(|before| !same_identity(before, &after))
+            {
+                return Err(changed_while_measuring(
+                    &current.path,
+                    "entry changed while it was being measured",
+                ));
+            }
+        }
+
+        let mut issues = files.issues;
+        issues.extend(outcome.issues);
+        issues.sort();
+        Ok((entries, issues))
     }
 
     /// Refuse a walk whose root path no longer names the directory the walk measured.
@@ -731,6 +997,43 @@ impl IncrementalAnalyzer {
         all_nodes.push(node.clone());
         Ok(node)
     }
+}
+
+/// How [`IncrementalAnalyzer::measure_sizes_with`] walks the child directories.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeasureBackend {
+    /// One row after another on the calling thread (the default).
+    Sequential,
+    /// The rows' subtrees with the parallel engine, on up to `threads` workers.
+    Parallel { threads: usize },
+}
+
+impl MeasureBackend {
+    /// The walk the application uses: the default below, unless `TUXMAID_SCAN_ENGINE` says
+    /// `sequential` or `parallel` (a rollback switch for testers, not a user setting).
+    pub fn for_application() -> Self {
+        match std::env::var("TUXMAID_SCAN_ENGINE").as_deref() {
+            Ok("sequential") => Self::Sequential,
+            Ok("parallel") => Self::Parallel {
+                threads: crate::scan_engine::default_workers(),
+            },
+            _ => Self::application_default(),
+        }
+    }
+
+    /// The default walk of the Storage Treemap.
+    pub fn application_default() -> Self {
+        Self::Sequential
+    }
+}
+
+/// What both row walks of one measurement share.
+struct MeasureFrame<'a> {
+    listing: &'a DirectoryListing,
+    directory: &'a AnchoredDirectory,
+    observations: &'a HashMap<PathBuf, DirectoryObservation>,
+    check_phase_one: bool,
+    cancellation: Option<&'a CancellationToken>,
 }
 
 /// One measurement pass over a listing, with the inode set the whole displayed directory shares.
@@ -995,6 +1298,36 @@ fn has_symlinked_component(path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+
+    // Every measurement test runs twice: with the sequential walk, and (the `parallel_` copy)
+    // with the parallel engine, which must give the same rows, states and issues.
+    thread_local! {
+        static PARALLEL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    fn measure_sizes<F, P>(
+        listing: &DirectoryListing,
+        cancellation: Option<&CancellationToken>,
+        progress: P,
+        publish: F,
+    ) -> Result<DirectoryListing, String>
+    where
+        F: FnMut(&[EntryMeasurement]),
+        P: FnMut(usize, &Path),
+    {
+        let backend = if PARALLEL.get() {
+            MeasureBackend::Parallel { threads: 4 }
+        } else {
+            MeasureBackend::Sequential
+        };
+        IncrementalAnalyzer::measure_sizes_with(listing, cancellation, backend, progress, publish)
+    }
+
+    fn in_parallel(test: fn()) {
+        PARALLEL.set(true);
+        test();
+        PARALLEL.set(false);
+    }
     use super::*;
 
     fn fixture_device(fixture: &tempfile::TempDir) -> u64 {
@@ -1079,8 +1412,7 @@ mod tests {
 
     fn measured_listing(root: &Path) -> DirectoryListing {
         let listing = root_listing(root);
-        IncrementalAnalyzer::measure_sizes(&listing, None, |_, _| {}, |_| {})
-            .expect("measured listing")
+        measure_sizes(&listing, None, |_, _| {}, |_| {}).expect("measured listing")
     }
 
     fn entry_named<'a>(listing: &'a DirectoryListing, name: &str) -> &'a DirectoryEntry {
@@ -1122,7 +1454,7 @@ mod tests {
 
         // The measurement phase fills the folder in, and still lists one level.
         let mut published = Vec::new();
-        let measured = IncrementalAnalyzer::measure_sizes(
+        let measured = measure_sizes(
             &listing,
             None,
             |_, _| {},
@@ -1205,7 +1537,7 @@ mod tests {
             .expect("remove read permission");
         fs::set_permissions(&closed_below, fs::Permissions::from_mode(0o000))
             .expect("remove read permission");
-        let result = IncrementalAnalyzer::measure_sizes(&immediate, None, |_, _| {}, |_| {});
+        let result = measure_sizes(&immediate, None, |_, _| {}, |_| {});
         fs::set_permissions(&closed, fs::Permissions::from_mode(0o755))
             .expect("restore read permission");
         fs::set_permissions(&closed_below, fs::Permissions::from_mode(0o755))
@@ -1293,7 +1625,7 @@ mod tests {
         fs::create_dir(&root).expect("replacement directory");
         fs::write(root.join("other.bin"), vec![0u8; 8192]).expect("replacement file");
 
-        let error = IncrementalAnalyzer::measure_sizes(&listing, None, |_, _| {}, |_| {})
+        let error = measure_sizes(&listing, None, |_, _| {}, |_| {})
             .expect_err("a replaced root must not be measured as the one the user saw");
         assert!(error.contains("changed"), "{error}");
     }
@@ -1318,7 +1650,7 @@ mod tests {
         let aside = moved.path().join("measured");
         let mut replaced = false;
 
-        let error = IncrementalAnalyzer::measure_sizes(
+        let error = measure_sizes(
             &listing,
             None,
             |_, _| {},
@@ -1355,7 +1687,7 @@ mod tests {
         let token = CancellationToken::new();
         let cancel_token = token.clone();
 
-        let error = IncrementalAnalyzer::measure_sizes(
+        let error = measure_sizes(
             &listing,
             Some(&token),
             |_, _| {},
@@ -1480,7 +1812,7 @@ mod tests {
 
         fs::write(root.join("appeared.bin"), vec![0u8; 4096]).expect("new fixture file");
 
-        let error = IncrementalAnalyzer::measure_sizes(&listing, None, |_, _| {}, |_| {})
+        let error = measure_sizes(&listing, None, |_, _| {}, |_| {})
             .expect_err("a directory that gained a child must not be cached as a measured zero");
         assert!(error.contains("changed"), "{error}");
     }
@@ -1499,7 +1831,7 @@ mod tests {
         fs::create_dir(&folder).expect("replacement directory");
         fs::write(folder.join("replacement.bin"), vec![0u8; 8192]).expect("replacement file");
 
-        let error = IncrementalAnalyzer::measure_sizes(&listing, None, |_, _| {}, |_| {})
+        let error = measure_sizes(&listing, None, |_, _| {}, |_| {})
             .expect_err("a same-kind replacement must not be measured as the listed folder");
         assert!(error.contains("changed"), "{error}");
     }
@@ -1514,7 +1846,7 @@ mod tests {
 
         fs::remove_file(&file).expect("remove the listed child");
 
-        let error = IncrementalAnalyzer::measure_sizes(&listing, None, |_, _| {}, |_| {})
+        let error = measure_sizes(&listing, None, |_, _| {}, |_| {})
             .expect_err("a removed child must not be reported as an unavailable partial result");
         assert!(error.contains("changed"), "{error}");
     }
@@ -1533,7 +1865,7 @@ mod tests {
         let first_path = first.clone();
         let moved = root.join("A-moved");
 
-        let error = IncrementalAnalyzer::measure_sizes(
+        let error = measure_sizes(
             &listing,
             None,
             |_, _| {},
@@ -1577,8 +1909,78 @@ mod tests {
         let token = CancellationToken::new();
         token.cancel();
 
-        let result = IncrementalAnalyzer::measure_sizes(&listing, Some(&token), |_, _| {}, |_| {});
+        let result = measure_sizes(&listing, Some(&token), |_, _| {}, |_| {});
 
         assert!(result.is_err(), "cancellation must not look like a listing");
+    }
+
+    #[test]
+    fn parallel_a_descendant_that_cannot_be_looked_up_stays_best_effort() {
+        in_parallel(a_descendant_that_cannot_be_looked_up_stays_best_effort);
+    }
+
+    #[test]
+    fn parallel_an_immediate_listing_is_published_before_any_descendant_is_read() {
+        in_parallel(an_immediate_listing_is_published_before_any_descendant_is_read);
+    }
+
+    #[test]
+    fn parallel_recursive_size_changes_the_ranking_without_displaying_grandchildren() {
+        in_parallel(recursive_size_changes_the_ranking_without_displaying_grandchildren);
+    }
+
+    #[test]
+    fn parallel_zero_pending_unavailable_and_partial_rows_are_distinct() {
+        in_parallel(zero_pending_unavailable_and_partial_rows_are_distinct);
+    }
+
+    #[test]
+    fn parallel_a_hard_link_across_sibling_directories_is_counted_once() {
+        in_parallel(a_hard_link_across_sibling_directories_is_counted_once);
+    }
+
+    #[test]
+    fn parallel_a_measurement_refuses_a_root_replaced_after_the_listing() {
+        in_parallel(a_measurement_refuses_a_root_replaced_after_the_listing);
+    }
+
+    #[test]
+    fn parallel_a_measurement_refuses_a_root_replaced_from_a_measurement_callback() {
+        in_parallel(a_measurement_refuses_a_root_replaced_from_a_measurement_callback);
+    }
+
+    #[test]
+    fn parallel_a_cancelled_walk_is_an_error_instead_of_a_measured_listing() {
+        in_parallel(a_cancelled_walk_is_an_error_instead_of_a_measured_listing);
+    }
+
+    #[test]
+    fn parallel_an_empty_directory_is_measured_as_zero_and_not_as_unmeasured() {
+        in_parallel(an_empty_directory_is_measured_as_zero_and_not_as_unmeasured);
+    }
+
+    #[test]
+    fn parallel_an_empty_directory_that_gains_a_child_between_phases_is_refused() {
+        in_parallel(an_empty_directory_that_gains_a_child_between_phases_is_refused);
+    }
+
+    #[test]
+    fn parallel_a_same_kind_replacement_between_phases_is_refused() {
+        in_parallel(a_same_kind_replacement_between_phases_is_refused);
+    }
+
+    #[test]
+    fn parallel_a_child_removed_between_phases_is_refused() {
+        in_parallel(a_child_removed_between_phases_is_refused);
+    }
+
+    #[test]
+    fn parallel_a_child_replaced_while_it_is_measured_is_refused() {
+        in_parallel(a_child_replaced_while_it_is_measured_is_refused);
+    }
+
+    #[test]
+    fn parallel_a_cancelled_measurement_is_an_error_instead_of_a_partial_result() {
+        in_parallel(a_cancelled_measurement_is_an_error_instead_of_a_partial_result);
     }
 }

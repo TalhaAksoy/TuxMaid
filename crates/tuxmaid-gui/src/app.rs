@@ -921,9 +921,10 @@ impl TuxMaidGuiApp {
             let measured = {
                 let mut pending: Vec<EntryMeasurement> = Vec::new();
                 let mut last_flush = Instant::now();
-                let result = IncrementalAnalyzer::measure_sizes(
+                let result = IncrementalAnalyzer::measure_sizes_with(
                     &listing,
                     Some(&cancellation),
+                    tuxmaid_core::analyzer::MeasureBackend::for_application(),
                     |done, current| {
                         let current = current.to_string_lossy();
                         if let Some(update) = throttle.accept(
