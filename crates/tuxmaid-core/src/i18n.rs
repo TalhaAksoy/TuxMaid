@@ -40,6 +40,21 @@ pub fn translate(key: &str, language: Language) -> &str {
     }
 }
 
+/// Adds one Turkish entry. A key listed twice with two different translations is a mistake:
+/// only the later one would ever be shown, so debug builds (and the tests) stop on it.
+fn insert_once(
+    table: &mut HashMap<&'static str, &'static str>,
+    english: &'static str,
+    turkish: &'static str,
+) {
+    if let Some(previous) = table.insert(english, turkish) {
+        debug_assert_eq!(
+            previous, turkish,
+            "\"{english}\" has two Turkish translations"
+        );
+    }
+}
+
 static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>> =
     std::sync::LazyLock::new(|| {
         let mut m = HashMap::new();
@@ -70,7 +85,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("Scanning Browser Caches", "Tarayıcı önbellekleri taranıyor"),
             ("Scanning Installer Files", "Yükleyici dosyaları taranıyor"),
             ("Scanning Developer Tools", "Geliştirici araçları taranıyor"),
-            ("Scanning Trash", "Çöp sepeti taranıyor"),
+            ("Scanning Trash", "Çöp Kutusu taranıyor"),
             ("Scanning Temporary Files", "Geçici dosyalar taranıyor"),
             ("Scan Complete", "Tarama tamamlandı"),
             ("Browsers", "Tarayıcılar"),
@@ -113,7 +128,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("items", "öğe"),
             ("processes", "süreç"),
             ("reclaimed", "geri kazanıldı"),
-            ("moved to Trash", "çöp sepetine taşındı"),
+            ("moved to Trash", "Çöp Kutusuna taşındı"),
             ("selected", "seçildi"),
             ("Total", "Toplam"),
             ("Path", "Yol"),
@@ -366,7 +381,6 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("Found Recoverable Space", "Geri Kazanılabilir Alan Bulundu"),
             ("Select Safe Cleanup", "Güvenli Temizliği Seç"),
             ("Select All Items", "Tüm Öğeleri Seç"),
-            ("Deselect All", "Seçimi Temizle"),
             ("Reclaimable", "Geri Kazanılabilir"),
             (
                 "Only verified disposable caches",
@@ -464,7 +478,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("Protected Whitelist", "Korumalı Beyaz Liste"),
             ("Updates & Transparency", "Güncellemeler ve Şeffaflık"),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // Safety review: plan impacts, opt-ins, item reasons and operation results
         for (en, tr) in [
@@ -584,23 +598,9 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
                 "Daha önce bağlanan iOS aygıtlarının sembolleri; çökme günlüklerini çözmek için gerekir ve aygıt yeniden bağlanınca tekrar kopyalanır",
             ),
             ("iOS Simulator assets and runtime caches", "iOS Simulator varlıkları ve çalışma önbellekleri"),
-            ("Downloaded .crate archive packages", "İndirilmiş .crate arşiv paketleri"),
-            ("Cloned git dependencies for Cargo projects", "Cargo projeleri için klonlanmış git bağımlılıkları"),
             ("Global tarball download cache for npm", "npm için genel tarball indirme önbelleği"),
             ("Bun package install cache", "Bun paket kurulum önbelleği"),
             ("Python wheel and source download cache", "Python wheel ve kaynak indirme önbelleği"),
-            (
-                "Poetry package metadata cache; virtual environments are kept",
-                "Poetry paket üstveri önbelleği; sanal ortamlar korunur",
-            ),
-            (
-                "Downloaded Poetry wheels and sdists; virtual environments are kept",
-                "İndirilmiş Poetry wheel ve sdist dosyaları; sanal ortamlar korunur",
-            ),
-            (
-                "Downloaded dependencies and transform caches for Gradle",
-                "Gradle için indirilmiş bağımlılıklar ve dönüşüm önbellekleri",
-            ),
             ("Analysis", "Analiz"),
             ("Local system utility", "Yerel sistem aracı"),
             ("used", "kullanılan"),
@@ -666,7 +666,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ),
             ("item", "öğe"),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
 
         // BEGIN catalogue block: linux-foundation
@@ -760,7 +760,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("Cargo, npm, pip, Go, Gradle and more", "Cargo, npm, pip, Go, Gradle ve diğerleri"),
             ("Process termination authorization is single-use and PID-bound.", "Süreç sonlandırma yetkisi tek kullanımlıktır ve PID'ye bağlıdır."),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: linux-foundation
 
@@ -890,7 +890,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("data", "veri"),
             ("RAM", "RAM'de"),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: phase3-monitoring
 
@@ -923,7 +923,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("SMART overall assessment", "SMART genel değerlendirmesi"),
             ("threshold", "eşik"),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: phase3-smart
 
@@ -981,7 +981,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("I understand this can detach or stop managing disks and volumes.", "Bunun diskleri ve birimleri ayırabileceğini veya yönetimini durdurabileceğini anlıyorum."),
             ("I understand this can change how the system boots.", "Bunun sistemin nasıl önyükleneceğini değiştirebileceğini anlıyorum."),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: phase4-services
 
@@ -1009,12 +1009,13 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("Takes effect at your next login. Nothing outside your autostart directory is changed.", "Bir sonraki oturum açılışınızda geçerli olur. Autostart klasörünüz dışında hiçbir şey değişmez."),
             ("The file is written atomically and only if it is still the one you reviewed.", "Dosya atomik olarak ve yalnızca hâlâ incelediğiniz dosyaysa yazılır."),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: phase4-startup
 
         // BEGIN catalogue block: REVIEW_GUARD
-        m.insert(
+        insert_once(
+            &mut m,
             "Another review is open or running. Finish or cancel it, then try again.",
             "Başka bir inceleme açık veya çalışıyor. Önce onu tamamlayın ya da iptal edin, sonra yeniden deneyin.",
         );
@@ -1050,12 +1051,12 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("protected by the package manager", "paket yöneticisi tarafından korunuyor"),
             ("core of the system", "sistemin çekirdek bileşeni"),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: packages
 
         // BEGIN catalogue block: history-views
-        m.insert("Operations", "İşlemler");
+        insert_once(&mut m, "Operations", "İşlemler");
         // END catalogue block: history-views
 
         // BEGIN catalogue block: btrfs-allocation
@@ -1069,7 +1070,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("Unallocated", "Tahsis edilmemiş"),
             ("Global reserve", "Genel rezerv"),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: btrfs-allocation
 
@@ -1079,7 +1080,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("Tree", "Ağaç"),
             ("List", "Liste"),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: process-views
 
@@ -1092,7 +1093,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
                 "CPU geçmişi sonraki örneklerden sonra görünür.",
             ),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: cpu-history
 
@@ -1110,7 +1111,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("Local Volumes", "Yerel birimler"),
             ("Build Cache", "Derleme önbelleği"),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: managed-storage
 
@@ -1124,7 +1125,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("UDisks2 asks for administrator authorization in your desktop's own dialog. The drive stays usable while the test runs; its result appears in Hardware & Health.", "UDisks2, masaüstünüzün kendi penceresinde yönetici yetkisi ister. Test sürerken disk kullanılabilir kalır; sonucu Donanım ve Sağlık sayfasında görünür."),
             ("Nothing is deleted or changed.", "Hiçbir şey silinmez veya değiştirilmez."),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: smart-selftest
 
@@ -1136,7 +1137,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ),
             ("Not inspectable", "İncelenemeyen süreçler"),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: temp-inspection
 
@@ -1165,7 +1166,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("Your desktop asks for an administrator password. The file is written only if it is still exactly the one you reviewed.", "Masaüstünüz yönetici şifresi ister. Dosya yalnızca hâlâ incelediğinizle tıpatıp aynıysa yazılır."),
             ("The previous version is saved in /var/lib/tuxmaid/backups and can be restored from Hosts.", "Önceki sürüm /var/lib/tuxmaid/backups içine kaydedilir ve Hosts sayfasından geri yüklenebilir."),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: hosts-editor
 
@@ -1177,7 +1178,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("Database of a repository that is no longer configured", "Artık yapılandırılmamış bir deponun veritabanı"),
             ("The list is the manager's own rule applied to the cache as it is now; nothing runs if the cache changes before you authorize.", "Liste, paket yöneticisinin kendi kuralının önbelleğin şu anki hâline uygulanmasıdır; onaylamadan önce önbellek değişirse hiçbir şey çalışmaz."),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: package-cache
 
@@ -1191,7 +1192,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("Reinstalling restores the programs; configuration changes you made may be kept or removed depending on the package manager.", "Yeniden kurmak programları geri getirir; yaptığınız yapılandırma değişiklikleri paket yöneticisine göre korunabilir veya kaldırılabilir."),
             ("I understand these packages are uninstalled and programs that use them may stop working.", "Bu paketlerin kaldırılacağını ve onları kullanan programların çalışmayı durdurabileceğini anlıyorum."),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: package-removal
 
@@ -1210,7 +1211,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
             ("journalctl --vacuum-size runs with administrator authorization. Older log entries can no longer be read afterwards.", "journalctl --vacuum-size yönetici yetkisiyle çalışır. Sonrasında eski günlük kayıtları artık okunamaz."),
             ("The size shown is what this user can read; the system total can be larger, and journald decides which archived files reach the target.", "Gösterilen boyut bu kullanıcının okuyabildiğidir; sistem toplamı daha büyük olabilir ve hedefe hangi arşiv dosyalarıyla ulaşılacağına journald karar verir."),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: maintenance-actions
 
@@ -1256,12 +1257,13 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
                 "Hiçbir paket kurulmaz, kaldırılmaz veya indirilmez.",
             ),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: repositories
 
         // BEGIN catalogue block: packages-description
-        m.insert(
+        insert_once(
+            &mut m,
             "Installed packages and repositories, read from your distribution's own package manager. Removal and cache cleaning are reviewed first and carried out by the package manager itself; nothing is installed.",
             "Kurulu paketler ve depolar, dağıtımınızın kendi paket yöneticisinden okunur. Kaldırma ve önbellek temizliği önce incelenir ve paket yöneticisinin kendisi tarafından yapılır; hiçbir şey kurulmaz.",
         );
@@ -1312,7 +1314,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
                 "Flatpak ve Snap uygulamaları yalnızca listelenir; onları kendi araçlarıyla veya yazılım merkezinizle kaldırın.",
             ),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: package-details
 
@@ -1372,7 +1374,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
                 "Bu anlık görüntünün kalıcı olarak silindiğini ve bu duruma geri dönmek için artık kullanılamayacağını anlıyorum.",
             ),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: snapshots
 
@@ -1479,7 +1481,7 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
                 "Önce uygulamayı kapatın, sonra yeniden deneyin.",
             ),
         ] {
-            m.insert(en, tr);
+            insert_once(&mut m, en, tr);
         }
         // END catalogue block: message explanations
 
@@ -1489,6 +1491,23 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_trash_and_deselection_read_the_same_everywhere_in_turkish() {
+        // Building the table stops on a key with two different translations (debug builds).
+        assert!(!TRANSLATIONS_TR.is_empty());
+        assert_eq!(
+            translate("Deselect All", Language::Turkish),
+            "Seçimi Kaldır"
+        );
+        assert_eq!(translate("Clear all", Language::Turkish), "Seçimi Kaldır");
+        for (english, turkish) in TRANSLATIONS_TR.iter() {
+            assert!(
+                !turkish.to_lowercase().contains("sepet"),
+                "\"{english}\" calls the Trash \"Çöp Sepeti\": {turkish}"
+            );
+        }
+    }
 
     #[test]
     fn turkish_catalog_never_falls_back_to_english() {

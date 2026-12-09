@@ -14,7 +14,8 @@ use tuxmaid_core::review::DEFAULT_MAX_TOKEN_AGE_SECS;
 use tuxmaid_core::smart_downloads::{DownloadItem, SmartDownloadsReport};
 use tuxmaid_gui::branding::BrandedLogo;
 use tuxmaid_gui::modals::review_modal::{
-    plan_recovery_label, render_review_modal, ModalAction, ReviewModalState, CONFIRM_ARM_DELAY,
+    plan_recovery_label, plan_summary_line, render_review_modal, ModalAction, ReviewModalState,
+    CONFIRM_ARM_DELAY,
 };
 use tuxmaid_gui::theme::ThemeMode;
 use tuxmaid_gui::views::browser::render_browser_privacy_view;
@@ -916,4 +917,117 @@ fn extract_call_literals(source: &str, marker: &str, out: &mut HashSet<String>) 
         }
         offset = idx + marker.len();
     }
+}
+
+#[test]
+fn a_review_that_handles_no_data_shows_no_size() {
+    let plan = |scope: &str, total_bytes: u64| -> tuxmaid_core::review::ReviewPlan {
+        serde_json::from_value(serde_json::json!({
+            "scope": scope,
+            "title": "fixture",
+            "items": [],
+            "impact": "",
+            "estimateNote": "",
+            "totalBytes": total_bytes,
+            "requiresExtraOptIn": false,
+            "optInLabel": "",
+        }))
+        .expect("plan")
+    };
+    for scope in ["hosts", "services", "startup"] {
+        let line = plan_summary_line(&plan(scope, 0), Language::English);
+        assert!(
+            !line.contains(" B ·") && !line.contains("0 B"),
+            "{scope}: {line}"
+        );
+    }
+    assert_eq!(
+        plan_summary_line(&plan("hosts", 0), Language::Turkish),
+        "0 öğe · Yedek tutulur"
+    );
+    let cleanup = plan_summary_line(&plan("clean", 0), Language::English);
+    assert!(
+        cleanup.contains("0 B"),
+        "a cleanup always states its size: {cleanup}"
+    );
+}
+
+#[test]
+fn a_new_review_of_the_same_plan_opens_at_its_top() {
+    // A window lower than the review, so the review's body scrolls.
+    let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(640.0, 200.0));
+    let ctx = egui::Context::default();
+    ThemeMode::Dark.apply(&ctx);
+    let mut time = 0.0;
+    let mut frame = |state: &mut ReviewModalState, events: Vec<egui::Event>| {
+        time += 0.1;
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                time: Some(time),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                render_review_modal(ui.ctx(), &ThemeMode::Dark, state, Language::English);
+            },
+        );
+        output.textures_delta.clear();
+        output
+    };
+    let intro = "Review the proposed change before authorizing it.";
+    let intro_y = |output: &egui::FullOutput| {
+        painted_texts(output)
+            .into_iter()
+            .find(|(text, _)| text == intro)
+            .map(|(_, rect)| rect.min.y)
+    };
+
+    let mut first = stage_extra_opt_in_modal_state();
+    let mut settled = None;
+    for _ in 0..20 {
+        settled = intro_y(&frame(&mut first, Vec::new()));
+    }
+    let top = settled.expect("the review shows its introduction");
+    // Over the review's body.
+    let centre = Pos2::new(200.0, 80.0);
+    for _ in 0..6 {
+        frame(
+            &mut first,
+            vec![
+                egui::Event::PointerMoved(centre),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0.0, -40.0),
+                    phase: egui::TouchPhase::Move,
+                    modifiers: egui::Modifiers::default(),
+                    source: egui::MouseWheelSource::Wheel,
+                },
+            ],
+        );
+    }
+    // Let the wheel's smooth scrolling finish on this review.
+    let mut scrolled = None;
+    for _ in 0..20 {
+        scrolled = intro_y(&frame(&mut first, Vec::new()));
+    }
+    assert!(
+        scrolled.is_none_or(|y| y < top - 1.0),
+        "the fixture must scroll: {top} then {scrolled:?}"
+    );
+
+    // Cancelled, then the same plan is reviewed again: a fresh review starts at the top.
+    let mut second = stage_extra_opt_in_modal_state();
+    second.staged_at = first
+        .staged_at
+        .map(|at| at + std::time::Duration::from_millis(5));
+    let mut reopened = None;
+    for _ in 0..20 {
+        reopened = intro_y(&frame(&mut second, Vec::new()));
+    }
+    let reopened = reopened.expect("the new review shows its introduction");
+    assert!(
+        (reopened - top).abs() < 1.0,
+        "a new review opened at {reopened}, its top is {top}"
+    );
 }

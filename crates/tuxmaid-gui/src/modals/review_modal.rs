@@ -147,13 +147,14 @@ pub fn render_review_modal(
         crate::layout::show_scroll_handles(ui);
         egui::ScrollArea::vertical()
             // A new review starts at its top: the previous review's scroll position is not
-            // carried over to a different plan.
+            // carried over, also not to a new review of the same plan.
             .id_salt((
                 "safety_review_body",
                 &plan.scope,
                 &plan.title,
                 plan.items.len(),
                 plan.total_bytes,
+                state.staged_at,
             ))
             .max_height(body_max)
             .show(ui, |ui| {
@@ -180,19 +181,9 @@ pub fn render_review_modal(
                     .show(ui, |ui| {
                         ui.add(
                             egui::Label::new(
-                                RichText::new(format!(
-                                    "{} {} · {} · {}",
-                                    plan.items.len(),
-                                    if plan.items.len() == 1 {
-                                        t("item")
-                                    } else {
-                                        t("items")
-                                    },
-                                    human_bytes(plan.total_bytes),
-                                    plan_recovery_label(plan, language)
-                                ))
-                                .size(text::DESCRIPTION)
-                                .color(theme.text_primary()),
+                                RichText::new(plan_summary_line(plan, language))
+                                    .size(text::DESCRIPTION)
+                                    .color(theme.text_primary()),
                             )
                             .wrap(),
                         );
@@ -507,6 +498,30 @@ pub fn enter_warning(language: Language) -> String {
         language,
     )
     .replace("{button}", translate("Authorize & Execute", language))
+}
+
+/// The review's one-line summary: how many items, how much data when the change handles data
+/// (a hosts, service or startup change handles none, so it shows no "0 B"), and how it can be
+/// recovered.
+pub fn plan_summary_line(plan: &ReviewPlan, language: Language) -> String {
+    let count = format!(
+        "{} {}",
+        plan.items.len(),
+        translate(
+            if plan.items.len() == 1 {
+                "item"
+            } else {
+                "items"
+            },
+            language
+        )
+    );
+    let recovery = plan_recovery_label(plan, language);
+    if plan.reclaims_space() || plan.total_bytes > 0 {
+        format!("{count} · {} · {recovery}", human_bytes(plan.total_bytes))
+    } else {
+        format!("{count} · {recovery}")
+    }
 }
 
 /// The recovery wording comes from every item's typed reversibility. A plan in which only some

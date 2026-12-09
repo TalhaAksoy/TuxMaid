@@ -809,12 +809,6 @@ impl OperationService {
 
         let identities = staged.identities.clone();
         let operation_id = uuid::Uuid::new_v4().to_string();
-        let clean_already_logs_summary = matches!(
-            &staged.kind,
-            OperationKind::Cleanup(_)
-                | OperationKind::Developer(_)
-                | OperationKind::BrowserCaches { .. }
-        );
         let mut report = OperationReport {
             scope: staged.plan.scope.clone(),
             title: staged.plan.title.clone(),
@@ -873,10 +867,6 @@ impl OperationService {
                     report.failed += refused.len();
                     report.details.extend(refused);
                     report.scope = "clean".into();
-                    if nothing_ran {
-                        // The cleaner did not run, so it wrote no summary; write one here.
-                        self.log_operation_summary(&report, &operation_id)?;
-                    }
                 }
                 OperationKind::Purge(artifacts) => {
                     for artifact in artifacts {
@@ -1325,9 +1315,9 @@ impl OperationService {
             return Err(error);
         }
 
-        if !clean_already_logs_summary {
-            self.log_operation_summary(&report, &operation_id)?;
-        }
+        // Every reviewed operation ends with its own summary, also when the cleanup engine wrote
+        // one for its part: History counts and sizes operations by this record.
+        self.log_operation_summary(&report, &operation_id)?;
 
         Ok(report)
     }

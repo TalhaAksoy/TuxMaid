@@ -367,7 +367,8 @@ impl AuditLogger {
 }
 
 /// The summary title the cleanup engine writes for its own part of an operation. The operation
-/// that ran it writes the summary the user reviewed as well, so this one is not counted again.
+/// that ran it (`OperationService::execute`) always writes the summary the user reviewed as well,
+/// so this one is not counted again.
 pub const ENGINE_SUMMARY_TITLE: &str = "Cleanup operation";
 
 /// How many operations `records` describe and how many bytes they reclaimed. Every reviewed

@@ -283,6 +283,22 @@ fn smart_clean_scan_review_cancel_then_execute_changes_only_the_reviewed_cache()
             .any(|r| r.path.as_deref() == cache.to_str() && r.status == "success"),
         "the deletion is audited"
     );
+
+    // 10. History counts the cleanup once, with the space it reclaimed (it showed none: only the
+    // engine's own summary was written, and History does not count that one).
+    let (operations, reclaimed) = tuxmaid_core::reporting::history_totals(&history);
+    assert_eq!(operations, 1, "one cleanup is one operation");
+    assert!(
+        reclaimed >= 64 * 1024,
+        "the cleanup reclaimed its bytes: {reclaimed}"
+    );
+    driver.click("History & Recovery");
+    driver.wait_until("history", |app| !app.history_state.is_loading);
+    driver.frame(Vec::new());
+    assert!(
+        driver.find("0 B reclaimed").is_none(),
+        "History reports the reclaimed space"
+    );
 }
 
 /// S6 and U6 through the real window: in Turkish, at the minimum window size, a file added to a

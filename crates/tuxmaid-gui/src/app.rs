@@ -194,8 +194,9 @@ pub struct TuxMaidGuiApp {
 
     pub review_modal: ReviewModalState,
     pub global_status: Option<(String, bool)>,
-    /// The module an operation's result banner belongs to. A successful result is shown on that
-    /// page only; an error or a partial result is shown on every page until dismissed.
+    /// The page a banner belongs to; it is shown on that page only, until dismissed. A successful
+    /// result belongs to its module's page. An error or a partial result belongs to the page that
+    /// was open when it arrived, so it is seen also when it arrives while another page is open.
     pub status_tab: Option<NavTab>,
     /// A review being prepared on a worker (see [`PreparingReview`]).
     pub preparing_review: Option<PreparingReview>,
@@ -342,6 +343,7 @@ impl TuxMaidGuiApp {
                 format!("{}: {error}", self.t("Could not save settings.")),
                 true,
             ));
+            self.status_tab = Some(self.current_tab);
         }
     }
 
@@ -358,7 +360,7 @@ impl TuxMaidGuiApp {
     }
 
     fn set_error(&mut self, message: impl Into<String>) {
-        self.status_tab = None;
+        self.status_tab = Some(self.current_tab);
         let message = crate::localize::localized(&message.into(), self.language);
         self.global_status = Some((format!("{}: {message}", self.t("Error")), true));
     }
@@ -1557,11 +1559,14 @@ impl TuxMaidGuiApp {
                             }
                             self.clear_selection_for_scope(&report.scope);
                             let message = operation_result_message(&report, self.language);
-                            self.global_status = Some((
-                                message,
-                                report.failed > 0 || report.skipped > 0 || report.partial > 0,
-                            ));
-                            self.status_tab = tab_for_scope(&report.scope);
+                            let problem =
+                                report.failed > 0 || report.skipped > 0 || report.partial > 0;
+                            self.global_status = Some((message, problem));
+                            self.status_tab = if problem {
+                                Some(self.current_tab)
+                            } else {
+                                tab_for_scope(&report.scope)
+                            };
                             if !(report.scope == "analyzer" && treemap_patched) {
                                 self.refresh_after_operation(&report.scope, ctx);
                             }
@@ -2253,12 +2258,8 @@ impl TuxMaidGuiApp {
                 ),
             ))
             .show(root, |ui| {
-                let banner_here = self
-                    .global_status
-                    .as_ref()
-                    .is_some_and(|(_, is_error)| {
-                        *is_error || self.status_tab.is_none_or(|tab| tab == self.current_tab)
-                    });
+                let banner_here = self.global_status.is_some()
+                    && self.status_tab.is_none_or(|tab| tab == self.current_tab);
                 if let Some((message, is_error)) =
                     self.global_status.clone().filter(|_| banner_here)
                 {
@@ -3551,6 +3552,28 @@ mod tests {
 
     /// Keyboard only: Tab reaches the review's Cancel, which then shows a focus ring, and never
     /// gives focus to Authorize & Execute (Enter and Space can never authorize).
+    #[test]
+    fn an_error_banner_stays_on_the_page_where_it_arrived() {
+        let mut app = TuxMaidGuiApp::new();
+        app.language = Language::English;
+        let ctx = egui::Context::default();
+        let shows = |app: &mut TuxMaidGuiApp, needle: &str| {
+            frame_texts(app, &ctx, Vec::new())
+                .iter()
+                .any(|(text, _)| text.contains(needle))
+        };
+        // A failure that arrives while Settings is open is shown there…
+        app.current_tab = NavTab::Settings;
+        app.set_error("fixture refusal");
+        assert!(shows(&mut app, "fixture refusal"));
+        // …not on the next page…
+        app.current_tab = NavTab::Dashboard;
+        assert!(!shows(&mut app, "fixture refusal"));
+        // …and again on its own page until dismissed.
+        app.current_tab = NavTab::Settings;
+        assert!(shows(&mut app, "fixture refusal"));
+    }
+
     #[test]
     fn tab_reaches_a_reviews_cancel_with_a_visible_ring_and_never_authorize() {
         let mut app = TuxMaidGuiApp::new();

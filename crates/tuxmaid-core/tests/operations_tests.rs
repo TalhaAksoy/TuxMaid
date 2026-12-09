@@ -197,6 +197,11 @@ fn reviewed_cleanup_executes_once_and_audits_a_disposable_cache() {
         !history.is_empty(),
         "execution must produce an audit record"
     );
+    // History counts the permanent deletion once, with the bytes it freed.
+    let (operations, reclaimed) = tuxmaid_core::reporting::history_totals(&history);
+    assert_eq!(operations, 1, "one reviewed cleanup is one operation");
+    assert_eq!(reclaimed, report.reclaimed_bytes);
+    assert!(reclaimed > 0, "a permanent deletion reclaims its bytes");
 }
 
 #[test]
