@@ -166,7 +166,9 @@ fn count_type(f: &mut Found, ft: std::fs::FileType) {
 }
 
 fn jwalk_backend(root: &Path, threads: usize, meta_on: bool, first: &First) -> Found {
-    let root_dev = std::fs::symlink_metadata(root).map(|m| m.dev()).unwrap_or(0);
+    let root_dev = std::fs::symlink_metadata(root)
+        .map(|m| m.dev())
+        .unwrap_or(0);
     let mut f = Found::default();
     let mut seen = HashSet::new();
     let walk = jwalk::WalkDirGeneric::<((), ())>::new(root)
@@ -321,10 +323,15 @@ fn ignore_backend(root: &Path, threads: usize, meta_on: bool, first: &First) -> 
 /// A plain parallel walk over `std::fs` by path: a shared stack of directories, scoped threads,
 /// thread-local counts merged at the end. The reference for "what std alone gives".
 fn stdpar_backend(root: &Path, threads: usize, meta_on: bool, first: &First) -> Found {
-    let root_dev = std::fs::symlink_metadata(root).map(|m| m.dev()).unwrap_or(0);
+    let root_dev = std::fs::symlink_metadata(root)
+        .map(|m| m.dev())
+        .unwrap_or(0);
     let queue = Mutex::new((vec![root.to_path_buf()], 0usize));
     let cv = std::sync::Condvar::new();
-    let total = Mutex::new((Found::default(), std::collections::HashMap::<(u64, u64), (u64, u64)>::new()));
+    let total = Mutex::new((
+        Found::default(),
+        std::collections::HashMap::<(u64, u64), (u64, u64)>::new(),
+    ));
     std::thread::scope(|s| {
         for _ in 0..threads {
             s.spawn(|| {
@@ -440,7 +447,9 @@ fn engine_backend(
         }
     }
     first.mark();
-    match tuxmaid_core::scan_engine::scan_paths(&rows, threads, meta_on, cancel, |_, _| first.mark()) {
+    match tuxmaid_core::scan_engine::scan_paths(&rows, threads, meta_on, cancel, |_, _| {
+        first.mark()
+    }) {
         Ok(o) => {
             f.entries += o.counts.entries;
             f.files += o.counts.files;
@@ -453,6 +462,231 @@ fn engine_backend(
             f
         }
         Err(_) => Found::default(),
+    }
+}
+
+/// The engine as a plain walker at one of the fd comparison levels: `count` (count entries),
+/// `paths` (build every native path), `filter` (paths of names containing "a"), `stream`
+/// (paths in batches of 256 through a bounded channel to a consumer thread), `print` (the
+/// consumer writes every path and a newline to stdout). No sizes are read; the walk crosses no
+/// device boundary and follows no symlink, like `fd -HI --one-file-system`.
+#[cfg(feature = "engine")]
+fn engine_level(root: &Path, threads: usize, level: &str, first: &First) -> Found {
+    use std::ffi::OsStr;
+    use std::io::Write;
+    use std::os::unix::ffi::OsStrExt;
+    use tuxmaid_core::fs_ops::AnchoredEntry;
+    use tuxmaid_core::scan_engine::{SeenKind, VisitSink, Visitor};
+    struct Sink<'a> {
+        level: &'a str,
+        count: u64,
+        batch: Vec<PathBuf>,
+        tx: Option<std::sync::mpsc::SyncSender<Vec<PathBuf>>>,
+        total: &'a std::sync::atomic::AtomicU64,
+        first: &'a First,
+    }
+    impl VisitSink for Sink<'_> {
+        fn entry(&mut self, parent: &Path, name: &OsStr, _: SeenKind, _: Option<&AnchoredEntry>) {
+            self.first.mark();
+            match self.level {
+                "count" => self.count += 1,
+                "paths" => {
+                    let path = parent.join(name);
+                    self.count += path.as_os_str().len().min(1) as u64;
+                }
+                "filter" => {
+                    if name.as_bytes().contains(&b'a') {
+                        let path = parent.join(name);
+                        self.count += path.as_os_str().len().min(1) as u64;
+                    }
+                }
+                _ => {
+                    self.batch.push(parent.join(name));
+                    if self.batch.len() == 256 {
+                        let full = std::mem::take(&mut self.batch);
+                        let _ = self.tx.as_ref().unwrap().send(full);
+                    }
+                }
+            }
+        }
+    }
+    impl Drop for Sink<'_> {
+        fn drop(&mut self) {
+            if !self.batch.is_empty() {
+                let rest = std::mem::take(&mut self.batch);
+                let _ = self.tx.as_ref().unwrap().send(rest);
+            }
+            self.total.fetch_add(self.count, Ordering::Relaxed);
+        }
+    }
+    struct Walker<'a> {
+        level: &'a str,
+        tx: Option<std::sync::mpsc::SyncSender<Vec<PathBuf>>>,
+        total: &'a std::sync::atomic::AtomicU64,
+        first: &'a First,
+    }
+    impl Visitor for Walker<'_> {
+        fn sink(&self) -> Box<dyn VisitSink + Send + '_> {
+            Box::new(Sink {
+                level: self.level,
+                count: 0,
+                batch: Vec::new(),
+                tx: self.tx.clone(),
+                total: self.total,
+                first: self.first,
+            })
+        }
+    }
+    let total = std::sync::atomic::AtomicU64::new(0);
+    let streamed = std::sync::atomic::AtomicU64::new(0);
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<PathBuf>>(2 * threads);
+    let print = level == "print";
+    let mut errors = 0;
+    std::thread::scope(|scope| {
+        let consumer = scope.spawn(|| {
+            let stdout = std::io::stdout();
+            let mut out = std::io::BufWriter::new(stdout.lock());
+            for batch in rx {
+                streamed.fetch_add(batch.len() as u64, Ordering::Relaxed);
+                if print {
+                    for path in batch {
+                        let _ = out.write_all(path.as_os_str().as_bytes());
+                        let _ = out.write_all(b"\n");
+                    }
+                }
+            }
+        });
+        let walker = Walker {
+            level,
+            tx: Some(tx),
+            total: &total,
+            first,
+        };
+        let rows = tuxmaid_core::scan_engine::rows_from_paths(&[root.to_path_buf()]).unwrap();
+        let dir = tuxmaid_core::fs_ops::AnchoredDirectory::open(root).unwrap();
+        let config = tuxmaid_core::scan_engine::WalkConfig {
+            workers: threads,
+            max_depth: 4096,
+            device: dir.device(),
+            mount: dir.mount_id(),
+            record_every_inode: false,
+            sizes: false,
+            totals: false,
+            stay_on_device: true,
+        };
+        match tuxmaid_core::scan_engine::walk(
+            None,
+            rows,
+            &[],
+            &config,
+            Some(&walker),
+            None,
+            |_, _| {},
+        ) {
+            Ok(outcome) => errors = outcome.issues.len() as u64,
+            Err(_) => errors = u64::MAX,
+        }
+        drop(walker);
+        consumer.join().unwrap();
+    });
+    let entries = total.load(Ordering::Relaxed) + streamed.load(Ordering::Relaxed);
+    Found {
+        entries,
+        errors,
+        complete: errors == 0,
+        ..Found::default()
+    }
+}
+
+/// `ignore` at the same levels as [`engine_level`].
+fn ignore_level(root: &Path, threads: usize, level: &str, first: &First) -> Found {
+    use std::io::Write;
+    use std::os::unix::ffi::OsStrExt;
+    let total = std::sync::atomic::AtomicU64::new(0);
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<PathBuf>>(2 * threads);
+    let print = level == "print";
+    std::thread::scope(|scope| {
+        let consumer = scope.spawn(|| {
+            let stdout = std::io::stdout();
+            let mut out = std::io::BufWriter::new(stdout.lock());
+            let mut n = 0u64;
+            for batch in rx {
+                n += batch.len() as u64;
+                if print {
+                    for path in batch {
+                        let _ = out.write_all(path.as_os_str().as_bytes());
+                        let _ = out.write_all(b"\n");
+                    }
+                }
+            }
+            n
+        });
+        ignore::WalkBuilder::new(root)
+            .standard_filters(false)
+            .hidden(false)
+            .follow_links(false)
+            .same_file_system(true)
+            .threads(threads)
+            .build_parallel()
+            .run(|| {
+                struct Local<'a> {
+                    count: u64,
+                    batch: Vec<PathBuf>,
+                    tx: std::sync::mpsc::SyncSender<Vec<PathBuf>>,
+                    total: &'a std::sync::atomic::AtomicU64,
+                }
+                impl Drop for Local<'_> {
+                    fn drop(&mut self) {
+                        if !self.batch.is_empty() {
+                            let _ = self.tx.send(std::mem::take(&mut self.batch));
+                        }
+                        self.total.fetch_add(self.count, Ordering::Relaxed);
+                    }
+                }
+                let mut local = Local {
+                    count: 0,
+                    batch: Vec::new(),
+                    tx: tx.clone(),
+                    total: &total,
+                };
+                Box::new(move |item| {
+                    let Ok(entry) = item else {
+                        return ignore::WalkState::Continue;
+                    };
+                    if entry.depth() == 0 {
+                        return ignore::WalkState::Continue;
+                    }
+                    first.mark();
+                    match level {
+                        "count" => local.count += 1,
+                        "paths" => {
+                            let path = entry.into_path();
+                            local.count += path.as_os_str().len().min(1) as u64;
+                        }
+                        "filter" => {
+                            if entry.file_name().as_bytes().contains(&b'a') {
+                                let path = entry.into_path();
+                                local.count += path.as_os_str().len().min(1) as u64;
+                            }
+                        }
+                        _ => {
+                            local.batch.push(entry.into_path());
+                            if local.batch.len() == 256 {
+                                let _ = local.tx.send(std::mem::take(&mut local.batch));
+                            }
+                        }
+                    }
+                    ignore::WalkState::Continue
+                })
+            });
+        drop(tx);
+        let streamed = consumer.join().unwrap();
+        total.fetch_add(streamed, Ordering::Relaxed);
+    });
+    Found {
+        entries: total.load(Ordering::Relaxed),
+        complete: true,
+        ..Found::default()
     }
 }
 
@@ -492,9 +726,10 @@ fn treemap_backend(
             allocated_bytes: measured.entries.iter().map(|e| e.bytes).sum(),
             errors: measured.issues.len() as u64,
             complete: measured.complete
-                && measured.entries.iter().all(|e| {
-                    e.state == tuxmaid_core::analyzer::MeasurementState::Complete
-                }),
+                && measured
+                    .entries
+                    .iter()
+                    .all(|e| e.state == tuxmaid_core::analyzer::MeasurementState::Complete),
             ..Found::default()
         },
         Err(_) => Found::default(),
@@ -506,7 +741,10 @@ fn read_proc_io() -> u64 {
         .ok()
         .and_then(|s| {
             s.lines()
-                .find_map(|l| l.strip_prefix("read_bytes: ").map(|v| v.trim().parse().ok()))
+                .find_map(|l| {
+                    l.strip_prefix("read_bytes: ")
+                        .map(|v| v.trim().parse().ok())
+                })
                 .flatten()
         })
         .unwrap_or(0)
@@ -520,7 +758,10 @@ fn sampler(stop: Arc<AtomicBool>) -> std::thread::JoinHandle<(u64, u64)> {
             if let Ok(s) = std::fs::read_to_string("/proc/self/status") {
                 if let Some(t) = s
                     .lines()
-                    .find_map(|l| l.strip_prefix("Threads:").map(|v| v.trim().parse::<u64>().ok()))
+                    .find_map(|l| {
+                        l.strip_prefix("Threads:")
+                            .map(|v| v.trim().parse::<u64>().ok())
+                    })
                     .flatten()
                 {
                     // The sampler itself is not part of the run.
@@ -679,6 +920,11 @@ fn run(args: &[String]) {
         "ignore" => ignore_backend(&root, threads, meta_on, &first),
         "stdpar" => stdpar_backend(&root, threads, meta_on, &first),
         "treemap-legacy" => treemap_backend(&root, 0, &first, &first_row, cancel),
+        level @ ("ignore-count" | "ignore-paths" | "ignore-filter" | "ignore-stream"
+        | "ignore-print") => ignore_level(&root, threads, &level["ignore-".len()..], &first),
+        #[cfg(feature = "engine")]
+        level @ ("engine-count" | "engine-paths" | "engine-filter" | "engine-stream"
+        | "engine-print") => engine_level(&root, threads, &level["engine-".len()..], &first),
         #[cfg(feature = "engine")]
         "treemap-parallel" => treemap_backend(&root, threads, &first, &first_row, cancel),
         #[cfg(feature = "engine")]
@@ -734,7 +980,10 @@ fn parity(args: &[String]) {
     let root = match std::fs::canonicalize(&given) {
         Ok(root) => root,
         Err(error) => {
-            println!("{}", serde_json::json!({"root": given, "error": error.to_string(), "result": "ERROR"}));
+            println!(
+                "{}",
+                serde_json::json!({"root": given, "error": error.to_string(), "result": "ERROR"})
+            );
             std::process::exit(2);
         }
     };
@@ -747,7 +996,10 @@ fn parity(args: &[String]) {
     let listing = match IncrementalAnalyzer::list_immediate(&root, None) {
         Ok(listing) => listing,
         Err(error) => {
-            println!("{}", serde_json::json!({"root": root.display().to_string(), "error": error, "result": "ERROR"}));
+            println!(
+                "{}",
+                serde_json::json!({"root": root.display().to_string(), "error": error, "result": "ERROR"})
+            );
             std::process::exit(2);
         }
     };
@@ -826,10 +1078,18 @@ fn concurrent(args: &[String]) {
     let requests: usize = arg(args, "--requests").map_or(4, |s| s.parse().unwrap());
     let threads: usize = arg(args, "--threads").map_or(8, |s| s.parse().unwrap());
     let listing = IncrementalAnalyzer::list_immediate(&root, None).expect("listing");
-    let total = |l: &tuxmaid_core::analyzer::DirectoryListing| -> u64 { l.entries.iter().map(|e| e.bytes).sum() };
+    let total = |l: &tuxmaid_core::analyzer::DirectoryListing| -> u64 {
+        l.entries.iter().map(|e| e.bytes).sum()
+    };
     let expected = total(
-        &IncrementalAnalyzer::measure_sizes_with(&listing, None, MeasureBackend::Sequential, |_, _| {}, |_| {})
-            .expect("sequential"),
+        &IncrementalAnalyzer::measure_sizes_with(
+            &listing,
+            None,
+            MeasureBackend::Sequential,
+            |_, _| {},
+            |_| {},
+        )
+        .expect("sequential"),
     );
     let stop = Arc::new(AtomicBool::new(false));
     let sampler = sampler(stop.clone());
@@ -879,7 +1139,10 @@ fn concurrent(args: &[String]) {
 
 /// Run an external reference tool (fd, find, du) and report its wall time and resource use.
 fn exec(args: &[String]) {
-    let pos = args.iter().position(|a| a == "--").expect("exec -- PROGRAM …");
+    let pos = args
+        .iter()
+        .position(|a| a == "--")
+        .expect("exec -- PROGRAM …");
     let cmd = &args[pos + 1..];
     let start = Instant::now();
     let child = std::process::Command::new(&cmd[0])
@@ -893,7 +1156,11 @@ fn exec(args: &[String]) {
     let wall = start.elapsed();
     let r = rusage(libc::RUSAGE_CHILDREN);
     let _ = pid;
-    let lines = out.stdout.split(|b| *b == b'\n').filter(|l| !l.is_empty()).count();
+    let lines = out
+        .stdout
+        .split(|b| *b == b'\n')
+        .filter(|l| !l.is_empty())
+        .count();
     println!(
         "{}",
         serde_json::json!({

@@ -748,6 +748,8 @@ impl IncrementalAnalyzer {
             mount: directory.mount_id(),
             record_every_inode: scan_engine::mounts_below(&[listing.root_path.as_path()]),
             sizes: true,
+            totals: true,
+            stay_on_device: true,
         };
         let mut published: HashMap<usize, (u64, MeasurementState)> = HashMap::new();
         let outcome = loop {
@@ -765,6 +767,7 @@ impl IncrementalAnalyzer {
                 rows,
                 &seeds,
                 &config,
+                None,
                 cancellation,
                 |row, total| {
                     let index = dir_rows[row].0;

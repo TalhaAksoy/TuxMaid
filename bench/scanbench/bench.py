@@ -34,6 +34,11 @@ EXTERNAL = {
     "fd": lambda root: ["fd", "--hidden", "--no-ignore", "--one-file-system", "--unrestricted", ".", root],
     "find": lambda root: ["find", root, "-xdev"],
     "du": lambda root: ["du", "-s", "-x", "--block-size=1", root],
+    # Text output through the same pipe sink as fd (level 5 of the fd comparison).
+    "fd-j8": lambda root: ["fd", "-HI", "--one-file-system", "-j8", ".", root],
+    "fd-filter-j8": lambda root: ["fd", "-HI", "--one-file-system", "-j8", "a", root],
+    "engine-print": lambda root: [BINARIES["NEW"], "run", "--backend", "engine-print", "--root", root, "--threads", "8"],
+    "ignore-print": lambda root: [BINARIES["NEW"], "run", "--backend", "ignore-print", "--root", root, "--threads", "8"],
 }
 
 

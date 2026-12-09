@@ -37,7 +37,7 @@
 //! the caller measures again with every inode recorded.
 
 use std::collections::HashMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::mpsc::{sync_channel, SyncSender};
@@ -135,6 +135,40 @@ pub struct WalkConfig {
     pub record_every_inode: bool,
     /// Stat files (sizes). Without it files are counted from `readdir`'s type alone.
     pub sizes: bool,
+    /// Keep each row's byte total (inode ownership, the mount check). A walk that only visits
+    /// entries ([`Visitor`]) turns it off.
+    pub totals: bool,
+    /// Read only directories on `device` (the Treemap's policy). Off, the walk follows the
+    /// directory tree across mounts, as Large & Old Files always has.
+    pub stay_on_device: bool,
+}
+
+/// What a walk saw an entry to be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeenKind {
+    File,
+    Directory,
+    Symlink,
+    Other,
+}
+
+/// Per-entry hooks for a module that needs more than totals (file lists, candidates). The walk
+/// stays read-only and anchored; a visitor only observes.
+pub trait Visitor: Sync {
+    /// A sink for one worker; it is dropped when the worker ends (flush there).
+    fn sink(&self) -> Box<dyn VisitSink + Send + '_>;
+    /// Whether to read the subdirectory `name` of `parent` (exclusions). Not consulted for rows.
+    fn descend(&self, parent: &Path, name: &OsStr) -> bool {
+        let _ = (parent, name);
+        true
+    }
+}
+
+/// Receives the entries one worker meets.
+pub trait VisitSink {
+    /// `meta` is the entry's metadata when the walk looked it up (always for directories, for
+    /// files when `sizes` is on).
+    fn entry(&mut self, parent: &Path, name: &OsStr, kind: SeenKind, meta: Option<&AnchoredEntry>);
 }
 
 /// The result of [`walk`].
@@ -211,6 +245,7 @@ struct Queue {
 
 struct Shared<'a> {
     config: &'a WalkConfig,
+    visitor: Option<&'a dyn Visitor>,
     parent: Option<&'a AnchoredDirectory>,
     failures: Vec<Mutex<Option<RowFailure>>>,
     rows: Mutex<Vec<Option<Row>>>,
@@ -234,11 +269,20 @@ struct Shared<'a> {
 
 /// Per-worker state, merged once at the end.
 #[derive(Default)]
-struct Local {
+struct Local<'v> {
     counts: WalkCounts,
     issues: Vec<String>,
     /// getdents64 buffers, one per directory level this worker is inside, reused.
     buffers: Vec<Vec<u64>>,
+    sink: Option<Box<dyn VisitSink + Send + 'v>>,
+}
+
+impl Local<'_> {
+    fn visit(&mut self, parent: &Path, name: &OsStr, kind: SeenKind, meta: Option<&AnchoredEntry>) {
+        if let Some(sink) = self.sink.as_mut() {
+            sink.entry(parent, name, kind, meta);
+        }
+    }
 }
 
 /// One getdents64 buffer: 32 KiB (u64 words keep it aligned like the kernel's records).
@@ -254,6 +298,7 @@ pub fn walk<F>(
     rows: Vec<Row>,
     seeds: &[((u64, u64), u32, u64)],
     config: &WalkConfig,
+    visitor: Option<&dyn Visitor>,
     cancellation: Option<&CancellationToken>,
     mut on_row_done: F,
 ) -> Result<WalkOutcome, WalkError>
@@ -269,6 +314,7 @@ where
     let rank_to_row = ranks.iter().enumerate().map(|(i, r)| (*r, i)).collect();
     let shared = Shared {
         config,
+        visitor,
         parent,
         failures: (0..row_count).map(|_| Mutex::new(None)).collect(),
         rows: Mutex::new(rows.into_iter().map(Some).collect()),
@@ -296,7 +342,7 @@ where
     }
     let workers = config.workers.max(1).min(row_count.max(1) * 64);
     let (done_tx, done_rx) = sync_channel::<usize>(1024);
-    let locals: Vec<Local> = std::thread::scope(|scope| {
+    let locals: Vec<Local<'_>> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)
             .map(|_| {
                 let shared = &shared;
@@ -465,8 +511,11 @@ enum Work {
     Task(Task),
 }
 
-fn worker(shared: &Shared<'_>, done: SyncSender<usize>) -> Local {
-    let mut local = Local::default();
+fn worker<'a>(shared: &Shared<'a>, done: SyncSender<usize>) -> Local<'a> {
+    let mut local = Local {
+        sink: shared.visitor.map(|visitor| visitor.sink()),
+        ..Local::default()
+    };
     while let Some(work) = shared.next() {
         // A row that cannot be started has its failure recorded and finishes like any other.
         let (row, task) = match work {
@@ -488,8 +537,8 @@ fn worker(shared: &Shared<'_>, done: SyncSender<usize>) -> Local {
 /// Open a row the way the sequential Treemap walk does: look the name up, require a directory on
 /// the walk's device, open it without following a symlink and require the opened directory to be
 /// the inode looked up. Any failure is the row's result.
-fn open_row(shared: &Shared<'_>, local: &mut Local, row: usize, start: Row) -> Option<Task> {
-    let fail = |local: &mut Local, failure: RowFailure, issue: String| {
+fn open_row(shared: &Shared<'_>, local: &mut Local<'_>, row: usize, start: Row) -> Option<Task> {
+    let fail = |local: &mut Local<'_>, failure: RowFailure, issue: String| {
         local.issues.push(issue);
         *shared.failures[row]
             .lock()
@@ -528,7 +577,7 @@ fn open_row(shared: &Shared<'_>, local: &mut Local, row: usize, start: Row) -> O
                 );
                 return None;
             }
-            if meta.device != shared.config.device {
+            if shared.config.stay_on_device && meta.device != shared.config.device {
                 fail(
                     local,
                     RowFailure::OtherDevice,
@@ -578,7 +627,7 @@ fn mark_incomplete(shared: &Shared<'_>, row: usize) {
 
 /// Walk one directory and, depth-first, everything below it that is not handed to another
 /// worker. Mirrors the sequential walk's per-entry rules and issue texts.
-fn walk_directory(shared: &Shared<'_>, local: &mut Local, task: Task, row_bytes: &mut i64) {
+fn walk_directory(shared: &Shared<'_>, local: &mut Local<'_>, task: Task, row_bytes: &mut i64) {
     let Task {
         dir,
         path,
@@ -594,7 +643,7 @@ fn walk_directory(shared: &Shared<'_>, local: &mut Local, task: Task, row_bytes:
         mark_incomplete(shared, row);
         return;
     }
-    if !config.record_every_inode && dir.mount_id() != config.mount {
+    if config.totals && !config.record_every_inode && dir.mount_id() != config.mount {
         // A mount of the same filesystem inside the walk: an inode with one name can be reached
         // twice, which this walk does not record. Measure again with every inode recorded.
         shared.remeasure.store(true, Ordering::SeqCst);
@@ -635,14 +684,17 @@ fn walk_directory(shared: &Shared<'_>, local: &mut Local, task: Task, row_bytes:
                 // that the walk counts; readdir's type is enough.
                 EntryTypeHint::Symlink => {
                     local.counts.symlinks += 1;
+                    local.visit(&path, &name, SeenKind::Symlink, None);
                     continue;
                 }
                 EntryTypeHint::Other => {
                     local.counts.other += 1;
+                    local.visit(&path, &name, SeenKind::Other, None);
                     continue;
                 }
                 EntryTypeHint::File if !config.sizes => {
                     local.counts.files += 1;
+                    local.visit(&path, &name, SeenKind::File, None);
                     continue;
                 }
                 _ => {}
@@ -661,11 +713,21 @@ fn walk_directory(shared: &Shared<'_>, local: &mut Local, task: Task, row_bytes:
             match meta.kind {
                 AnchoredEntryKind::File => {
                     local.counts.files += 1;
-                    count_file(shared, local, (row, rank), &meta, row_bytes);
+                    local.visit(&path, &name, SeenKind::File, Some(&meta));
+                    if config.totals {
+                        count_file(shared, local, (row, rank), &meta, row_bytes);
+                    }
                 }
                 AnchoredEntryKind::Directory => {
                     local.counts.dirs += 1;
-                    if meta.device != config.device {
+                    local.visit(&path, &name, SeenKind::Directory, Some(&meta));
+                    if shared
+                        .visitor
+                        .is_some_and(|visitor| !visitor.descend(&path, &name))
+                    {
+                        continue;
+                    }
+                    if config.stay_on_device && meta.device != config.device {
                         local.issues.push(format!(
                             "Skipped a directory on another filesystem: {}",
                             entry_path().display()
@@ -701,8 +763,14 @@ fn walk_directory(shared: &Shared<'_>, local: &mut Local, task: Task, row_bytes:
                         walk_directory(shared, local, task, row_bytes);
                     }
                 }
-                AnchoredEntryKind::Symlink => local.counts.symlinks += 1,
-                AnchoredEntryKind::Other => local.counts.other += 1,
+                AnchoredEntryKind::Symlink => {
+                    local.counts.symlinks += 1;
+                    local.visit(&path, &name, SeenKind::Symlink, Some(&meta));
+                }
+                AnchoredEntryKind::Other => {
+                    local.counts.other += 1;
+                    local.visit(&path, &name, SeenKind::Other, Some(&meta));
+                }
             }
         }
     }
@@ -714,7 +782,7 @@ fn walk_directory(shared: &Shared<'_>, local: &mut Local, task: Task, row_bytes:
 /// it.
 fn count_file(
     shared: &Shared<'_>,
-    local: &mut Local,
+    local: &mut Local<'_>,
     (row, rank): (usize, u32),
     meta: &AnchoredEntry,
     row_bytes: &mut i64,
@@ -829,10 +897,20 @@ where
         mount: first.mount_id(),
         record_every_inode: mounts_below(&roots.iter().map(PathBuf::as_path).collect::<Vec<_>>()),
         sizes,
+        totals: true,
+        stay_on_device: true,
     };
     loop {
         let rows = rows_from_paths(roots).map_err(|error| error.to_string())?;
-        match walk(None, rows, &[], &config, cancellation, &mut on_row_done) {
+        match walk(
+            None,
+            rows,
+            &[],
+            &config,
+            None,
+            cancellation,
+            &mut on_row_done,
+        ) {
             Ok(outcome) => return Ok(outcome),
             Err(WalkError::Cancelled(message)) => return Err(message),
             Err(WalkError::Remeasure) if !config.record_every_inode => {
