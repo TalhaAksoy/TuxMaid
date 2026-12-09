@@ -1,5 +1,9 @@
 # Test report
 
+> **Current candidate: `d24853b` (0.1.0-beta.2).** Its results, packages and checksums are in
+> [BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md); this page stays as the record of the
+> commit it names. `v0.1.0-beta.1` was tagged on 937c0ac but never released; no beta.2 tag exists.
+
 Every result below comes from an actual run, on the reference system in
 [PERFORMANCE](PERFORMANCE.md) unless another environment is named. Skipped is reported as skipped.
 Tests that need a real resource (a user session, real mounts, a systemd container, the host's

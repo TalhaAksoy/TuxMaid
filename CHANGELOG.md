@@ -5,6 +5,50 @@ All notable changes to TuxMaid are documented here. The format follows
 
 ## [Unreleased]
 
+### 0.1.0-beta.2 candidate (d24853b): fixes from the acceptance passes
+
+Found by an agent-driven pass of the manual checklist on 0.1.0-beta.1
+([AGENT_ACCEPTANCE_PASS](docs/AGENT_ACCEPTANCE_PASS.md)); `v0.1.0-beta.1` stays on 937c0ac.
+
+- **Window on small screens**: a screen without room for the designed 1180×790 window opens it
+  maximised. 0.1.0-beta.1 shrank it instead, and GNOME's placement (beside Ubuntu's dock, or
+  cascaded) ran the shrunk window off a 1280×800 screen at 125 %. If the desktop answers a size
+  request with less than was asked for, the window is maximised too. The minimum window is
+  640×290, wide enough that no page scrolls sideways beside the compact sidebar.
+- **History & Recovery**: a restored Trash move reads "Restored" (it read "Emptied"); one that left
+  the Trash otherwise reads "No longer in Trash". Operations are counted once each (the count was
+  doubled by the cleanup engine's own records), the total is labelled as reclaimed space, and rows
+  show the size handled, Trash moves included.
+- **Messages**: a service change reports the unit's new state, not systemd's raw D-Bus reply; a
+  refused package removal shows dpkg's or pacman's reason without hook noise or a doubled
+  "error:". Result banners lose the ". ·" and report reclaimed space only for cleanups.
+- **Reviews of changes that are not cleanups** (hosts, services, startup entries, restores, package
+  removals) no longer speak of cleanup or reclaimable space; hosts and repository edits read
+  "Backup kept". The Enter warning names the confirm button by its own caption.
+- **Keyboard**: Cancel in the review shows a focus ring; a control reached with Tab scrolls into
+  view in the sidebar, Smart Clean's list and the review. Authorize & Execute cannot be activated
+  with the keyboard.
+- **Turkish**: "Clear all" is "Seçimi Kaldır"; the Trash is always "Çöp Kutusu"; "Otomatik
+  Başlatma" and "Büyük/Eski Dosyalar" fit the sidebar (a test now measures every module name);
+  "Onay geçerli".
+- Each page keeps its own scroll position; a review opens at its top; a successful result banner
+  stays on its own page (errors and partial results show everywhere); "1 unit", "1 category".
+
+From a second agent pass, on c54300c:
+
+- **History & Recovery** left Smart Clean, Developer Storage and Browser Privacy operations out of
+  its count and reclaimed total ("0 B reclaimed" after real deletions): those operations wrote
+  only the cleanup engine's summary. Every reviewed operation now writes its own summary.
+- **Turkish**: the Trash-move banner and the Trash scan said "çöp sepeti", Duplicate Finder's
+  deselect "Seçimi Temizle"; five more texts had two different translations. A text listed
+  twice with different translations now fails the tests.
+- Hosts, service and startup reviews no longer state "0 B" in their summary line.
+- A new review of the same plan opened at the previous review's scroll position; it starts at its
+  top.
+- Error and partial-result banners followed the user to every page; each now stays on the page
+  that was open when it arrived.
+- `serde` 1.0.229 was yanked upstream; the lock file moves to 1.0.230.
+
 ### Final release preparation (0.1.0-beta.1 candidate 937c0ac)
 
 - The packages name `DevOpen.io <contact@devopen.io>` as maintainer: Debian control, changelog and

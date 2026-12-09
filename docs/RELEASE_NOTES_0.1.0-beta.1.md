@@ -1,6 +1,11 @@
 # Draft: TuxMaid 0.1.0-beta.1 (GitHub prerelease)
 
-> **Draft, not published.** No tag, release or artifact upload exists. Publishing needs the
+> **Superseded.** `v0.1.0-beta.1` was tagged on 937c0ac but not released. Its acceptance pass
+> found defects fixed in 0.1.0-beta.2; the notes to publish are
+> [RELEASE_NOTES_0.1.0-beta.2](RELEASE_NOTES_0.1.0-beta.2.md). This page stays as the record.
+
+> **Draft, not published.** No release or artifact upload exists (the tag above was made on
+> the owner's approval). Publishing needs the
 > owner's explicit approval, and the beta is not BETA READY until the manual acceptance checklist
 > has been completed by a person (see [FINAL_RELEASE_PREP](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/FINAL_RELEASE_PREP.md)).
 

@@ -70,20 +70,44 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
   tool, a D-Bus or polkit error) and the less common TuxMaid messages are shown as they come,
   usually in English. (U6, partly fixed in Phase 5)
 - Small and scaled screens (fixed in the pre-beta polish; see
-  [SMALL_SCREEN_VERIFICATION](SMALL_SCREEN_VERIFICATION.md)): the window opens fitted to its
-  monitor (maximised on a very small screen), can shrink to 560×290 logical pixels, and pages lay
-  out down to 540×532 points and scroll below that.
+  [SMALL_SCREEN_VERIFICATION](SMALL_SCREEN_VERIFICATION.md)): the window opens at its designed
+  1180×790 where the screen has room for it and maximised otherwise, can shrink to 640×290
+  logical pixels, and pages lay out down to 540×532 points and scroll down below that.
   What remains:
-  - winit reports neither the desktop's work area nor, on Wayland, the window's position. The
-    window therefore keeps 160 points free vertically and opens maximised when less than 760×400
-    points of room remain; on an unusual panel layout (a tall panel on the side, several panels)
-    a free window can still reach under a panel, and moving or maximising it fixes that.
+  - winit reports neither the desktop's work area nor, on Wayland, the window's position, so a
+    window smaller than the designed size cannot be placed safely (0.1.0-beta.1 shrank it, and
+    GNOME's placement ran it off a 125 % screen). Laptop screens up to about 1340×950 logical
+    pixels therefore get a maximised window; un-maximising gives the desktop's own size.
   - Very small logical screens (1366×768 at 200 %, 683×384 logical) leave the review dialog only a
     few lines for its list; it scrolls.
   - GNOME on X11 offers fractional scales only with Ubuntu's `x11-randr-fractional-scaling`
     feature; that is how they were tested. KDE Plasma on X11 was not tested.
   - At the narrowest widths the process table leaves out its history sparkline, and long names
     are shortened with an ellipsis.
+- **Authorize & Execute cannot be activated with the keyboard**, by design: Enter and Space never
+  authorize. When Tab reaches the button it gives its focus up again, so that Tab step shows no
+  ring; a keyboard-only user can review and cancel but needs a pointer to authorize. Every other
+  control in the review shows a focus ring, and controls on the pages scroll into view when Tab
+  reaches them (a banner's Dismiss and the "Clear all" link show only a faint highlight).
+- **Smaller interface remarks from the acceptance passes**, open for after the beta, none of them
+  touching data:
+  - after a Smart Clean deletion the page selects every remaining item again and its summary
+    still reads "Nothing deleted";
+  - the hosts editor's draft is lost when the password dialog is cancelled;
+  - in reviews and in Smart Clean's results the scroll bar is drawn over the right-hand column;
+  - a "Partially completed" badge widens its History row;
+  - in the light theme the review's Cancel button has almost no outline;
+  - on GNOME the fallback title bar shows no title text;
+  - History reloads when its page is first opened, after a restore and on Refresh; after
+    operations on other pages it needs Refresh;
+  - only one result banner is kept: a later operation's result replaces an undismissed warning
+    that belongs to another page;
+  - Ctrl+1 opens the first module of the sidebar list (Smart Clean), not the Dashboard;
+  - a banner that appears pushes the page down, so the control under the pointer can change
+    (every change still needs its own review);
+  - History names operations in the language they ran in, and the "Restored: …" line and the
+    restore review's item text are in English;
+  - on a 1280×800 KDE screen at 100 % an un-maximised 1180×790 window reaches under the panel.
 - Some very long lists (thousands of processes or files) are drawn in full rather than
   virtualised; they stay responsive at the sizes measured in [PERFORMANCE](PERFORMANCE.md). (U8)
 

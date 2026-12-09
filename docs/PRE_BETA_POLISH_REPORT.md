@@ -1,5 +1,9 @@
 # Pre-beta polish — final report (2026-12-08)
 
+> **Current candidate: `d24853b` (0.1.0-beta.2).** Its results, packages and checksums are in
+> [BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md); this page stays as the record of the
+> commit it names. `v0.1.0-beta.1` was tagged on 937c0ac but never released; no beta.2 tag exists.
+
 > **Superseded packages.** The final candidate is now **937c0ac**: the same application, with the
 > maintainer `DevOpen.io <contact@devopen.io>` in every package and new checksums
 > ([FINAL_RELEASE_PREP](FINAL_RELEASE_PREP.md)). This report stays as the record of 3c067e1.

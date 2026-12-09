@@ -1,5 +1,9 @@
 # Supported platforms — Phase 5 beta candidate (0.1.0-beta.1)
 
+> **Current candidate: `d24853b` (0.1.0-beta.2).** Its results, packages and checksums are in
+> [BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md); this page stays as the record of the
+> commit it names. `v0.1.0-beta.1` was tagged on 937c0ac but never released; no beta.2 tag exists.
+
 Every result below is from commit **3c067e1** (2026-12-08, the pre-beta polish candidate) unless a row says otherwise. The final candidate 937c0ac changes only packaging metadata (the maintainer address); its packages passed the 8/8 lifecycles and both acceptance VM self-checks ([FINAL_RELEASE_PREP](FINAL_RELEASE_PREP.md)). Results
 from older commits are not counted for this candidate. "Verified" means the check was run; what
 was not run is listed as not verified. **No person has tested this candidate.**

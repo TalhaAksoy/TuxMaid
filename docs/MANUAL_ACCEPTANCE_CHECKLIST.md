@@ -93,13 +93,13 @@ after its delay; the review lists exactly what changes.
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| D1 | Resize to the minimum (560×290) and maximise | nothing important clipped; the page scrolls (a thin bar at the right edge); the sidebar shows icons only below 960 px | |
-| D2 | Fractional scaling 125 % and 150 % (175 % where the desktop offers it; KDE does) in the VM's display settings (its screen is 1280×800), then start TuxMaid each time | the window opens inside the screen with its title bar reachable; crisp text, no overlapping controls | |
+| D1 | Un-maximise, resize to the minimum (640×290) and maximise again | nothing clipped and no sideways scrolling; the page scrolls down (a thin bar at the right edge); the sidebar shows icons only below 960 px | |
+| D2 | Fractional scaling 125 % and 150 % (175 % where the desktop offers it; KDE does) in the VM's display settings (its screen is 1280×800), then start TuxMaid each time, also with other windows open | on a screen without room for the designed 1180×790 window (the VM's at any of these scales) it opens maximised, inside the work area; crisp text, no overlapping controls | |
 | D2a | At 150 %: Smart Clean → **Review selected** | the review dialog fits the screen; its list scrolls; the Enter warning, **Cancel** and **Authorize & Execute** stay visible | |
 | D2b | At 150 %: the top bar's sidebar button (left of "TuxMaid") | the module names hide and show; each icon names its module when hovered; Ctrl+1 … Ctrl+9 still switch modules | |
-| D2c | A large cache: in a VM terminal `mkdir -p ~/.cache/tuxmaid-accept-cache/many && cd ~/.cache/tuxmaid-accept-cache/many && seq 1 500000 \| xargs touch`, then Smart Clean → **Scan again** → **Review selected** | a "Preparing the review…" dialog appears with **Cancel**; the window stays responsive; Cancel closes it and opens no review; a second **Review selected** opens the review | |
+| D2c | A large cache: in a VM terminal `mkdir -p ~/.cache/tuxmaid-accept-cache/many && cd ~/.cache/tuxmaid-accept-cache/many && seq 1 500000 \| xargs -n 5000 sh -c 'for f; do echo x > "$f"; done' _` (non-empty files: an empty folder weighs 0 bytes and is not offered), then Smart Clean → **Scan again**; then `sudo sh -c 'echo 3 > /proc/sys/vm/drop_caches'` (VM password) so the review has to read the disk, and **Review selected** | a "Preparing the review…" dialog appears with **Cancel** (it shows only when preparing takes longer than 150 ms); the window stays responsive; Cancel closes it and opens no review; a second **Review selected** opens the review | |
 | D3 | Light and dark themes, English and Turkish (Settings) | all screens readable; long Turkish labels fit or wrap; warnings carry an icon or a word, not colour only | |
-| D4 | Keyboard only: Tab through Smart Clean, open a review, close it with Esc | focus visible; every action reachable; Esc cancels | |
+| D4 | Keyboard only: Tab through Smart Clean, open a review, Tab in it, close it with Esc | every control Tab reaches shows a focus ring and scrolls into view; in the review, Cancel is reachable with a ring and **Authorize & Execute cannot be activated** with Enter or Space (by design: only a click authorizes; the Tab step on it shows no ring); Esc cancels | |
 | D5 | Long lists: Processes and Packages, scroll to the end | scrolling stays smooth; nothing overlaps | |
 | D6 | Screen reader: Orca on GNOME (Super+Alt+S), Tab through a screen | buttons and headings are announced by name | |
 

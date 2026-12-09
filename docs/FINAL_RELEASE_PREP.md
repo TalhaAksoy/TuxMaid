@@ -1,5 +1,9 @@
 # Final release preparation (2026-12-08)
 
+> **Current candidate: `d24853b` (0.1.0-beta.2).** Its results, packages and checksums are in
+> [BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md); this page stays as the record of the
+> commit it names. `v0.1.0-beta.1` was tagged on 937c0ac but never released; no beta.2 tag exists.
+
 **Verdict: BETA CANDIDATE, awaiting human acceptance. Not BETA READY.** Nothing was published:
 no tag, no release, no upload. Version 0.1.0-beta.1 is unchanged.
 

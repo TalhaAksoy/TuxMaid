@@ -50,7 +50,7 @@ reuse plan, Stacer feature surface.
 - [x] GNOME polkit agent verified in VMs (Ubuntu Wayland and X11, Fedora Wayland)
 - [x] Package install/upgrade/uninstall tests; performance certification; accessibility audit
 
-## Phase 5 — Final acceptance and first beta candidate (0.1.0-beta.1; manual acceptance outstanding)
+## Phase 5 — Final acceptance and first beta candidate (0.1.0-beta.2; manual acceptance outstanding)
 
 - [x] S6: permanent folder removal limited to the reviewed entries; F7b and partial results
 - [x] KDE Plasma (Arch Linux) and openSUSE Zypper verified in disposable VMs; AppImage through FUSE
@@ -61,6 +61,9 @@ reuse plan, Stacer feature surface.
       interface thread, partial-result banner ([PRE_BETA_POLISH_REPORT](docs/PRE_BETA_POLISH_REPORT.md))
 - [x] Final release preparation (candidate 937c0ac): maintainer contact@devopen.io in every
       package, rebuilt artifacts and checksums, prerelease notes ([FINAL_RELEASE_PREP](docs/FINAL_RELEASE_PREP.md))
+- [x] `v0.1.0-beta.1` tagged on 937c0ac (not released); agent-driven acceptance passes found
+      interface defects, fixed in 0.1.0-beta.2 (candidate d24853b,
+      [BETA2_CANDIDATE_REPORT](docs/BETA2_CANDIDATE_REPORT.md))
 - [ ] A person completes the [manual acceptance checklist](docs/MANUAL_ACCEPTANCE_CHECKLIST.md) —
       the only remaining condition for BETA READY
 

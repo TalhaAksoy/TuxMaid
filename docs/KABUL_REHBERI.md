@@ -1,4 +1,4 @@
-# TuxMaid elle kabul rehberi (0.1.0-beta.1 adayı)
+# TuxMaid elle kabul rehberi (0.1.0-beta.2 adayı)
 
 Bu rehber, beta adayını **bir insanın gerçek pencerede** denemesi içindir. Otomatik testler bunu
 yerine getiremez. Adımlar yalnızca atılabilir (silinip yeniden kurulabilen) bir sanal makinede
@@ -8,7 +8,7 @@ dosyasındadır.
 
 ## 1. Test ortamını başlatma
 
-Bu adayın VM imajları ve son aday `937c0ac` paketleri `build/` altında hazır. Depo klasöründe tek
+Bu adayın VM imajları ve son aday `d24853b` paketleri `build/` altında hazır. Depo klasöründe tek
 komut yeterli:
 
 ```sh
@@ -31,8 +31,8 @@ gerekirse önce `scripts/build-packages.sh`, sonra `scripts/test-vm-desktop.sh <
   komutun önüne örneğin `RESOLUTION=1920x1080` yazın (GNOME 1366×768'de yalnızca %100 sunar).
 - **Hangi derleme:** Başlatırken ekrana yazılan `commit=` satırı ve VM'de
   `tuxmaid-accept-verify` çıktısının ilk `build:` satırı, kurulan paketin hangi commit'ten
-  derlendiğini ve sağlama toplamını gösterir. İkisi de `937c0ac` ile başlamalı; sağlama toplamı
-  Ubuntu'da `dbf6f76b…` (deb), KDE'de `73a8b69f…` (Arch paketi) olmalıdır
+  derlendiğini ve sağlama toplamını gösterir. İkisi de `d24853b` ile başlamalı; sağlama toplamı
+  Ubuntu'da `84dd1c87…` (deb), KDE'de `dcaa4778…` (Arch paketi) olmalıdır
   (tam liste: `build/packages/SHA256SUMS`, [FINAL_RELEASE_PREP](FINAL_RELEASE_PREP.md)).
   `start` ile açılan VM diski kapatılınca saklanır ve aynı sürümdeki yeni bir paketi yeniden
   kurmaz; daha önceki bir adayla başlatılmış bir VM varsa önce
@@ -53,8 +53,8 @@ Sanal makine her açılışta deponun `build/packages` klasöründeki paketi kur
 
 | Ortam | Paket |
 |---|---|
-| Ubuntu | `tuxmaid_0.1.0-beta.1_amd64.deb` |
-| Arch/KDE | `tuxmaid-0.1.0beta1-1-x86_64.pkg.tar.zst` |
+| Ubuntu | `tuxmaid_0.1.0-beta.2_amd64.deb` |
+| Arch/KDE | `tuxmaid-0.1.0beta2-1-x86_64.pkg.tar.zst` |
 
 Başka bir şey kurmanız gerekmez. TuxMaid'i uygulama menüsünden açın.
 
@@ -67,14 +67,14 @@ Sol menüdeki modüller (Ayarlar'dan dil Türkçe yapılabilir):
 | Smart Clean / Akıllı Temizlik | taratın; güvenli öğeler önceden seçili gelir, **yalnızca** `tuxmaid-accept-cache` seçili kalsın; incelemeyi açın |
 | Project Purge / Proje Temizliği | `~/Projects` taranır, `demo-rust/target` seçilir |
 | Duplicate Finder / Kopya Dosyalar | `~/Documents` taranır, `duplicate-copy.bin` seçilir |
-| Large & Old Files / Büyük ve Eski Dosyalar | `large-old.bin` seçilir |
+| Large & Old Files / Büyük/Eski Dosyalar | `large-old.bin` seçilir |
 | Smart Downloads / Akıllı İndirmeler | `accept-installer.deb` seçilir |
 | Developer Storage / Geliştirici Alanı | pip önbelleği seçilir |
 | Browser Privacy / Tarayıcı Gizliliği | Chromium `Default` önbelleği seçilir |
 | History & Recovery / İşlem Geçmişi | yapılan işlemler ve **Çöp Kutusundan Geri Yükle** |
 | Hosts / Hosts dosyası | satır ekleme, **Değişiklikleri incele** |
 | Services / Servisler | `tuxmaid-fixture.service`: **Durdur** / **Başlat** |
-| Startup Apps / Başlangıç Uygulamaları | giriş ekle, kapat, aç, kaldır |
+| Startup Apps / Otomatik Başlatma | giriş ekle, kapat, aç, kaldır |
 | Packages / Paketler | yaprak paketi kaldırma; **Önbellek temizliğini incele** |
 
 Her silme işleminde sıra hep aynıdır:
@@ -87,17 +87,27 @@ Her silme işleminde sıra hep aynıdır:
 
 ## 3a. Küçük ekran ve ölçekleme (D1–D2c)
 
-1. VM'in **Ayarlar → Ekranlar** (KDE: **Sistem Ayarları → Ekran**) bölümünden ölçeği önce
-   %125, sonra %150 yapın; KDE'de %175'i de deneyin. GNOME her ölçekte değişikliği onaylamanızı
-   ister.
-2. Her ölçekte TuxMaid'i kapatıp yeniden açın. Pencere ekranın içinde açılmalı, başlık çubuğu
-   görünmeli.
+1. GNOME'da VM'in **Ayarlar → Ekranlar** bölümünden ölçeği önce %125, sonra %150 yapın; GNOME
+   her ölçekte değişikliği onaylamanızı ister. KDE VM'inde ekran ayarları sayfası yok; ölçeği bir
+   terminalde verin: `kscreen-doctor output.Virtual-1.scale.1.25` (sonra `1.5`, `1.75`, en sonda
+   `1`).
+2. Her ölçekte TuxMaid'i kapatıp yeniden açın, bir kez de başka pencereler açıkken. Bu ekranda
+   tasarlanan 1180×790 pencereye yer olmadığından pencere ekranı kaplayarak (büyütülmüş) açılmalı;
+   başlık çubuğu görünmeli. Pencereyi küçültüp en küçük boyuta (640×290) getirdiğinizde hiçbir
+   düğme yana kaymamalı; sayfa yalnızca aşağı kaymalı.
 3. %150'de Akıllı Temizlik → **Seçilenleri incele**: inceleme penceresi ekrana sığmalı, liste kendi
    içinde kaymalı; Enter uyarısı, **İptal** ve **Yetkilendir ve Çalıştır** görünür kalmalı.
 4. Üst çubuktaki "TuxMaid" yazısının solundaki düğme modül adlarını gizler ve gösterir. Dar
    pencerede yalnızca simgeler görünür; fareyle üzerine gelince modülün adı çıkar.
-5. Büyük önbellek adımı (D2c) için VM terminalindeki komut kontrol listesinde yazılıdır.
-   "İnceleme hazırlanıyor…" penceresi görünmeli ve **İptal** ile kapanmalıdır.
+5. Büyük önbellek adımı (D2c) için VM terminalindeki komutlar kontrol listesinde yazılıdır (dolu
+   dosyalar oluşturur; boş dosyalar 0 bayt sayıldığı için listede çıkmaz). Önbellek boşaltma
+   komutundan sonra "İnceleme hazırlanıyor…" penceresi görünmeli ve **İptal** ile kapanmalıdır.
+   Hazırlık 150 ms'den kısa sürerse pencere hiç görünmez; bu da doğru davranıştır.
+6. Yalnızca klavye (D4): Tab ile gezerken odaklanan her denetim bir çerçeveyle görünmeli ve
+   gerekirse görünür alana kaymalıdır. İnceleme penceresinde **İptal**'e Tab ile ulaşılır ve
+   çerçevesi görünür. **Yetkilendir ve Çalıştır** klavyeyle çalıştırılamaz: Tab ona geldiğinde
+   odak bırakılır, o adımda hiçbir çerçeve görünmez; Enter ve Boşluk onay vermez. Bu bilinçli bir
+   tasarım: yalnızca tıklama onay verir.
 
 Bitince ölçeği %100'e geri alın.
 

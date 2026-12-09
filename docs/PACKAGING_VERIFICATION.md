@@ -1,5 +1,9 @@
 # Packaging verification — Phase 5 beta candidate (0.1.0-beta.1)
 
+> **Current candidate: `d24853b` (0.1.0-beta.2).** Its results, packages and checksums are in
+> [BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md); this page stays as the record of the
+> commit it names. `v0.1.0-beta.1` was tagged on 937c0ac but never released; no beta.2 tag exists.
+
 > **Current packages: 937c0ac** (final release preparation): maintainer `DevOpen.io
 > <contact@devopen.io>` in every format, 8/8 lifecycles, metadata read back from each artifact,
 > checksums in [FINAL_RELEASE_PREP](FINAL_RELEASE_PREP.md). Its packaging changed only in the

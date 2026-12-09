@@ -1,0 +1,199 @@
+# Draft: TuxMaid 0.1.0-beta.2 (GitHub prerelease)
+
+> **Draft, not published.** No `v0.1.0-beta.2` tag, release or artifact upload exists. Publishing needs the
+> owner's explicit approval, and the beta is not BETA READY until the manual acceptance checklist
+> has been completed by a person (see [BETA2_CANDIDATE_REPORT](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/BETA2_CANDIDATE_REPORT.md)).
+
+**Proposed title:** TuxMaid 0.1.0-beta.2 — first public beta
+
+**Proposed tag (not created):** `v0.1.0-beta.2` on commit
+`d24853b71d183e6cc80f024087a0fb29c4c938ee`, marked as a pre-release. Tagging that commit (not a later documentation commit) keeps
+GitHub's own source archive identical in content to the artifacts below, which were built from
+it. `v0.1.0-beta.1` (937c0ac) was tagged but never released; it can stay as it is.
+
+The release body is everything from "About this beta" down; its links are absolute so they work
+when pasted into GitHub.
+
+## About this beta
+
+TuxMaid is a native Linux system manager written in Rust: monitoring, reviewed cleanup, and
+reviewed system administration. Every change it makes is shown as an exact review first and runs
+only after you authorize it. It never runs as root. This is the first beta: please test it on
+machines and data you can afford to lose, and report what you find.
+
+## Features
+
+- **Overview:** Dashboard, System Monitor (CPU, memory, network, disks, GPUs), Processes (with
+  a reviewed SIGTERM and a separate reviewed SIGKILL), Hardware & Health (SMART through UDisks2,
+  sensors, battery).
+- **Cleanup:**
+  - Smart Clean (caches, thumbnails, AUR helper caches, browser caches, old installers, crash
+    reports, old temporary files, the Trash);
+  - Project Purge;
+  - Developer Storage, including systemd journal and Docker build cache;
+  - Storage Treemap, Duplicate Finder, Large & Old Files, Smart Downloads, Browser Privacy.
+- **Recovery:** History & Recovery lists every operation and restores items TuxMaid moved to the
+  Trash.
+- **System:**
+  - Services (systemd);
+  - Startup Apps;
+  - Packages: pacman, APT/dpkg and DNF/RPM listing, reviewed removal that never cascades, and
+    reviewed pacman/APT cache cleaning;
+  - repositories, with reviewed enable/disable on DNF 5 and Zypper;
+  - Hosts editor with backups;
+  - Btrfs/Snapper snapshots: reviewed creation and deletion.
+- English and Turkish; light and dark themes; Wayland and X11.
+
+## What changed since 0.1.0-beta.1
+
+0.1.0-beta.1 was tagged but not released. 0.1.0-beta.2 fixes what an acceptance pass of it found:
+
+- On a laptop screen without room for the designed window (for example 1280×800 at 125 %), the
+  window opens maximised; beta.1 shrank it and the desktop could place it partly off the screen.
+  The minimum window is 640×290 and no page scrolls sideways.
+- History & Recovery: a restored item reads "Restored" (not "Emptied"), each operation is counted
+  once (Smart Clean, Developer Storage and Browser Privacy included), the reclaimed total adds up
+  what permanent deletions freed, and Trash moves show their size.
+- Service changes report the unit's new state instead of systemd's raw reply; refused package
+  removals show the package manager's reason without unrelated lines.
+- Reviews of hosts, service, startup and package changes no longer speak of cleanup or
+  reclaimable space and state no size; hosts and repository edits say a backup is kept.
+- Keyboard: Cancel in a review shows a focus ring and controls reached with Tab scroll into view.
+- Turkish wording: consistent "Çöp Kutusu", "Seçimi Kaldır", shorter module names that fit the
+  sidebar, and an Enter warning that names the real button.
+- Each page keeps its own scroll position and every new review starts at its top; a result or
+  error message stays on the page where it appeared.
+
+Earlier changes (all in 0.1.0-beta.1, unchanged): reviewed folder removal removes only what the
+review listed; partial results are reported as such; small and scaled screens; review preparation
+of large folders runs in the background and can be cancelled.
+
+## Supported environments
+
+See [SUPPORTED_PLATFORMS](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/SUPPORTED_PLATFORMS.md) for the exact versions and results. Labels used
+there:
+
+- **BETA CANDIDATE** — every automated check passed on the final commit.
+- **ALPHA READY** — builds, passes its tests, and the safety model was exercised there; some
+  candidate check has not been run on it.
+- **NOT TESTED** — never run.
+
+No environment is **BETA READY** until a person has completed the manual checklist on it.
+
+## Installation
+
+Download the file for your distribution and check it against `SHA256SUMS` first:
+
+```sh
+sha256sum -c SHA256SUMS --ignore-missing
+```
+
+| Distribution | Command |
+|---|---|
+| Arch Linux (verified); Arch-based distributions such as CachyOS (not verified) | `sudo pacman -U tuxmaid-0.1.0beta2-1-x86_64.pkg.tar.zst` |
+| Ubuntu 22.04/24.04, Debian 12 | `sudo apt install ./tuxmaid_0.1.0-beta.2_amd64.deb` |
+| Fedora | `sudo dnf install ./tuxmaid-0.1.0~beta.2-1.fc45.x86_64.rpm` |
+| Other x86_64 distributions | `chmod +x TuxMaid-0.1.0-beta.2-x86_64.AppImage && ./TuxMaid-0.1.0-beta.2-x86_64.AppImage` |
+| Archive | `tar -xzf tuxmaid-0.1.0-beta.2-x86_64.tar.gz`, read and then run `sudo ./install.sh` |
+
+Notes on the formats:
+
+- **AppImage:** needs FUSE 3, which most desktops include. It runs without installing, but system
+  changes stay disabled because it ships no privileged helper.
+- **Archive:** read `install.sh` before running it. `uninstall.sh` removes exactly what was
+  installed.
+
+The packages and the archive install a small root helper
+(`/usr/lib/tuxmaid/tuxmaid-helper`) and a polkit policy. TuxMaid itself always runs as your user.
+
+## Artifacts
+
+Built from commit `d24853b` (`d24853b71d183e6cc80f024087a0fb29c4c938ee`). The `SHA256SUMS` file
+holds exactly these lines:
+
+```
+dcaa47786c375bac221734e4f9e5918f16eecda7961df83aa29da331aa1c12ea  tuxmaid-0.1.0beta2-1-x86_64.pkg.tar.zst
+84dd1c87049b7de9646c71eb51fc1dbb0be97f6ee6526a53c17ac7e4d5a1fd32  tuxmaid_0.1.0-beta.2_amd64.deb
+1f326c4c5fb3bfcbc06ed514cdb497738348662f3199445e10fa2b33a8f18577  tuxmaid-0.1.0~beta.2-1.fc45.x86_64.rpm
+11f6d443aa76ffde9a888d8a0f92f582e6bc8591282c81d8b2255a7fed242683  TuxMaid-0.1.0-beta.2-x86_64.AppImage
+5465faa3953ac88229c9c2b47e24bfff2379cf10282b721c1e4d15cb571fb7be  tuxmaid-0.1.0-beta.2-x86_64.tar.gz
+69c72cd68899b4e68566f15911ece3f4b38225d0005b54260b2266b160ca8a55  tuxmaid-0.1.0-beta.2.tar.gz
+```
+
+The last file is the source: `git archive --prefix=tuxmaid-0.1.0-beta.2/` of `d24853b`, run from
+the repository root, which reproduces this checksum. The packages are not signed; verify the
+checksum before installing. The maintainer is `DevOpen.io <contact@devopen.io>` in every package.
+
+**Files to attach to the prerelease** (seven, nothing else):
+
+| File | What it is |
+|---|---|
+| `tuxmaid-0.1.0beta2-1-x86_64.pkg.tar.zst` | Arch Linux package |
+| `tuxmaid_0.1.0-beta.2_amd64.deb` | Ubuntu 22.04/24.04, Debian 12 package |
+| `tuxmaid-0.1.0~beta.2-1.fc45.x86_64.rpm` | Fedora package |
+| `TuxMaid-0.1.0-beta.2-x86_64.AppImage` | AppImage (no system changes) |
+| `tuxmaid-0.1.0-beta.2-x86_64.tar.gz` | binary archive with `install.sh` / `uninstall.sh` |
+| `tuxmaid-0.1.0-beta.2.tar.gz` | source archive |
+| `SHA256SUMS` | the checksums above |
+
+`build/packages` also holds `BUILD-INFO` (the build commit, for the test VMs) and the RPM build's
+`debuginfo` and `debugsource` packages; they are not release artifacts. GitHub adds its own source
+archives of the tag; the `tuxmaid-0.1.0-beta.2.tar.gz` above is the one the checksums and the
+Arch and RPM packages were built from.
+
+## Known limitations
+
+The complete list is in [KNOWN_LIMITATIONS](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/KNOWN_LIMITATIONS.md). The most important ones:
+
+- Permanent deletions and privileged changes cannot be undone by TuxMaid. The hosts editor and
+  repository changes keep backups.
+- System changes need the installed package (or the archive installed as root). The AppImage and a
+  per-user build show them disabled.
+- Restoring an item from the Trash is refused if the disk's device number changed since it was
+  moved, for example after a reboot with a different disk order.
+- Timeshift is detected but never driven.
+- Flatpak and Snap are listed but never removed.
+- x86_64 only; no ARM64 build.
+- A sleeping discrete GPU staying asleep while TuxMaid runs has not been observed on suspended
+  hardware.
+- The SMART self-test was not run on the final candidate.
+- Authorize & Execute cannot be activated with the keyboard, by design: only a click authorizes.
+- On screens without room for the designed 1180×790 window, TuxMaid opens maximised.
+- Messages from system tools are shown as they come, usually in English.
+- Some smaller interface remarks from the acceptance passes are still open (none touches data);
+  they are listed under "Interface" in KNOWN_LIMITATIONS.
+
+## Security model
+
+- TuxMaid refuses to start as root.
+- A scan is never authorization. Every change is staged as an exact review, protected by a
+  single-use token valid for five minutes, revalidated just before it runs, and recorded in an
+  audit log.
+- Files are removed through descriptor-anchored, no-follow operations, and only the reviewed
+  objects are removed.
+- Trash moves never overwrite and never fall back to permanent deletion.
+- System changes go through `pkexec`, with one polkit action per kind of change, to a helper that
+  accepts only typed requests and checks every request again as root.
+- Details are in [SECURITY](https://github.com/TalhaAksoy/TuxMaid/blob/main/SECURITY.md).
+
+## Reporting bugs
+
+Use the issue templates for:
+
+- bug reports;
+- distribution or desktop compatibility;
+- performance issues;
+- feature requests.
+
+Include the version, the distribution, the desktop and the session. Remove personal information
+from logs and screenshots.
+
+**Security problems must not go into a public issue.** Report them privately through GitHub's
+"Report a vulnerability" on the repository's Security tab.
+
+## Feedback from testers
+
+Tell us which distribution and desktop you used, which modules you tried, and anything that
+surprised you, including messages that were unclear or untranslated. Testers who want a
+structured run can follow [MANUAL_ACCEPTANCE_CHECKLIST](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/MANUAL_ACCEPTANCE_CHECKLIST.md) in a
+virtual machine.

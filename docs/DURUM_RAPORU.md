@@ -1,6 +1,34 @@
 # TuxMaid — Dürüst durum raporu
 
-## Güncel durum — 8 Aralık 2026 (yayın hazırlığı, son aday `937c0ac`)
+## Güncel durum — 9 Aralık 2026 (0.1.0-beta.2 adayı `d24853b`)
+
+Son aday **`d24853b`** (CI 48196850910 yeşil, `cargo deny` dahil), sürüm **0.1.0-beta.2**.
+`v0.1.0-beta.1` etiketi 937c0ac üzerinde duruyor; yayımlanmadı. beta.2 için etiket, sürüm ya da
+yükleme yok. Ayrıntılı rapor: [BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md).
+
+- **Karar: BETA ADAYI, henüz BETA READY değil.** Kalan tek engel insan kabulü.
+- **Düzeltilenler:** ilk ajan geçişinin (937c0ac) bulduğu dokuz kusur ve ikinci geçişin (c54300c)
+  bulduğu kalanlar: küçük ekranda pencere büyütülmüş açılıyor; Geçmiş "Geri yüklendi" diyor, her
+  işlemi bir kez sayıyor (temizlikler dahil) ve gerçek geri kazanılan alanı topluyor; servis ve
+  paket mesajları temiz; temizlik olmayan incelemelerde temizlik dili ve "0 B" yok; İptal'de odak
+  çerçevesi var; Türkçe metinler tutarlı ("Çöp Kutusu", "Seçimi Kaldır"); her sayfa kendi kaydırma
+  konumunu, her yeni inceleme en üstten başlıyor; bildirimler kendi sayfasında kalıyor.
+- **Bu adayda çalıştırılanlar:** fmt, clippy, sürüm derlemesi; 554 test geçti, 0 hata, 37
+  atlanan; CI; atlanan testlerin gerçek kaynakla çalıştırılması; yalıtılmış, dosya sistemi,
+  snapshot ve servis VM'leri; 4 masaüstü VM'i; 8/8 paket yaşam döngüsü; 7 dağıtım konteyneri;
+  Zypper; 4 düzen VM'i; iki kabul VM'inin öz denetimi; performans. Hepsi ilk denemede geçti.
+- **Üçüncü ajan geçişi (insan kabulü değil):** iki taze VM'de her satır geçti; Geçmiş'in sayısı
+  ve toplamı ajanların kendi kayıtlarıyla aynı (Ubuntu 16 / 4,5 MB, KDE 15 / 4,5 MB).
+  `MUST NOT CHANGE` hiç çıkmadı. Veriye dokunmayan küçük açık noktalar
+  [KNOWN_LIMITATIONS](KNOWN_LIMITATIONS.md) "Interface" bölümünde.
+- **Bilinen, düzeltilmemiş:** Ubuntu test paketlerinin adları rolleriyle ters
+  (`tuxmaid-vm-dependent` kaldırılabilen, `tuxmaid-vm-leaf` gerekli olan); KDE imajında ekran
+  ayarları sayfası yok (ölçek `kscreen-doctor` ile değiştirilir).
+- **Senin yapman gerekenler:** kabul listesini VM'lerde uygulamak (rehber
+  [KABUL_REHBERI](KABUL_REHBERI.md); VM diskleri silindi, `start` tazelerini kurar); GitHub'da özel
+  güvenlik bildirimini açmak; `v0.1.0-beta.2` etiketine ve yayına açıkça onay vermek.
+
+## Önceki durum — 8 Aralık 2026 (yayın hazırlığı, aday `937c0ac`)
 
 Son aday **`937c0ac`** (CI 48006831533 yeşil, `cargo deny` dahil). `3c067e1`'e göre yalnızca
 paketleme değişti: bakımcı adresi her paket biçiminde `DevOpen.io <contact@devopen.io>`, Arch

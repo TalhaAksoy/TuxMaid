@@ -1,5 +1,12 @@
 # Small screens and display scaling
 
+> **Superseded in part by 0.1.0-beta.2 (`d24853b`).** The window rule below (shrink the window to
+> fit, minimum 560×290) was replaced: a screen without room for the designed 1180×790 window now
+> opens it maximised, and the minimum is 640×290. The screenshots and the GNOME Wayland judgements
+> on this page depended on where the desktop placed a shrunk window and no longer describe the
+> application; the layout VMs were re-run on `d24853b`
+> ([BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md)).
+
 Verification of the pre-beta polish on candidate `3c067e1`, in disposable desktop VMs with
 real compositors. Nothing in it was filled in by hand. Two checks ran on the developer's own
 display, with the developer-only capture example and a disposable home (it reads nothing else

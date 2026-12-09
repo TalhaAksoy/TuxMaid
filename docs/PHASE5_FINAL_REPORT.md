@@ -1,5 +1,9 @@
 # Phase 5 final report — first beta candidate (0.1.0-beta.1)
 
+> **Current candidate: `d24853b` (0.1.0-beta.2).** Its results, packages and checksums are in
+> [BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md); this page stays as the record of the
+> commit it names. `v0.1.0-beta.1` was tagged on 937c0ac but never released; no beta.2 tag exists.
+
 Date: 2026-12-07. Every result below is from an actual run; nothing marked as passed was skipped.
 **No person has tested this candidate.** No release, tag or upload exists.
 

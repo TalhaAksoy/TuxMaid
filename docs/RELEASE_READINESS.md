@@ -1,5 +1,9 @@
 # Release readiness — pre-beta polish (2026-12-08)
 
+> **Current candidate: `d24853b` (0.1.0-beta.2).** Its results, packages and checksums are in
+> [BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md); this page stays as the record of the
+> commit it names. `v0.1.0-beta.1` was tagged on 937c0ac but never released; no beta.2 tag exists.
+
 **Overall verdict: BETA CANDIDATE — not BETA READY.** Every automated criterion is met on the
 final candidate **937c0ac** (0.1.0-beta.1; the application of 3c067e1, which supersedes Phase 5's
 ae36fce, with the maintainer `DevOpen.io <contact@devopen.io>` in every package; see
