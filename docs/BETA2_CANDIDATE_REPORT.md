@@ -2,10 +2,21 @@
 
 ## Final candidate: `fd5c3a4` (2026-12-09)
 
-**Verdict: BETA CANDIDATE, awaiting human acceptance. Not BETA READY.** Nothing was published:
-no `v0.1.0-beta.2` tag, no release, no upload. `v0.1.0-beta.1` stays on 937c0ac, tagged but never
-released. This section is post-build evidence, kept out of the candidate commit so that the
+**Verdict: BETA CANDIDATE, published as a GitHub prerelease; not BETA READY** (no human
+acceptance is recorded). `v0.1.0-beta.1` stays on 937c0ac, tagged but never released. This section is post-build evidence, kept out of the candidate commit so that the
 candidate does not have to name its own checksums.
+
+### Publication (2026-12-09, approved by the owner)
+
+- Tag `v0.1.0-beta.2` (annotated) on `fd5c3a44dd98054b72f1b00089ee4d41f79ecf5a`.
+- GitHub prerelease "TuxMaid 0.1.0-beta.2 — first public beta" with the six files and
+  `SHA256SUMS`; its body is the release notes from "About this beta" down plus the checksums.
+- GitHub does not allow `~` in a release file name: the RPM is attached as
+  `tuxmaid-0.1.0.beta.2-1.fc45.x86_64.rpm` (same bytes, same SHA-256 `c0f3e824…`). The attached
+  `SHA256SUMS` names it so; the build's own `SHA256SUMS` below keeps the built name. Every
+  attached file was downloaded again and passed `sha256sum -c SHA256SUMS`.
+- Human acceptance is still not recorded in the checklist: the release is a prerelease, not
+  BETA READY.
 
 ### Candidate and artifacts
 

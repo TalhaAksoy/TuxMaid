@@ -2,9 +2,11 @@
 
 ## Güncel durum — 9 Aralık 2026: son aday `fd5c3a4`
 
-**Karar: BETA ADAYI, BETA READY değil; kalan tek engel insan kabulü.** Etiket, sürüm ya da yükleme
-yok; önerilen etiket `v0.1.0-beta.2` → `fd5c3a44dd98054b72f1b00089ee4d41f79ecf5a` (altı dosya
-tam bu commit'ten derlendi; sağlama toplamları [BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md)).
+**Karar: BETA ADAYI, GitHub'da ön sürüm olarak yayımlandı; BETA READY değil** (insan kabulü
+kontrol listesine işlenmedi). Sahibin onayıyla `v0.1.0-beta.2` etiketi
+`fd5c3a44dd98054b72f1b00089ee4d41f79ecf5a` üzerinde; ön sürümde altı dosya ve `SHA256SUMS` var
+(RPM, GitHub `~` kabul etmediği için `tuxmaid-0.1.0.beta.2-1.fc45.x86_64.rpm` adıyla; baytları
+aynı). Sağlama toplamları [BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md).
 586 test geçti, 0 hata; CI 48277835176 yeşil (`cargo deny` dahil); tam matris her adımda ilk
 denemede geçti. Ajan geçişleri (insan kabulü değil): `b151355` üzerinde tam geçiş, `fd5c3a4`
 üzerinde değişenlerin yeniden kontrolü; güvenlik kusuru yok, `MUST NOT CHANGE` hiç çıkmadı. Orca
