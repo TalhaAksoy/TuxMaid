@@ -1,6 +1,18 @@
 # TuxMaid — Dürüst durum raporu
 
-## Güncel durum — 9 Aralık 2026 (0.1.0-beta.2 adayı `d24853b`)
+## Güncel durum — 9 Aralık 2026 (0.1.0-beta.2 son düzeltmeleri)
+
+Sahibin kararıyla (yalnızca fareyle yetkilendirme kabul edilmez; kalan arayüz kusurları yayından
+önce düzeltilir) `d24853b`'den sonra şunlar düzeltildi: klavyeyle yetkilendirme (Boşluk, yalnızca
+odaktaki ve hazır düğmede yeni bir basışla; Enter asla), Akıllı Temizlik'in sonuç satırı ve
+seçimi, iptal edilen parola penceresinden sonra korunan hosts taslağı, sayfa başına kalan
+uyarılar, Geçmiş'in kendiliğinden yenilenmesi ve Türkçe işlem adları, kaydırma çubuğu, açık
+temada İptal kenarı, KDE'de büyütülmüş pencerenin küçültülmesi. Ayrıntı: CHANGELOG. Son adayın
+commit'i, sağlama toplamları ve doğrulama sonuçları derlemeden sonra
+[BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md) dosyasına yazılır. GNOME başlık yazısı
+düzeltilmedi (gerekçe KNOWN_LIMITATIONS'ta).
+
+### Önceki aday `d24853b`
 
 Son aday **`d24853b`** (CI 48196850910 yeşil, `cargo deny` dahil), sürüm **0.1.0-beta.2**.
 `v0.1.0-beta.1` etiketi 937c0ac üzerinde duruyor; yayımlanmadı. beta.2 için etiket, sürüm ya da

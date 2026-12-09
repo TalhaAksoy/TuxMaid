@@ -130,6 +130,12 @@ The two agents shared a helper script name for a moment, so one Enter keypress m
 VM reached the Ubuntu VM; it landed on a terminal prompt before TuxMaid had been started and
 changed nothing.
 
+## After the third pass
+
+The owner decided that pointer-only authorization (defect 5) is not acceptable and that the
+remaining remarks are fixed before publication; those fixes and a fourth pass on the final
+candidate are recorded in [BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md).
+
 ## State
 
 The agents changed nothing in the repository; the fixes between the passes were made separately

@@ -170,7 +170,7 @@ holding.
 | U1 | high | Every list and opt-in checkbox, including the review modal's safety opt-in, had no accessible name | **Fixed**; `accessibility_tests` checks every screen in both languages |
 | U2 | high | Smart Clean category rows, their select-all boxes and the theme toggle were anonymous, without focus | **Fixed** |
 | U3 | medium | Keyboard focus nearly invisible on the Pure buttons and checkboxes | **Fixed:** accent focus ring |
-| U4 | medium | Authorize cannot be reached with the keyboard | **By design:** Enter and Space never authorize, an existing safety test. Verified that a screen reader's Click authorizes an armed review |
+| U4 | medium | Authorize cannot be reached with the keyboard | **Fixed in 0.1.0-beta.2:** the button keeps keyboard focus with a ring and Space authorizes, only as a fresh press after it had the focus armed and enabled (held keys, repeats, modifiers, a disabled button or an expired token never do). Enter never authorizes. A screen reader's Click goes through the same checks (`keyboard_authorization_tests`, `accessibility_tests`) |
 | U5 | medium | Page subtitles (with safety wording) cut off at 960 px | **Fixed:** they wrap |
 | U6 | medium | Some technical error details and worker failures are shown in English to Turkish users | Partly open: catalogue strings are translated, while dynamic error details from the core, the helper and native tools are shown verbatim (documented) |
 | U7 | low | Process tables: unnamed resize handles; protection lock shown by icon only | Handles removed; lock unchanged (the row also shows the protected state in text) |
@@ -219,7 +219,8 @@ reviewed-operation contract still holds:
   authorised. A preparation result arriving after Cancel, after another preparation started, or
   while its list is being rescanned is dropped unopened; a rescan of the scope cancels it; only one
   preparation and one review can exist at a time (five GUI tests). The single-use token, the arm
-  delay, the Enter/Space barrier and the revalidation at execution are unchanged.
+  delay, the Enter barrier and the revalidation at execution are unchanged (Space became a
+  deliberate activation in 0.1.0-beta.2; see U4).
 - **Review dialog on small screens.** Only its size changed; the warnings, the opt-in, Cancel and
   Authorize stay outside the scrolling list and inside the window down to the 560×290 minimum
   (two workflow tests in Turkish; verified in desktop VMs at 1280×720 to 2560×1440, 100–200 %).

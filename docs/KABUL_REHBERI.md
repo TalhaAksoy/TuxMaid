@@ -8,8 +8,8 @@ dosyasındadır.
 
 ## 1. Test ortamını başlatma
 
-Bu adayın VM imajları ve son aday `d24853b` paketleri `build/` altında hazır. Depo klasöründe tek
-komut yeterli:
+Bu adayın VM imajları ve paketleri `build/` altında hazır (paketlerin hangi commit'ten
+derlendiği `build/packages/BUILD-INFO` dosyasındadır). Depo klasöründe tek komut yeterli:
 
 ```sh
 scripts/acceptance-vm.sh start ubuntu-24.04        # GNOME (Wayland)
@@ -29,14 +29,18 @@ gerekirse önce `scripts/build-packages.sh`, sonra `scripts/test-vm-desktop.sh <
 - **Ekran boyutu:** VM ekranı 1280×800'dür (küçük bir dizüstü ekranı). GNOME bu boyutta %125 ve
   %150'yi, KDE her ölçeği sunar; küçük ekran adımları ek ayar gerektirmez. Başka bir boyut için
   komutun önüne örneğin `RESOLUTION=1920x1080` yazın (GNOME 1366×768'de yalnızca %100 sunar).
-- **Hangi derleme:** Başlatırken ekrana yazılan `commit=` satırı ve VM'de
-  `tuxmaid-accept-verify` çıktısının ilk `build:` satırı, kurulan paketin hangi commit'ten
-  derlendiğini ve sağlama toplamını gösterir. İkisi de `d24853b` ile başlamalı; sağlama toplamı
-  Ubuntu'da `84dd1c87…` (deb), KDE'de `dcaa4778…` (Arch paketi) olmalıdır
-  (tam liste: `build/packages/SHA256SUMS`, [BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md)).
+- **Hangi derleme:** Belgelerdeki commit'e değil, **kurulu uygulamaya** bakın:
+  1. VM'de bir terminalde `tuxmaid-accept-verify` çalıştırın. İlk `build:` satırı kurulu paketin
+     derlendiği commit'i (`commit=`), paket dosyasının adını ve sağlama toplamını (`sha256=`)
+     gösterir.
+  2. `commit=` değeri depodaki `build/packages/BUILD-INFO` dosyasındakiyle, `sha256=` değeri
+     `build/packages/SHA256SUMS` içindeki aynı paket satırıyla birebir aynı olmalı.
+  3. Kontrol listesinin imza tablosuna bu iki değeri olduğu gibi yazın. Bu adayın değerleri
+     derlemeden sonra [BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md) dosyasına da yazılır.
+
   `start` ile açılan VM diski kapatılınca saklanır ve aynı sürümdeki yeni bir paketi yeniden
   kurmaz; daha önceki bir adayla başlatılmış bir VM varsa önce
-  `scripts/acceptance-vm.sh dispose <dağıtım>` çalıştırın. (Şu an hiç VM diski yok.)
+  `scripts/acceptance-vm.sh dispose <dağıtım>` çalıştırın.
 - **Kullanıcı ve parola:** Sanal makine kendi kendine `tester` kullanıcısıyla oturum açar.
   Yönetici parolası **`tuxmaidvm`**'dir. Bu parola yalnızca bu sanal makineye aittir; kendi
   parolanızı asla girmeyin.
@@ -83,7 +87,9 @@ Her silme işleminde sıra hep aynıdır:
 2. İnceleme penceresini açın.
 3. Önce **İptal**'e basın ve hiçbir şeyin değişmediğini görün.
 4. İncelemeyi yeniden açın ve onaylayın. Onay düğmesi kısa bir gecikmeden sonra etkinleşir; Enter
-   tuşu onaylamaz.
+   tuşu hiçbir zaman onaylamaz.
+5. Sonuç bildirimi sayfanın üstünde çıkar. Bildirim belirdikten sonra yarım saniye sayfadaki
+   tıklamalar beklenir (sayfa kaymış olabilir); bir saniye bekleyip devam edin.
 
 ## 3a. Küçük ekran ve ölçekleme (D1–D2c)
 
@@ -103,11 +109,17 @@ Her silme işleminde sıra hep aynıdır:
    dosyalar oluşturur; boş dosyalar 0 bayt sayıldığı için listede çıkmaz). Önbellek boşaltma
    komutundan sonra "İnceleme hazırlanıyor…" penceresi görünmeli ve **İptal** ile kapanmalıdır.
    Hazırlık 150 ms'den kısa sürerse pencere hiç görünmez; bu da doğru davranıştır.
-6. Yalnızca klavye (D4): Tab ile gezerken odaklanan her denetim bir çerçeveyle görünmeli ve
-   gerekirse görünür alana kaymalıdır. İnceleme penceresinde **İptal**'e Tab ile ulaşılır ve
-   çerçevesi görünür. **Yetkilendir ve Çalıştır** klavyeyle çalıştırılamaz: Tab ona geldiğinde
-   odak bırakılır, o adımda hiçbir çerçeve görünmez; Enter ve Boşluk onay vermez. Bu bilinçli bir
-   tasarım: yalnızca tıklama onay verir.
+6. Yalnızca klavye (D4, D4a): Tab ile gezerken odaklanan her denetim bir çerçeveyle görünmeli
+   ve gerekirse görünür alana kaymalıdır; bildirimlerdeki **Kapat** ve "Tümünü temizle"
+   bağlantısı dahil. İnceleme açıldığında odak **İptal**'dedir. Tab ile **Yetkilendir ve
+   Çalıştır**'a geçin: düğmenin çevresinde çerçeve görünmeli ve odak orada kalmalı.
+   - **Enter** hiçbir şey yapmaz (onaylamaz, iptal de etmez).
+   - **Boşluk** tuşuna bir kez basıp bırakmak onaylar. Bunu kontrol listesindeki iptal adımından
+     sonra, yalnızca test verisi üzerinde yapın.
+   - Boşluğu, düğmeye gelmeden önce basılı tutup Tab ile düğmeye geçerseniz, tuş tekrarlarken
+     hiçbir şey olmamalı. Bırakıp yeniden basınca onaylar.
+   - İnceleme açılır açılmaz (düğme henüz gri iken) basılı tutulan Boşluk da onaylamaz.
+   - **Esc** her zaman iptal eder.
 
 Bitince ölçeği %100'e geri alın.
 
@@ -129,8 +141,18 @@ Her satırın beklenen sonucu kontrol listesindedir. En önemlileri:
 
   | Ne yapıldı | Sonuç |
   |---|---|
-  | İptal ya da yanlış parola | Hiçbir şey değişmez |
-  | Doğru parola (`tuxmaidvm`) | Değişiklik yapılır; yedeği listelenir |
+  | İptal ya da yanlış parola | Hiçbir şey değişmez; Hosts sayfasındaki düzenlemeleriniz korunur ve "Değişiklik yapılmadı. Düzenlemeleriniz korundu…" yazar |
+  | Korunan düzenlemelerle yeniden **Değişiklikleri incele**, doğru parola (`tuxmaidvm`) | Değişiklik yapılır; yedeği listelenir |
+
+- **Beta.2 düzeltmeleri (E1–E8):** Kontrol listesinin E bölümü bu adayda düzeltilen her kusur
+  için bir satır içerir:
+  - Akıllı Temizlik'in son sonucu;
+  - yeniden taramada seçim;
+  - bildirimler;
+  - Geçmiş'in kendiliğinden yenilenmesi ve Türkçe adlar;
+  - kaydırma çubuğu;
+  - açık temada İptal düğmesinin kenarı;
+  - KDE'de büyütülmüş pencereyi küçültme.
 
 Her adımdan sonra sanal makinedeki bir terminalde şunu çalıştırın:
 

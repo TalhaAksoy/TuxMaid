@@ -6,11 +6,12 @@
 
 **Proposed title:** TuxMaid 0.1.0-beta.2 — first public beta
 
-**Proposed tag (not created):** `v0.1.0-beta.2` on commit
-`d24853b71d183e6cc80f024087a0fb29c4c938ee`, marked as a pre-release (or the latest documentation
-commit; see [BETA2_CANDIDATE_REPORT](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/BETA2_CANDIDATE_REPORT.md) for the trade-off).
-Tagging d24853b keeps GitHub's own source archive identical in content to the artifacts below,
-which were built from it. `v0.1.0-beta.1` (937c0ac) was tagged but never released; it can stay as it is.
+**Proposed tag (not created):** `v0.1.0-beta.2`, marked as a pre-release, on the exact commit the
+release artifacts were built from: the `commit=` in their `BUILD-INFO`, recorded with the
+artifacts' checksums in [BETA2_CANDIDATE_REPORT](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/BETA2_CANDIDATE_REPORT.md).
+That commit holds this text and the rest of the product documentation, so GitHub's own source
+archive of the tag matches the attached source archive. `v0.1.0-beta.1` (937c0ac) was tagged but
+never released; it stays as it is.
 
 The release body is everything from "About this beta" down; its links are absolute so they work
 when pasted into GitHub.
@@ -59,7 +60,22 @@ machines and data you can afford to lose, and report what you find.
   removals show the package manager's reason without unrelated lines.
 - Reviews of hosts, service, startup and package changes no longer speak of cleanup or
   reclaimable space and state no size; hosts and repository edits say a backup is kept.
-- Keyboard: Cancel in a review shows a focus ring and controls reached with Tab scroll into view.
+- Keyboard: a review opens with the focus on Cancel; Tab reaches every control with a focus ring,
+  and controls on the pages scroll into view. **Authorize & Execute** is activated with Space —
+  only as a fresh press on the focused, armed button (a held key, its repeats or a key pressed
+  before the button armed never authorize). Enter never authorizes; Escape cancels.
+- Smart Clean shows the last cleanup's result (never "Nothing deleted" after a deletion) and no
+  longer selects every remaining item after a cleanup or a rescan: only your own selection stays.
+- The hosts editor keeps your edits when the password dialog is cancelled or the password is
+  wrong, so you can review them again.
+- Result banners: a warning stays until you dismiss it; success, partial result, failure,
+  refusal and cancellation look different; clicks wait half a second after a banner moves the
+  page. Trash moves say what was moved, not "0 B reclaimed".
+- History & Recovery reloads after operations on other pages, names operations in Turkish too,
+  and keeps the "Partially completed" badge inside its column.
+- Scroll bars no longer cover the size column of reviews and Smart Clean; the light theme's
+  Cancel button has a visible outline; a maximised window un-maximises to a size that fits the
+  screen; service and startup reviews say the change can be undone on their page.
 - Turkish wording: consistent "Çöp Kutusu", "Seçimi Kaldır", shorter module names that fit the
   sidebar, and an Enter warning that names the real button.
 - Each page keeps its own scroll position and every new review starts at its top; a result or
@@ -114,20 +130,12 @@ The packages and the archive install a small root helper
 
 ## Artifacts
 
-Built from commit `d24853b` (`d24853b71d183e6cc80f024087a0fb29c4c938ee`). The `SHA256SUMS` file
-holds exactly these lines:
-
-```
-dcaa47786c375bac221734e4f9e5918f16eecda7961df83aa29da331aa1c12ea  tuxmaid-0.1.0beta2-1-x86_64.pkg.tar.zst
-84dd1c87049b7de9646c71eb51fc1dbb0be97f6ee6526a53c17ac7e4d5a1fd32  tuxmaid_0.1.0-beta.2_amd64.deb
-1f326c4c5fb3bfcbc06ed514cdb497738348662f3199445e10fa2b33a8f18577  tuxmaid-0.1.0~beta.2-1.fc45.x86_64.rpm
-11f6d443aa76ffde9a888d8a0f92f582e6bc8591282c81d8b2255a7fed242683  TuxMaid-0.1.0-beta.2-x86_64.AppImage
-5465faa3953ac88229c9c2b47e24bfff2379cf10282b721c1e4d15cb571fb7be  tuxmaid-0.1.0-beta.2-x86_64.tar.gz
-69c72cd68899b4e68566f15911ece3f4b38225d0005b54260b2266b160ca8a55  tuxmaid-0.1.0-beta.2.tar.gz
-```
-
-The last file is the source: `git archive --prefix=tuxmaid-0.1.0-beta.2/` of `d24853b`, run from
-the repository root, which reproduces this checksum. The packages are not signed; verify the
+All six files are built from one commit, the one named in `BUILD-INFO`. `SHA256SUMS` holds one
+line for each of them and nothing else; the values for this candidate are listed in
+[BETA2_CANDIDATE_REPORT](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/BETA2_CANDIDATE_REPORT.md),
+which is written after the build so that the candidate commit does not have to contain its own
+checksums. The source archive is `git archive --prefix=tuxmaid-0.1.0-beta.2/` of that commit, run
+from the repository root, which reproduces its checksum. The packages are not signed; verify the
 checksum before installing. The maintainer is `DevOpen.io <contact@devopen.io>` in every package.
 
 **Files to attach to the prerelease** (seven, nothing else):
@@ -163,11 +171,10 @@ The complete list is in [KNOWN_LIMITATIONS](https://github.com/TalhaAksoy/TuxMai
 - A sleeping discrete GPU staying asleep while TuxMaid runs has not been observed on suspended
   hardware.
 - The SMART self-test was not run on the final candidate.
-- Authorize & Execute cannot be activated with the keyboard, by design: only a click authorizes.
 - On screens without room for the designed 1180×790 window, TuxMaid opens maximised.
 - Messages from system tools are shown as they come, usually in English.
-- Some smaller interface remarks from the acceptance passes are still open (none touches data);
-  they are listed under "Interface" in KNOWN_LIMITATIONS.
+- On GNOME the title bar drawn for TuxMaid shows no title text.
+- Orca was not verified by a person; AccessKit's activation of the buttons is tested.
 
 ## Security model
 

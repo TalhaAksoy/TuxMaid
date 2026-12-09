@@ -1,5 +1,11 @@
 # 0.1.0-beta.2 candidate report (2026-12-09)
 
+> **Superseded by the final beta.2 candidate.** After this report the owner decided that
+> pointer-only authorization is not acceptable and that the remaining interface remarks are fixed
+> before publication (CHANGELOG, "final interface corrections"). The final candidate's commit,
+> checksums and verification results are added to this report after its artifacts are built; what
+> follows is the record of `d24853b`.
+
 **Verdict: BETA CANDIDATE, awaiting human acceptance. Not BETA READY.** Nothing was published:
 no `v0.1.0-beta.2` tag, no release, no upload. `v0.1.0-beta.1` stays on 937c0ac, tagged but
 never released.

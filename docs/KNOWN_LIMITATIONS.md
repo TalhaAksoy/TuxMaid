@@ -77,36 +77,33 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
   - winit reports neither the desktop's work area nor, on Wayland, the window's position, so a
     window smaller than the designed size cannot be placed safely (0.1.0-beta.1 shrank it, and
     GNOME's placement ran it off a 125 % screen). Laptop screens up to about 1340×950 logical
-    pixels therefore get a maximised window; un-maximising gives the desktop's own size.
+    pixels therefore get a maximised window. Un-maximised, it returns to the designed size or,
+    on a smaller screen, to the screen less 160 points each way (1120×640 on a 1280×800 screen);
+    that margin stands in for the panels, which TuxMaid cannot see.
   - Very small logical screens (1366×768 at 200 %, 683×384 logical) leave the review dialog only a
     few lines for its list; it scrolls.
   - GNOME on X11 offers fractional scales only with Ubuntu's `x11-randr-fractional-scaling`
     feature; that is how they were tested. KDE Plasma on X11 was not tested.
   - At the narrowest widths the process table leaves out its history sparkline, and long names
     are shortened with an ellipsis.
-- **Authorize & Execute cannot be activated with the keyboard**, by design: Enter and Space never
-  authorize. When Tab reaches the button it gives its focus up again, so that Tab step shows no
-  ring; a keyboard-only user can review and cancel but needs a pointer to authorize. Every other
-  control in the review shows a focus ring, and controls on the pages scroll into view when Tab
-  reaches them (a banner's Dismiss and the "Clear all" link show only a faint highlight).
-- **Smaller interface remarks from the acceptance passes**, open for after the beta, none of them
-  touching data:
-  - after a Smart Clean deletion the page selects every remaining item again and its summary
-    still reads "Nothing deleted";
-  - the hosts editor's draft is lost when the password dialog is cancelled;
-  - in reviews and in Smart Clean's results the scroll bar is drawn over the right-hand column;
-  - a "Partially completed" badge widens its History row;
-  - in the light theme the review's Cancel button has almost no outline;
-  - on GNOME the fallback title bar shows no title text;
-  - History reloads when its page is first opened, after a restore and on Refresh; after
-    operations on other pages it needs Refresh;
-  - only one result banner is kept: a later operation's result replaces an undismissed warning
-    that belongs to another page;
-  - a banner that appears pushes the page down, so the control under the pointer can change
-    (every change still needs its own review);
-  - History names operations in the language they ran in, and the "Restored: …" line and the
-    restore review's item text are in English;
-  - on a 1280×800 KDE screen at 100 % an un-maximised 1180×790 window reaches under the panel.
+- Keyboard: Cancel holds the focus when a review opens. Tab and Shift+Tab reach every control,
+  each with a focus ring, and controls on the pages scroll into view. **Authorize & Execute**
+  takes the focus like any button and is activated with **Space** — only as a fresh press after
+  it has had the focus, armed and enabled; a held key, its repeats, a key pressed before the
+  button armed and a press with a modifier never authorize. **Enter never authorizes.** Escape
+  cancels. A screen reader's activation goes through the same checks. Orca was not verified by a
+  person (see the acceptance report).
+- On GNOME (Wayland) the title bar winit draws carries no title text. winit's title-drawing
+  option runs `dbus-send`, `gsettings` and `fc-match` found on `PATH`, which TuxMaid's rule for
+  external programs does not allow, so it is not enabled; the window's name is in the dock and
+  the task switcher.
+- Result banners: each page keeps its warnings until they are dismissed; a success replaces only
+  an earlier success of its page. At most six banners are kept; if more warnings arrive, the
+  oldest is removed and a banner says how many were. After a banner appears and moves the page,
+  clicks on the page wait half a second.
+- History lists operations by their names in the window's language; names of files and entries
+  stay as they are. Its view reloads after any operation (when it is shown, or the next time it
+  is opened); it does not watch the disk.
 - Some very long lists (thousands of processes or files) are drawn in full rather than
   virtualised; they stay responsive at the sizes measured in [PERFORMANCE](PERFORMANCE.md). (U8)
 

@@ -5,6 +5,41 @@ All notable changes to TuxMaid are documented here. The format follows
 
 ## [Unreleased]
 
+### 0.1.0-beta.2: final interface corrections (after d24853b)
+
+The owner's review of the d24853b candidate: pointer-only authorization is not acceptable, and the
+remaining interface remarks are fixed before publication.
+
+- **Keyboard authorization**: a review opens with the focus on Cancel. Tab and Shift+Tab reach
+  Authorize & Execute, which keeps the focus and shows a focus ring (it used to give the focus up).
+  Space authorizes only as a fresh press after the button has held the focus armed and enabled
+  with Space and Enter up; a key held from before, its auto-repeat, a press in the frame that
+  moved the focus, a press with a modifier, a disabled button or an expired token never do.
+  Enter never authorizes and does nothing on that button; Escape cancels. Pointer, Space and an
+  assistive technology's click all end in the same confirmation behind the same checks. The Enter
+  warning now names the Space key. A banner's Dismiss and the "Clear all" link show the ring too.
+- **Smart Clean**: the page shows the last cleanup's own result ("Last cleanup: Operation
+  completed · … reclaimed", partial, failed, refused or "Review cancelled") instead of "Nothing
+  deleted". A rescan keeps only the items the user still had selected and selects nothing new
+  (it selected every safe item again after each cleanup).
+- **Hosts editor**: when the password dialog is cancelled, the authorization denied or the helper
+  fails, the draft is kept and can be reviewed again; the new review compares it with the file as
+  it is then and gets a new token.
+- **Result banners**: kept per page. A success replaces only an earlier success of its page; a
+  warning stays until dismissed (at most six banners; a warning that must go to make room is
+  counted and announced). Success, partial result, failure, refusal and cancellation have their
+  own colour and icon. After a banner moves the page, clicks on it wait 0.5 s. Trash moves report
+  what they moved instead of "0 B reclaimed".
+- **History & Recovery** reloads after an operation on any page (at once when shown, otherwise
+  when next opened; no polling), names operations and the "Restored: …" detail in the window's
+  language (file names stay exact), and sizes its status column to the widest badge.
+- **Layout**: the scroll bars of reviews and Smart Clean's results have their own lane; the light
+  theme's secondary buttons (Cancel) have a 3:1 outline; a window opened maximised on a small
+  screen un-maximises to the screen less 160 points each way instead of 1180×790 (which reached
+  under KDE's panel at 1280×800). Service and startup reviews read "Can be undone on this page".
+- Not changed: the GNOME title bar still has no title text (the winit option that draws it runs
+  `PATH` programs; see KNOWN_LIMITATIONS).
+
 ### 0.1.0-beta.2 candidate (d24853b): fixes from the acceptance passes
 
 Found by an agent-driven pass of the manual checklist on 0.1.0-beta.1
@@ -26,8 +61,8 @@ Found by an agent-driven pass of the manual checklist on 0.1.0-beta.1
   removals) no longer speak of cleanup or reclaimable space; hosts and repository edits read
   "Backup kept". The Enter warning names the confirm button by its own caption.
 - **Keyboard**: Cancel in the review shows a focus ring; a control reached with Tab scrolls into
-  view in the sidebar, Smart Clean's list and the review. Authorize & Execute cannot be activated
-  with the keyboard.
+  view in the sidebar, Smart Clean's list and the review. (Authorize & Execute was left
+  pointer-only here; see above.)
 - **Turkish**: "Clear all" is "Seçimi Kaldır"; the Trash is always "Çöp Kutusu"; "Otomatik
   Başlatma" and "Büyük/Eski Dosyalar" fit the sidebar (a test now measures every module name);
   "Onay geçerli".

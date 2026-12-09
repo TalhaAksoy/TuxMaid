@@ -78,9 +78,9 @@ after its delay; the review lists exactly what changes.
 
 | # | Module | Step | Expected | Result |
 |---|---|---|---|---|
-| C1 | Hosts | add `10.99.99.99 tuxmaid-accept.test`, review, **Cancel** in the password dialog | file unchanged, nothing in backups | |
-| C2 | Hosts | same, wrong password, then cancel | file unchanged | |
-| C3 | Hosts | same, password `tuxmaidvm` | line present; a backup listed; restoring it works the same way | |
+| C1 | Hosts | add `10.99.99.99 tuxmaid-accept.test`, review, **Cancel** in the password dialog | file unchanged, nothing in backups; the added line is **still in the editor** with "The change was not made. Your edits are kept…" | |
+| C2 | Hosts | without retyping: **Review changes** again, wrong password, then cancel | file unchanged; the draft is still there | |
+| C3 | Hosts | **Review changes** once more from the kept draft, password `tuxmaidvm` | line present; a backup listed; the note is gone; restoring the backup works the same way | |
 | C4 | Services | stop, then start `tuxmaid-fixture.service` | state changes after the dialog; protected units (e.g. `systemd-journald`) offer no action | |
 | C5 | Startup Apps | add, disable, enable, remove an entry | the autostart file changes; removal goes to Trash | |
 | C6 | Packages | remove the leaf package (`tuxmaid-vm-dependent` or `tree`) | review shows exactly that package; only it is removed | |
@@ -99,12 +99,34 @@ after its delay; the review lists exactly what changes.
 | D2b | At 150 %: the top bar's sidebar button (left of "TuxMaid") | the module names hide and show; each icon names its module when hovered; Ctrl+1 … Ctrl+9 still switch modules | |
 | D2c | A large cache: in a VM terminal `mkdir -p ~/.cache/tuxmaid-accept-cache/many && cd ~/.cache/tuxmaid-accept-cache/many && seq 1 500000 \| xargs -n 5000 sh -c 'for f; do echo x > "$f"; done' _` (non-empty files: an empty folder weighs 0 bytes and is not offered), then Smart Clean → **Scan again**; then `sudo sh -c 'echo 3 > /proc/sys/vm/drop_caches'` (VM password) so the review has to read the disk, and **Review selected** | a "Preparing the review…" dialog appears with **Cancel** (it shows only when preparing takes longer than 150 ms); the window stays responsive; Cancel closes it and opens no review; a second **Review selected** opens the review | |
 | D3 | Light and dark themes, English and Turkish (Settings) | all screens readable; long Turkish labels fit or wrap; warnings carry an icon or a word, not colour only | |
-| D4 | Keyboard only: Tab through Smart Clean, open a review, Tab in it, close it with Esc | every control Tab reaches shows a focus ring and scrolls into view; in the review, Cancel is reachable with a ring and **Authorize & Execute cannot be activated** with Enter or Space (by design: only a click authorizes; the Tab step on it shows no ring); Esc cancels | |
+| D4 | Keyboard only: Tab and Shift+Tab through Smart Clean, open a review, Tab in it | every control Tab reaches shows a focus ring and scrolls into view (a banner's **Dismiss** and "Clear all" too); the review opens with the focus on **Cancel**; Tab reaches **Authorize & Execute**, which shows a ring and keeps the focus | |
+| D4a | In a review of test data, focus **Authorize & Execute** and press: Enter; then Esc (reopen); then Space held *before* Tab reaches the button, released only after; then one short Space | Enter does nothing (no authorization, no cancel); Esc cancels; the held Space and its repeats do nothing; a fresh Space press authorizes and the operation runs exactly as after a click | |
+| D4b | Open a review and press and hold Space at once, while the button is still grey, for 3 s | nothing is authorized | |
 | D5 | Long lists: Processes and Packages, scroll to the end | scrolling stays smooth; nothing overlaps | |
 | D6 | Screen reader: Orca on GNOME (Super+Alt+S), Tab through a screen | buttons and headings are announced by name | |
 
+## E. Beta.2 corrections
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| E1 | Smart Clean: untick one safe item, review and authorize the rest; wait for the rescan | the hero reads "Last cleanup: Operation completed · … reclaimed" (never "Nothing deleted"); nothing is selected by itself; the unticked item is still there and unticked | |
+| E2 | Smart Clean: open a review and Cancel; Scan again | "Last cleanup: Review cancelled. Nothing was deleted."; your selection is unchanged after the scan | |
+| E3 | Cause a warning on one page (e.g. B1b's partial result), then run an operation on another page | the warning is still on its page until you dismiss it; each banner's colour and icon tell success, partial, failure, refusal and cancellation apart | |
+| E4 | Run an operation on any page, then open History & Recovery without pressing Refresh | the operation is listed and counted; the counts match what you did | |
+| E5 | Turkish: History & Recovery with a partially completed operation; restore an item | names read in Turkish ("Çöp Kutusundan Geri Yükle", "Geri yüklendi: …"); file names stay as they are; the "Kısmen tamamlandı" badge stays inside its column | |
+| E6 | A review and Smart Clean's results with a long list (scroll bar visible) | the scroll bar has its own lane; sizes and badges are never covered | |
+| E7 | Light theme: open any review | **Cancel** has a clearly visible outline | |
+| E8 | KDE, 1280×800 at 100 %: TuxMaid opens maximised; un-maximise it | the window becomes smaller than the screen and stays clear of the panel | |
+| E9 | Trash moves (B3–B5): read the result banner | it says what was moved to the Trash, never "0 B reclaimed"; permanent deletions still say what they reclaimed | |
+| E10 | Services and startup reviews | Recovery reads "Can be undone on this page", not "Permanent Action" | |
+
 ## Sign-off
 
-| Candidate commit | Desktop / session | Package | Tester | Date | Verdict |
-|---|---|---|---|---|---|
-| | | | | | |
+Record the **installed** build, not the documents' commit: the `build:` line that
+`tuxmaid-accept-verify` prints in the VM gives the commit the package was built from and the
+package file's SHA-256. Both must equal `build/packages/BUILD-INFO` and the package's line in
+`build/packages/SHA256SUMS`.
+
+| Build commit (`build:` line) | Package SHA-256 (`build:` line) | Desktop / session | Package | Tester | Date | Verdict |
+|---|---|---|---|---|---|---|
+| | | | | | | |

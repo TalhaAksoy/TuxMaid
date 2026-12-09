@@ -1,6 +1,6 @@
 # Test report
 
-> **Current candidate: `d24853b` (0.1.0-beta.2).** Its results, packages and checksums are in
+> **Current candidate: 0.1.0-beta.2, the commit named in `build/packages/BUILD-INFO` (after `d24853b`).** Its results, packages and checksums are in
 > [BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md); this page stays as the record of the
 > commit it names. `v0.1.0-beta.1` was tagged on 937c0ac but never released; no beta.2 tag exists.
 
