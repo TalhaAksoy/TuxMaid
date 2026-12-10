@@ -63,6 +63,27 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
   between the check and the signal is not detected. SIGTERM is sent after a review; SIGKILL only
   as a separate action with its own review and opt-in, never as an escalation. (A7)
 
+## Scanning engine (0.2.0-beta.1)
+
+- **Parallel scanning depends on the machine.** With four or more CPUs available to TuxMaid, the
+  Storage Treemap, Large & Old Files, Duplicate Finder and the size estimates of Smart Clean,
+  Project Purge, Developer Storage and Browser Privacy walk with half the CPUs; below four CPUs they
+  use the sequential walks. `TUXMAID_SCAN_ENGINE=sequential` forces the sequential walks.
+- **Speedups are not universal.** They were measured on synthetic data, on NVMe storage, on one
+  20-thread machine and in four-CPU virtual machines. SATA SSDs and rotating disks were **not**
+  tested (only rate-limited virtual disks, where the limit dominated and parallelism neither helped
+  nor hurt); on a rotating disk concurrent reads could cost seek time.
+- **Memory is not constant.** It grows with hard-linked files (and with every file when another
+  mount lies below the scanned folder) and with the size of the result, e.g. many duplicate groups.
+- **Frame pacing** with software rendering on four CPUs was within the project's targets, but
+  Fedora's GNOME showed slightly more long frames during a scan than with the sequential walk.
+- **A live folder is not a snapshot.** Files renamed between rows or hard links created while a
+  scan runs can be counted twice; a file written seconds earlier can report a different allocated
+  size on a second scan (filesystem writeback).
+- **Duplicate Finder leaves out changed files.** A candidate replaced, renamed, deleted or modified
+  while it is compared, or one it cannot read, is skipped and counted on the page instead of being
+  compared.
+
 ## Interface
 
 - Messages TuxMaid writes about a result or a refusal are explained in Turkish, with the original

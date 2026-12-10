@@ -49,6 +49,11 @@
     <category>Utility</category>
   </categories>
   <releases>
+    <release version="0.2.0~beta.1" date="2026-12-10" type="development">
+      <description>
+        <p>Beta candidate with a native parallel scanning engine for the Storage Treemap, Large and Old Files, Duplicate Finder and the size estimates of Smart Clean, Project Purge, Developer Storage and Browser Privacy. Not a stable release.</p>
+      </description>
+    </release>
     <release version="0.1.0~beta.2" date="2026-12-08" type="development">
       <description>
         <p>Second beta candidate: fixes from the first acceptance pass. Not a stable release.</p>

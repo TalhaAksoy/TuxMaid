@@ -67,6 +67,18 @@ reuse plan, Stacer feature surface.
 - [ ] A person completes the [manual acceptance checklist](docs/MANUAL_ACCEPTANCE_CHECKLIST.md) —
       the only remaining condition for BETA READY
 
+## Phase 6 — Native scanning engine and 0.2.0-beta.1 (candidate; manual acceptance outstanding)
+
+- [x] Engine: anchored parallel walk, process-wide worker and descriptor budget, bounded memory per
+      directory, final-only Treemap rows ([scan-engine reports](docs/scan-engine/))
+- [x] Seven modules migrated; adaptive default (half the CPUs on four or more, sequential below);
+      `TUXMAID_SCAN_ENGINE=sequential` rollback
+- [x] Real-window responsiveness gate on the host and in GNOME (Wayland, X11), Fedora and Plasma VMs
+- [x] Duplicate Finder: identity-checked, non-blocking reads; bounded memory; virtualized result list
+- [x] Version 0.2.0-beta.1, packages and checksums ([candidate report](docs/CANDIDATE_0.2.0-beta.1.md))
+- [ ] A person completes the acceptance guide for 0.2.0-beta.1 ([KABUL_REHBERI](docs/KABUL_REHBERI.md))
+- [ ] Owner approves the merge, the tag and the release
+
 ## Deferred until after the beta
 
 Full Timeshift integration; Flatpak and Snap removal; further package-manager mutations (DNF/Zypper

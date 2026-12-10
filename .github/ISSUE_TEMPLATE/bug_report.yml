@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: TuxMaid version and package
-      description: For example "0.1.0-beta.2, .deb" or "0.1.0beta2-1, Arch package", or the commit if built from source.
+      description: For example "0.2.0-beta.1, .deb" or "0.2.0beta1-1, Arch package", or the commit if built from source.
     validations:
       required: true
   - type: input
