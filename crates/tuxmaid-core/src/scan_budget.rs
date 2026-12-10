@@ -175,6 +175,59 @@ pub fn available_cpus() -> usize {
     std::thread::available_parallelism().map_or(1, |n| n.get())
 }
 
+/// The worker count a scan asks for, before the budget caps it: `TUXMAID_SCAN_WORKERS` (a number,
+/// `half` for half the available CPUs or `all-but-one`) when set, for measurements and testers;
+/// otherwise `default`. Always at least one; never more than the CPUs available to the process.
+pub fn requested_workers(cpus: usize, default: usize) -> usize {
+    let cpus = cpus.max(1);
+    let wanted = match std::env::var("TUXMAID_SCAN_WORKERS").ok().as_deref() {
+        Some("half") => cpus / 2,
+        Some("all-but-one") => cpus.saturating_sub(1),
+        Some(number) => number.parse().unwrap_or(default),
+        None => default,
+    };
+    wanted.clamp(1, cpus)
+}
+
+/// Lower the scheduling priority of the calling scan or hashing worker thread, if
+/// `TUXMAID_SCAN_NICE` (1–19) or `TUXMAID_SCAN_IOPRIO` (`low`: best-effort level 7, `idle`) ask
+/// for it. Only this thread changes (Linux applies `setpriority` and `ioprio_set` per thread id);
+/// lowering one's own priority needs no privilege, and a refusal is ignored: the scan then runs
+/// at normal priority. Never called on the interface thread.
+pub fn lower_worker_priority() {
+    // SAFETY: gettid has no preconditions.
+    let thread = unsafe { libc::syscall(libc::SYS_gettid) } as libc::id_t;
+    if let Some(nice) = std::env::var("TUXMAID_SCAN_NICE")
+        .ok()
+        .and_then(|value| value.parse::<i32>().ok())
+        .filter(|nice| (1..=19).contains(nice))
+    {
+        // SAFETY: setpriority on this thread's own id; it only lowers its priority.
+        unsafe {
+            libc::setpriority(libc::PRIO_PROCESS, thread, nice);
+        }
+    }
+    const IOPRIO_WHO_PROCESS: libc::c_long = 1;
+    const IOPRIO_CLASS_SHIFT: libc::c_long = 13;
+    let ioprio = match std::env::var("TUXMAID_SCAN_IOPRIO").ok().as_deref() {
+        Some("low") => Some((2 << IOPRIO_CLASS_SHIFT) | 7),
+        Some("idle") => Some(3 << IOPRIO_CLASS_SHIFT),
+        _ => None,
+    };
+    if let Some(ioprio) = ioprio {
+        // SAFETY: ioprio_set on this thread's own id with a best-effort or idle class, which
+        // only lowers its I/O priority.
+        unsafe {
+            libc::syscall(
+                libc::SYS_ioprio_set,
+                IOPRIO_WHO_PROCESS,
+                thread as libc::c_long,
+                ioprio,
+            );
+        }
+    }
+}
+
 /// The process's soft descriptor limit and the descriptors open right now.
 fn descriptor_situation() -> (u64, u64) {
     let mut limit = libc::rlimit {

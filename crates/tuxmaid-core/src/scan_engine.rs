@@ -59,7 +59,8 @@ pub fn descriptors_per_worker(max_depth: usize) -> u64 {
 /// The workers one walk asks for: at most 8 (measured: more buys little, docs/scan-engine).
 /// The process budget ([`crate::scan_budget`]) decides how many it gets.
 pub fn default_workers() -> usize {
-    crate::scan_budget::available_cpus().clamp(1, 8)
+    let cpus = crate::scan_budget::available_cpus();
+    crate::scan_budget::requested_workers(cpus, cpus.clamp(1, 8))
 }
 
 /// Which walk a module uses: its existing sequential one or the engine.
@@ -422,7 +423,10 @@ where
             .map(|_| {
                 let shared = &shared;
                 let done_tx = done_tx.clone();
-                scope.spawn(move || worker(shared, done_tx))
+                scope.spawn(move || {
+                    crate::scan_budget::lower_worker_priority();
+                    worker(shared, done_tx)
+                })
             })
             .collect();
         drop(done_tx);

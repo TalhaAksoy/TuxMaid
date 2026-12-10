@@ -728,19 +728,22 @@ where
                 let hash = &hash;
                 let cancelled = &cancelled;
                 let slots = &slots;
-                scope.spawn(move || loop {
-                    let next = receiver
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner())
-                        .recv();
-                    let Ok(index) = next else {
-                        return;
-                    };
-                    if cancelled() {
-                        return;
+                scope.spawn(move || {
+                    crate::scan_budget::lower_worker_priority();
+                    loop {
+                        let next = receiver
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
+                            .recv();
+                        let Ok(index) = next else {
+                            return;
+                        };
+                        if cancelled() {
+                            return;
+                        }
+                        let (expected, file) = &jobs[index];
+                        let _ = slots[index].set(hash(*expected, file));
                     }
-                    let (expected, file) = &jobs[index];
-                    let _ = slots[index].set(hash(*expected, file));
                 })
             })
             .collect();

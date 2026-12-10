@@ -29,6 +29,22 @@ if ls build/vm/test-pkgs/*.pkg.tar.zst >/dev/null 2>&1; then
 fi
 case "${1:-}" in
     debug) cp scripts/vm/inner-scan-debug.sh "$stage/run.sh" ;;
+    # Simulated storage (scripts/vm/inner-scan-storage.sh): one boot per profile, each with a
+    # rate-limited data disk. These are QEMU throttling limits, not real SATA or rotating disks.
+    storage)
+        cp scripts/vm/inner-scan-storage.sh "$stage/run.sh"
+        status=0
+        for profile in ${STORAGE_PROFILES:-unthrottled sata-like:throttling.iops-total=20000,throttling.bps-total=500000000 hdd-like:throttling.iops-total=150,throttling.bps-total=150000000}; do
+            name=${profile%%:*}
+            throttle=""
+            [ "$name" = "$profile" ] || throttle=${profile#*:}
+            echo "== storage profile $name ${throttle:-(no limit)}"
+            echo "$name" > "$stage/profile"
+            TUXMAID_VM_DATA_DISK=6G TUXMAID_VM_DATA_THROTTLE=$throttle \
+                scripts/vm/run-test-vm.sh "$stage" 10800 || status=1
+        done
+        exit $status
+        ;;
     *) cp scripts/vm/inner-scan-engine.sh "$stage/run.sh" ;;
 esac
 scripts/vm/run-test-vm.sh "$stage" 5400

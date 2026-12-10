@@ -82,8 +82,10 @@ elif [ "$mode" = perf ]; then
     # Treemap performance, measuring boot (scripts/vm/vm-perf.sh in the session).
     install -m 755 "$seed/vm-perf.sh" /usr/local/bin/tuxmaid-vm-check
     install -m 755 "$seed/treemap_perf" /usr/local/bin/tuxmaid-treemap-perf
-    dmidecode -t 11 2>/dev/null | sed -n 's/.*tuxmaid.perf-order=\([a-z+]*\).*/\1/p' \
-        > /etc/tuxmaid-perf-order
+    # The configurations to measure and how many runs (scripts/test-vm-desktop.sh puts them on
+    # the seed disk).
+    tr '\n' ' ' < "$seed/perf-configs.txt" > /etc/tuxmaid-perf-configs 2>/dev/null || true
+    cat "$seed/perf-runs.txt" > /etc/tuxmaid-perf-runs 2>/dev/null || true
     rm -f /etc/xdg/autostart/update-notifier.desktop
     if [ -d /etc/dconf/db/local.d ]; then
         printf "[org/gnome/shell]\nwelcome-dialog-last-shown-version='999'\n" \

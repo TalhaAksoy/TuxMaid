@@ -199,3 +199,118 @@ fn the_kept_copy_follows_the_folder_rank_then_age_then_path() {
         assert_eq!(order, expected, "input rotated by {rotation}");
     }
 }
+
+/// Treemap, Large & Old Files and Duplicate Finder (discovery and hashing) at the same time, twice
+/// each, all on the parallel engine in one process with a lowered descriptor limit: every result
+/// equals its sequential answer, and the workers in use never exceed the process budget.
+#[test]
+fn mixed_modules_share_one_budget_and_give_the_sequential_answers() {
+    for limit in ["256", "1024"] {
+        if !isolated_home::run_in_child_with_env(
+            "mixed_modules_share_one_budget_and_give_the_sequential_answers",
+            &[("TUXMAID_MIXED_LIMIT", std::ffi::OsStr::new(limit))],
+        ) {
+            continue;
+        }
+        let limit: u64 = std::env::var("TUXMAID_MIXED_LIMIT")
+            .unwrap()
+            .parse()
+            .unwrap();
+        let home = isolated_home::home();
+        let docs = home.join("Documents");
+        for d in 0..30 {
+            for f in 0..40 {
+                let size = 2_000 + (f % 7) * 1_000;
+                write(
+                    &docs.join(format!("d{d}/s{}/f{f}", f % 3)),
+                    &vec![(f % 5) as u8; size],
+                );
+            }
+            write(
+                &docs.join(format!("d{d}/big")),
+                &vec![1u8; 200_000 + d * 10],
+            );
+        }
+        let lowered = libc::rlimit {
+            rlim_cur: limit,
+            rlim_max: limit,
+        };
+        assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &lowered) }, 0);
+        let roots = vec![docs.clone()];
+        use tuxmaid_core::analyzer::{IncrementalAnalyzer, MeasureBackend};
+        let listing = IncrementalAnalyzer::list_immediate(&docs, None).unwrap();
+        let treemap = |backend| {
+            let measured =
+                IncrementalAnalyzer::measure_sizes_with(&listing, None, backend, |_, _| {}, |_| {})
+                    .unwrap();
+            let mut rows: Vec<_> = measured
+                .entries
+                .iter()
+                .map(|e| (e.path.clone(), e.bytes))
+                .collect();
+            rows.sort();
+            rows
+        };
+        let large = |backend| {
+            tuxmaid_core::large_files::LargeOldFileScanner::scan_with(
+                &roots,
+                100_000,
+                None,
+                None,
+                backend,
+                |_, _| {},
+            )
+            .into_iter()
+            .map(|f| (f.path, f.size))
+            .collect::<Vec<_>>()
+        };
+        let dups = |backend| {
+            key(&DuplicateFinder::find_duplicates_with(
+                &roots,
+                1_000,
+                None,
+                backend,
+                |_, _, _| {},
+            ))
+        };
+        let expected = (
+            treemap(MeasureBackend::Sequential),
+            large(ScanBackend::Sequential),
+            dups(ScanBackend::Sequential),
+        );
+        std::thread::scope(|scope| {
+            let mut handles = Vec::new();
+            for _ in 0..2 {
+                handles.push(scope.spawn(|| {
+                    assert_eq!(treemap(MeasureBackend::Parallel { threads: 8 }), expected.0)
+                }));
+                handles.push(
+                    scope.spawn(|| {
+                        assert_eq!(large(ScanBackend::Parallel { threads: 8 }), expected.1)
+                    }),
+                );
+                handles.push(
+                    scope.spawn(|| {
+                        assert_eq!(dups(ScanBackend::Parallel { threads: 8 }), expected.2)
+                    }),
+                );
+            }
+            for handle in handles {
+                handle.join().unwrap();
+            }
+        });
+        let budget = tuxmaid_core::scan_budget::process_budget();
+        assert!(
+            budget.peak_workers_in_use() <= budget.capacity().workers,
+            "limit {limit}: peak {} over capacity {:?}",
+            budget.peak_workers_in_use(),
+            budget.capacity()
+        );
+        println!(
+            "limit {limit}: capacity {:?}, peak workers {}",
+            budget.capacity(),
+            budget.peak_workers_in_use()
+        );
+        return;
+    }
+}

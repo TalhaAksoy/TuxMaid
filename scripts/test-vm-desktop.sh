@@ -75,7 +75,9 @@ memory=6144
 [ "$mode" = layout ] && memory=4096
 # A Treemap performance run measures a low-memory machine: 3 GiB, 4 vCPUs.
 [ "$mode" = perf ] && memory=${PERF_MEMORY:-3072}
-qemu_base="-enable-kvm -cpu host -m $memory -smp 4 -display none -nic user,model=virtio-net-pci"
+cpus=4
+[ "$mode" = perf ] && cpus=${PERF_CPUS:-4}
+qemu_base="-enable-kvm -cpu host -m $memory -smp $cpus -display none -nic user,model=virtio-net-pci"
 qemu_common="$qemu_base -vga std"
 # TUXMAID_VM_MODE=layout runs the small-screen and scaling check (scripts/vm/vm-layout.sh) once per
 # resolution in RESOLUTIONS instead of the scenarios below.
@@ -267,23 +269,26 @@ boot() {
 
 if [ "$mode" = perf ]; then
     # Storage Treemap performance of the real window (scripts/vm/vm-perf.sh). One overlay is kept
-    # for this run's three boots: the first generates the dataset and powers off, so each
-    # measuring boot starts with a cold page cache; the two measuring boots swap the backend
-    # order (QEMU takes no comma in an -smbios value: the order is written a+b), so each backend
-    # has one cold run. The binaries come from
-    # scripts/vm/build-perf-tools.sh. The overlay is removed at the end.
+    # for this run's two boots: the first generates the dataset and powers off, so the measuring
+    # boot starts with a cold page cache (its first run is the cold one); the measuring boot runs
+    # every configuration of PERF_CONFIGS (label:engine:workers:nice, space-separated), interleaved,
+    # PERF_RUNS times. PERF_CPUS and PERF_MEMORY size the guest (default 4 vCPUs, 3 GiB). The
+    # binaries come from scripts/vm/build-perf-tools.sh. The overlay is removed at the end.
     tools="$root/build/perf-tools"
     [ -x "$tools/treemap_perf" ] && [ -x "$tools/scanbench" ] \
         || { echo "run scripts/vm/build-perf-tools.sh first" >&2; exit 2; }
-    results="$vm/perf/$distro-$session"
+    results="$vm/perf/${PERF_LABEL:-$distro-$session}"
     rm -rf "$results"
     mkdir -p "$results"
     run=$(mktemp -d "$vm/runs/perf-XXXXXX")
     qemu-img create -q -f qcow2 -b "$golden" -F qcow2 "$run/overlay.qcow2"
     truncate -s 200M "$run/seed.img"
     mkfs.vfat -n TUXSEED "$run/seed.img" >/dev/null
+    echo "${PERF_CONFIGS:-seq:sequential:-:0 par:parallel:-:0}" | tr ' ' '\n' > "$run/perf-configs.txt"
+    echo "${PERF_RUNS:-3}" > "$run/perf-runs.txt"
     mcopy -i "$run/seed.img" "$package" scripts/vm/vm-prepare.sh scripts/vm/vm-lifecycle.sh \
-        scripts/vm/vm-perf.sh "$tools/treemap_perf" "$tools/scanbench" ::
+        scripts/vm/vm-perf.sh "$tools/treemap_perf" "$tools/scanbench" "$run/perf-configs.txt" \
+        "$run/perf-runs.txt" ::
     [ -f build/packages/BUILD-INFO ] && mcopy -i "$run/seed.img" build/packages/BUILD-INFO ::
     perf_boot() {
         label=$1 limit=$2
@@ -303,15 +308,24 @@ if [ "$mode" = perf ]; then
     echo "-- generate ${PERF_ENTRIES:-500000} entries"
     perf_boot generate 2400 -smbios "type=11,value=tuxmaid.mode=perfgen" \
         -smbios "type=11,value=tuxmaid.perf-entries=${PERF_ENTRIES:-500000}"
-    for order in sequential+parallel parallel+sequential; do
-        echo "-- measure $order"
-        perf_boot "measure-${order%%+*}-first" 3000 -smbios "type=11,value=tuxmaid.mode=perf" \
-            -smbios "type=11,value=tuxmaid.perf-order=$order"
-    done
-    grep -h "TUXMAID-VM PERF " "$results"/serial-measure-*.log \
+    echo "-- measure: ${PERF_CONFIGS:-default configs}, ${PERF_RUNS:-3} runs, $cpus vCPUs, $memory MiB"
+    perf_boot measure ${PERF_LIMIT:-7200} -smbios "type=11,value=tuxmaid.mode=perf"
+    grep -h "TUXMAID-VM PERF " "$results"/serial-measure.log \
         | sed 's/.*TUXMAID-VM PERF //' > "$results/perf.txt" || true
-    # Two measuring boots, two backends, TUXMAID_PERF_RUNS (3) runs each.
-    [ "$(wc -l < "$results/perf.txt")" -ge 12 ] || status=1
+    # One JSON file per run (cpu<N>-<label>-<run>.json) for bench/scanbench/gui-summary.py.
+    mkdir -p "$results/runs"
+    python3 - "$results/perf.txt" "$results/runs" <<'SPLIT'
+import json, sys
+for line in open(sys.argv[1]):
+    label, run, cache, body = line.rstrip("\n").split(" ", 3)
+    report = json.loads(body)
+    report["cache"] = cache.split("=", 1)[1]
+    with open(f"{sys.argv[2]}/cpu{report['cpus']}-{label}-{run}.json", "w") as out:
+        json.dump(report, out)
+SPLIT
+    # One report per configuration and run.
+    expected=$(( $(echo "${PERF_CONFIGS:-a b}" | wc -w) * ${PERF_RUNS:-3} ))
+    [ "$(wc -l < "$results/perf.txt")" -ge "$expected" ] || status=1
     rm -rf "$run"
     run=""
     echo "-- $distro $session perf: $([ $status = 0 ] && echo passed || echo FAILED) ($(wc -l < "$results/perf.txt") reports: ${results#"$root"/}/perf.txt)"
