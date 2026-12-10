@@ -10,7 +10,9 @@
 //! `scroll` (a refresh of a directory with more entries than the canvas draws, with the wheel over
 //! its list), `resize` (a refresh while the window is resized every 200 ms), `navigate-during-scan`
 //! (into the largest child 50 ms after a refresh starts) and `cancel` (a refresh cancelled by
-//! navigating to a cached directory after 100 ms).
+//! navigating to a cached directory after 100 ms) and `background-modules` (Duplicate Finder and
+//! Large & Old Files over the dataset, with the application's defaults, while the Treemap is in
+//! use; `final_ms` is when both finished).
 //!
 //! ```sh
 //! TUXMAID_PERF_PATH=/path/to/dataset TUXMAID_PERF_OUT=build/perf/treemap.json \
@@ -45,6 +47,7 @@ enum Kind {
     Resize,
     NavigateDuringScan,
     Cancel,
+    BackgroundModules,
 }
 
 #[derive(Default)]
@@ -93,6 +96,7 @@ struct Perf {
     pointer: egui::Pos2,
     resize_flip: bool,
     last_resize: Option<Instant>,
+    background: Option<std::thread::JoinHandle<()>>,
 }
 
 fn proc_status(field: &str) -> u64 {
@@ -172,6 +176,27 @@ impl Perf {
                 self.inner
                     .apply_treemap_action(TreemapAction::TriggerScan(wide), ctx);
             }
+            Kind::BackgroundModules => {
+                // Duplicate Finder and Large & Old Files over the dataset with the application's
+                // defaults (1 MiB, 500 MiB), on the backend the application would use, while the
+                // Treemap stays in use.
+                let root = vec![self.root.clone()];
+                self.background = Some(std::thread::spawn(move || {
+                    let _ = tuxmaid_core::duplicates::DuplicateFinder::search(
+                        &root,
+                        1024 * 1024,
+                        None,
+                        |_, _, _| {},
+                    );
+                    let _ = tuxmaid_core::large_files::LargeOldFileScanner::scan(
+                        &root,
+                        500 * 1024 * 1024,
+                        None,
+                        None,
+                        |_, _| {},
+                    );
+                }));
+            }
             Kind::Idle => {}
         }
     }
@@ -229,7 +254,10 @@ impl Perf {
         {
             self.phase.first_row_ms = Some(since);
         }
-        if self.phase.final_ms.is_none() && self.kind != Kind::Idle && self.settled() {
+        if self.phase.final_ms.is_none()
+            && !matches!(self.kind, Kind::Idle | Kind::BackgroundModules)
+            && self.settled()
+        {
             self.phase.final_ms = Some(since);
         }
         self.phase.entries = state.items.len();
@@ -282,6 +310,17 @@ impl Perf {
                 since >= window
                     && self.phase.action_at_ms.is_some()
                     && self.phase.final_ms.is_some()
+            }
+            Kind::BackgroundModules => {
+                if self.phase.final_ms.is_none()
+                    && self.background.as_ref().is_some_and(|b| b.is_finished())
+                {
+                    self.phase.final_ms = Some(since);
+                    if let Some(handle) = self.background.take() {
+                        let _ = handle.join();
+                    }
+                }
+                since >= window && self.phase.final_ms.is_some()
             }
             Kind::Cancel => {
                 if self.phase.action_at_ms.is_none() && since >= 100.0 {
@@ -509,6 +548,7 @@ fn main() -> eframe::Result<()> {
     // Back at the root before the cancellation case, so its refresh is a full walk.
     plan.push((Kind::Refresh, "refresh-before-cancel".to_string()));
     plan.push((Kind::Cancel, "cancel".to_string()));
+    plan.push((Kind::BackgroundModules, "background-modules".to_string()));
 
     let mut inner = TuxMaidGuiApp::new();
     inner.current_tab = NavTab::StorageTreemap;
@@ -555,6 +595,7 @@ fn main() -> eframe::Result<()> {
                 pointer,
                 resize_flip: false,
                 last_resize: None,
+                background: None,
             };
             perf.begin(&cc.egui_ctx);
             Ok(Box::new(perf))

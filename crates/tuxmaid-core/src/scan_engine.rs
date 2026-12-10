@@ -60,7 +60,18 @@ pub fn descriptors_per_worker(max_depth: usize) -> u64 {
 /// The process budget ([`crate::scan_budget`]) decides how many it gets.
 pub fn default_workers() -> usize {
     let cpus = crate::scan_budget::available_cpus();
-    crate::scan_budget::requested_workers(cpus, cpus.clamp(1, 8))
+    crate::scan_budget::requested_workers(cpus, policy_workers(cpus))
+}
+
+/// The worker policy: half the CPUs available to the process, at least one, at most eight.
+///
+/// Measured in the real window (docs/scan-engine/REPORT-PHASE3.md): with a software renderer on
+/// four CPUs, three workers (CPUs − 1) starved the compositor and the renderer in bursts, while
+/// two kept frame pacing at the level of one worker and of the sequential walk, at 2.2× its
+/// speed. Lowering the workers' priority did not help. With a hardware renderer no policy showed
+/// a long frame. The process budget still caps all workers together at CPUs − 1.
+pub fn policy_workers(cpus: usize) -> usize {
+    (cpus / 2).clamp(1, 8)
 }
 
 /// Which walk a module uses: its existing sequential one or the engine.

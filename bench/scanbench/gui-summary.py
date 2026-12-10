@@ -20,7 +20,7 @@ files = []
 for a in args:
     files += sorted(glob.glob(os.path.join(a, "*.json"))) if os.path.isdir(a) else [a]
 
-OBSERVED = ("refresh-", "scroll", "resize", "navigate-during-scan", "cancel")
+OBSERVED = ("refresh-", "scroll", "resize", "navigate-during-scan", "cancel", "background-modules")
 
 
 def med(values):
@@ -65,6 +65,7 @@ for f in files:
         "stalls": stalls,
         "scroll": next(((p["scroll_consumed"], p["wheel_events"]) for p in r["phases"] if p["phase"] == "scroll"), None),
         "shutdown_ms": next((p["shutdown_ms"] for p in r["phases"] if p["phase"] == "cancel"), None),
+        "modules_ms": next((p["final_ms"] for p in r["phases"] if p["phase"] == "background-modules"), None),
         "cpu_ms": med([p["cpu_ms"] for p in refresh]),
         "rss_mib": max(p["peak_rss_kib"] for p in r["phases"]) / 1024,
         "threads": max(p["peak_threads"] for p in r["phases"]),
