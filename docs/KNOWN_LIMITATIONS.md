@@ -80,6 +80,10 @@ None of them deletes or overwrites data; they leave a visible remainder for you 
 - **A live folder is not a snapshot.** Files renamed between rows or hard links created while a
   scan runs can be counted twice; a file written seconds earlier can report a different allocated
   size on a second scan (filesystem writeback).
+- **Automount points that are not mounted yet** (for example a network share that mounts on first
+  access, below the scanned folder) are skipped as "changed" by the parallel scan, so Large & Old
+  Files, Duplicate Finder and the size estimates may count less than the sequential walk would
+  (not reproduced; derived from the code). The Treemap skips other filesystems either way.
 - **Duplicate Finder leaves out changed files.** A candidate replaced, renamed, deleted or modified
   while it is compared, or one it cannot read, is skipped and counted on the page instead of being
   compared.

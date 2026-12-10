@@ -644,3 +644,50 @@ fn a_target_gone_before_execution_is_skipped_not_reported_as_freed() {
         .iter()
         .any(|r| r.status == "success" && r.label.as_deref() == Some("vanished-app")));
 }
+
+/// Revalidating a reviewed Developer Storage section (part of executing a cleanup) must never wait
+/// for scan workers: it measures with the sequential `size_of`, even when the engine is the
+/// default and every worker of the process budget is taken.
+#[test]
+fn revalidation_does_not_wait_for_scan_workers() {
+    if !isolated_home::run_in_child_with_env(
+        "revalidation_does_not_wait_for_scan_workers",
+        &[("TUXMAID_SCAN_ENGINE", std::ffi::OsStr::new("parallel"))],
+    ) {
+        return;
+    }
+    let home = isolated_home::home();
+    let cache = home.join(".cargo/registry/cache/index-1");
+    std::fs::create_dir_all(&cache).unwrap();
+    std::fs::write(cache.join("crate-1.0.0.crate"), vec![1u8; 64 * 1024]).unwrap();
+    let section = tuxmaid_core::developer::DeveloperStorageCenter::scan_storage(None)
+        .into_iter()
+        .find(|s| {
+            s.path.as_deref()
+                == Some(
+                    home.join(".cargo/registry/cache")
+                        .to_string_lossy()
+                        .as_ref(),
+                )
+        })
+        .expect("the Cargo registry cache section");
+
+    // Every worker of the process budget is held, as by a long Treemap measurement and a
+    // duplicate search that cannot be cancelled.
+    let budget = tuxmaid_core::scan_budget::process_budget();
+    let held = budget
+        .acquire(budget.capacity().workers, 1, None)
+        .expect("take the whole budget");
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(
+            tuxmaid_core::developer::DeveloperStorageCenter::reviewed_item(&section)
+                .map(|item| item.estimated_bytes),
+        );
+    });
+    let result = rx
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("revalidation waited for scan workers");
+    drop(held);
+    assert!(result.expect("the section is still valid") > 0);
+}

@@ -329,16 +329,10 @@ fn every_descriptor_limit_gives_the_sequential_answer_or_says_why_not() {
         let budget = tuxmaid_core::scan_budget::process_budget();
         for got in &results {
             assert_eq!(rows(got), rows(&expected), "limit {limit}");
-            // No row is partial for lack of descriptors; the only possible issue is the note
-            // that the budget could not hold one parallel worker.
-            assert!(
-                got.issues
-                    .iter()
-                    .all(|issue| issue.starts_with(BUDGET_NOTE)),
-                "limit {limit}: {:?}",
-                got.issues
-            );
-            let ran_sequentially = got.issues.iter().any(|i| i.starts_with(BUDGET_NOTE));
+            // No row is partial for lack of descriptors, and the one-directory-at-a-time walk is
+            // a note, never an issue: an issue marks the total partial in the Treemap.
+            assert!(got.issues.is_empty(), "limit {limit}: {:?}", got.issues);
+            let ran_sequentially = got.notes.iter().any(|i| i.starts_with(BUDGET_NOTE));
             let fits_one_worker = budget.capacity().descriptors
                 >= scan_engine::descriptors_per_worker(MAX_ANALYZER_DEPTH);
             assert_eq!(ran_sequentially, !fits_one_worker, "limit {limit}");

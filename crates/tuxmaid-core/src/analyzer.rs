@@ -149,6 +149,11 @@ pub struct DirectoryListing {
     pub anchor: ListingAnchor,
     pub entries: Vec<DirectoryEntry>,
     pub issues: Vec<String>,
+    /// How the listing was measured when that is worth knowing but changes nothing about its
+    /// exactness (the descriptor limit forced the one-directory-at-a-time walk). Unlike `issues`,
+    /// a note never makes a total partial.
+    #[serde(default)]
+    pub notes: Vec<String>,
     #[serde(default)]
     pub observed: Vec<DirectoryObservation>,
     pub complete: bool,
@@ -349,6 +354,7 @@ impl IncrementalAnalyzer {
             anchor,
             entries,
             issues,
+            notes: Vec::new(),
             observed,
             complete: false,
         })
@@ -553,7 +559,8 @@ impl IncrementalAnalyzer {
         let mut listing = listing.clone();
         listing.entries = entries;
         listing.issues.extend(issues);
-        listing.issues.extend(budget_note);
+        // An exact measurement made one directory at a time: a note, not a gap.
+        listing.notes.extend(budget_note);
         listing.complete = true;
         sort_entries_for_display(&mut listing.entries);
         Ok(listing)
