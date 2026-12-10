@@ -82,9 +82,9 @@ impl DuplicateFinder {
         )
     }
 
-    /// The default walk of Duplicate Finder.
+    /// The default walk: the adaptive engine ([`crate::scan_engine::adaptive_backend`]).
     pub fn application_backend() -> ScanBackend {
-        ScanBackend::Sequential
+        crate::scan_engine::adaptive_backend()
     }
 
     /// [`Self::find_duplicates`] with a choice of walk and hashing. Both backends use the same

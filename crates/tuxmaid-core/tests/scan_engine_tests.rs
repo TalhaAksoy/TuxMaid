@@ -518,3 +518,35 @@ fn the_parallel_size_of_counts_exactly_what_size_of_counts() {
     );
     fs::set_permissions(root.join("locked"), fs::Permissions::from_mode(0o700)).unwrap();
 }
+
+#[test]
+fn the_adaptive_default_is_sequential_below_four_cpus_and_half_the_cpus_above() {
+    use tuxmaid_core::scan_engine::{adaptive_backend_for, policy_workers, ScanBackend};
+    if std::env::var_os("TUXMAID_SCAN_WORKERS").is_some() {
+        return; // a tester's override changes the numbers on purpose
+    }
+    for cpus in [1, 2, 3] {
+        assert_eq!(
+            adaptive_backend_for(cpus),
+            ScanBackend::Sequential,
+            "{cpus} CPUs"
+        );
+    }
+    for (cpus, workers) in [(4, 2), (6, 3), (8, 4), (12, 6), (16, 8), (20, 8), (64, 8)] {
+        assert_eq!(policy_workers(cpus), workers);
+        assert_eq!(
+            adaptive_backend_for(cpus),
+            ScanBackend::Parallel { threads: workers },
+            "{cpus} CPUs"
+        );
+    }
+    // The rollback switch overrides the default either way.
+    assert_eq!(
+        ScanBackend::from_setting(Some("sequential"), adaptive_backend_for(20)),
+        ScanBackend::Sequential
+    );
+    assert!(matches!(
+        ScanBackend::from_setting(Some("parallel"), adaptive_backend_for(2)),
+        ScanBackend::Parallel { .. }
+    ));
+}

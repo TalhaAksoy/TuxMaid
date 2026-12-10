@@ -93,9 +93,10 @@ pub fn size_of_for_scan(path: &Path, cancellation: Option<&CancellationToken>) -
     }
 }
 
-/// The default walk of [`size_of_for_scan`].
+/// The default walk of [`size_of_for_scan`]: the adaptive engine
+/// ([`crate::scan_engine::adaptive_backend`]).
 pub fn scan_size_backend() -> crate::scan_engine::ScanBackend {
-    crate::scan_engine::ScanBackend::Sequential
+    crate::scan_engine::adaptive_backend()
 }
 
 /// [`size_of`] with the engine: the same rules (no symlink followed, mounts crossed, errors

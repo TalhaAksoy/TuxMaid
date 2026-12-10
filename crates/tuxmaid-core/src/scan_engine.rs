@@ -63,6 +63,33 @@ pub fn default_workers() -> usize {
     crate::scan_budget::requested_workers(cpus, policy_workers(cpus))
 }
 
+/// Machines with fewer CPUs than this keep the sequential walks by default.
+pub const ADAPTIVE_MIN_CPUS: usize = 4;
+
+/// The default backend of every migrated module: the engine with [`policy_workers`] on a machine
+/// with at least [`ADAPTIVE_MIN_CPUS`] CPUs available to the process, the sequential walk below.
+///
+/// Measured in the real window (docs/scan-engine/REPORT-PHASE3.md): at four CPUs and more the
+/// engine with half the CPUs met the responsiveness targets on every desktop tested (host GPU,
+/// GNOME Wayland and X11, Fedora GNOME, Plasma; software rendering in the guests) at 2.2–2.4×
+/// the speed; at two CPUs the sequential walk already stutters and one engine worker stuttered a
+/// little more for a 1.3× gain, so small machines stay sequential.
+/// `TUXMAID_SCAN_ENGINE=sequential|parallel` overrides it ([`ScanBackend::for_application`]).
+pub fn adaptive_backend() -> ScanBackend {
+    adaptive_backend_for(crate::scan_budget::available_cpus())
+}
+
+/// [`adaptive_backend`] for a given number of available CPUs.
+pub fn adaptive_backend_for(cpus: usize) -> ScanBackend {
+    if cpus >= ADAPTIVE_MIN_CPUS {
+        ScanBackend::Parallel {
+            threads: crate::scan_budget::requested_workers(cpus, policy_workers(cpus)),
+        }
+    } else {
+        ScanBackend::Sequential
+    }
+}
+
 /// The worker policy: half the CPUs available to the process, at least one, at most eight.
 ///
 /// Measured in the real window (docs/scan-engine/REPORT-PHASE3.md): with a software renderer on

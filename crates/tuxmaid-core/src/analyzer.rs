@@ -1072,12 +1072,14 @@ impl MeasureBackend {
         }
     }
 
-    /// The default walk of the Storage Treemap: still the sequential one. The parallel engine
-    /// met every measured target (docs/scan-engine/REPORT.md), but the interface's
-    /// responsiveness during a measurement was not measured in a real window, so switching the
-    /// default is the owner's decision; `TUXMAID_SCAN_ENGINE=parallel` tries it without a rebuild.
+    /// The default walk of the Storage Treemap: the adaptive engine
+    /// ([`crate::scan_engine::adaptive_backend`]): the engine with half the CPUs on a machine
+    /// with four or more, the sequential walk below.
     pub fn application_default() -> Self {
-        Self::Sequential
+        match crate::scan_engine::adaptive_backend() {
+            crate::scan_engine::ScanBackend::Parallel { threads } => Self::Parallel { threads },
+            crate::scan_engine::ScanBackend::Sequential => Self::Sequential,
+        }
     }
 }
 

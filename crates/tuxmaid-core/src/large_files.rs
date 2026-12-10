@@ -47,9 +47,9 @@ impl LargeOldFileScanner {
         )
     }
 
-    /// The default walk of Large & Old Files.
+    /// The default walk: the adaptive engine ([`crate::scan_engine::adaptive_backend`]).
     pub fn application_backend() -> ScanBackend {
-        ScanBackend::Sequential
+        crate::scan_engine::adaptive_backend()
     }
 
     /// [`Self::scan`] with a choice of walk. The parallel walk applies exactly the same filters
