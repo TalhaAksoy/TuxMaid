@@ -23,9 +23,11 @@ rpm)
     quiet dnf install -y -q "$old"
     oldv=$(rpm -q --qf '%{VERSION}-%{RELEASE}' tuxmaid)
     newv=$(rpm -qp --qf '%{VERSION}-%{RELEASE}' "$new")
-    [ "$(printf '%s\n%s\n' "$oldv" "$newv" | sort -V | tail -n 1)" = "$newv" ] || true
     quiet dnf install -y -q rpmdevtools
-    rpmdev-vercmp "$newv" "$oldv" >/dev/null 2>&1; [ $? -eq 11 ] || fail "rpm orders $newv not after $oldv"
+    # rpmdev-vercmp exits 11 when the first version is newer.
+    order=0
+    rpmdev-vercmp "$newv" "$oldv" >/dev/null 2>&1 || order=$?
+    [ "$order" -eq 11 ] || fail "rpm orders $newv not after $oldv ($order)"
     ;;
 arch)
     quiet pacman -Sy --noconfirm
@@ -50,6 +52,7 @@ printf '[Trash Info]\nPath=/home/tester/Documents/a.bin\nDeletionDate=2026-12-09
     > $h/.local/share/Trash/info/a.bin.trashinfo
 chown -R tester:tester $h
 (cd $h && find .config .local -type f -exec sha256sum {} + | sort) > /tmp/user-before
+old_binary=$(sha256sum /usr/bin/tuxmaid | cut -d' ' -f1)
 
 case "$kind" in
 deb) quiet apt-get install -y -qq "$new" ;;
@@ -70,11 +73,27 @@ grep -q "io.devopen.tuxmaid" /usr/share/polkit-1/actions/io.devopen.tuxmaid.poli
 pass "helper root:root 755 and polkit policy root:root 644 after the upgrade"
 
 (cd $h && find .config .local -type f -exec sha256sum {} + | sort) > /tmp/user-after
-cmp -s /tmp/user-before /tmp/user-after || { diff /tmp/user-before /tmp/user-after; fail "user files changed"; }
+[ "$(cat /tmp/user-before)" = "$(cat /tmp/user-after)" ] || { cat /tmp/user-before /tmp/user-after; fail "user files changed"; }
 pass "settings, protection rule, history and Trash files unchanged ($(wc -l < /tmp/user-after) files)"
 
 # The new binary is the one installed and its libraries resolve.
 if ldd /usr/bin/tuxmaid | grep -q "not found"; then fail "missing libraries: $(ldd /usr/bin/tuxmaid | grep 'not found')"; fi
-strings /usr/bin/tuxmaid | grep -q "0.2.0-beta.1" || fail "the installed binary is not 0.2.0-beta.1"
-pass "the installed binary is 0.2.0-beta.1 and its libraries resolve"
+# The application displays no version (as in 0.1.0-beta.2), so the new binary is identified by
+# the package manager: the files on disk are exactly the installed package's, and the binary
+# changed with the upgrade.
+[ "$(sha256sum /usr/bin/tuxmaid | cut -d' ' -f1)" != "$old_binary" ] || fail "the binary did not change"
+case "$kind" in
+deb) verify=$(dpkg --verify tuxmaid 2>&1) ;;
+rpm) verify=$(rpm -V tuxmaid 2>&1) ;;
+# Arch's container image does not extract documentation (NoExtract in its pacman.conf), so
+# pacman reports those paths missing; everything else must match.
+arch)
+    report=$(pacman -Qkk tuxmaid 2>&1 || true)
+    missing_docs=$(printf '%s\n' "$report" | grep -c -E "^warning: tuxmaid: /usr/share/doc" || true)
+    verify=$(printf '%s\n' "$report" | grep -v -E "^warning: tuxmaid: /usr/share/doc" \
+        | grep -v -E "^tuxmaid: [0-9]+ total files, ${missing_docs} altered files?$" || true)
+    ;;
+esac
+[ -z "$verify" ] || fail "installed files differ from the package: $verify"
+pass "the binary changed with the upgrade; the package manager verifies every installed file; libraries resolve"
 echo "-- $kind: upgrade passed"
