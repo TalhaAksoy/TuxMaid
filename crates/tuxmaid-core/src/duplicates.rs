@@ -1,8 +1,7 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::fs::OpenOptions;
 use std::io::{self, Read};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
@@ -21,6 +20,28 @@ pub struct DuplicateGroup {
     pub hash: String,
     pub size: u64,
     pub files: Vec<String>,
+}
+
+/// A finished search: the groups, and how many candidates were left out of the comparison and
+/// why, so a view can say that the result does not cover them.
+#[derive(Debug, Clone, Default)]
+pub struct DuplicateSearch {
+    pub groups: Vec<DuplicateGroup>,
+    /// Candidates replaced, renamed, deleted, turned into a non-regular file (symlink, FIFO,
+    /// socket, device) or modified while they were read.
+    pub skipped_changed: usize,
+    /// Candidates that could not be opened or read.
+    pub skipped_unreadable: usize,
+}
+
+impl DuplicateSearch {
+    fn count(&mut self, skip: Skip) {
+        match skip {
+            Skip::Changed => self.skipped_changed += 1,
+            Skip::Unreadable => self.skipped_unreadable += 1,
+            Skip::Cancelled => {}
+        }
+    }
 }
 
 /// What a duplicate scan progress callback is reporting. The phases count different work, so a
@@ -78,14 +99,48 @@ impl DuplicateFinder {
         min_size: u64,
         cancellation: Option<&CancellationToken>,
         backend: ScanBackend,
-        mut progress: F,
+        progress: F,
     ) -> Vec<DuplicateGroup>
+    where
+        F: FnMut(usize, &str, DuplicatePhase),
+    {
+        Self::search_with(paths, min_size, cancellation, backend, progress).groups
+    }
+
+    /// The search the application runs ([`Self::application_backend`] unless
+    /// `TUXMAID_SCAN_ENGINE` overrides it), with the candidates it had to leave out.
+    pub fn search<F>(
+        paths: &[PathBuf],
+        min_size: u64,
+        cancellation: Option<&CancellationToken>,
+        progress: F,
+    ) -> DuplicateSearch
+    where
+        F: FnMut(usize, &str, DuplicatePhase),
+    {
+        Self::search_with(
+            paths,
+            min_size,
+            cancellation,
+            ScanBackend::for_application(Self::application_backend()),
+            progress,
+        )
+    }
+
+    /// [`Self::find_duplicates_with`], with the candidates it had to leave out.
+    pub fn search_with<F>(
+        paths: &[PathBuf],
+        min_size: u64,
+        cancellation: Option<&CancellationToken>,
+        backend: ScanBackend,
+        mut progress: F,
+    ) -> DuplicateSearch
     where
         F: FnMut(usize, &str, DuplicatePhase),
     {
         let min_size = min_size.max(1);
         let Ok(protection_rules) = Config::default().load_protection_rules() else {
-            return Vec::new();
+            return DuplicateSearch::default();
         };
         let uid = unsafe { libc::getuid() };
         let filters = Filters {
@@ -97,7 +152,7 @@ impl DuplicateFinder {
             ScanBackend::Parallel { threads } => {
                 match discover_parallel(paths, &filters, cancellation, threads, &mut progress) {
                     Discovery::Found(found) => Some(found),
-                    Discovery::Cancelled => return Vec::new(),
+                    Discovery::Cancelled => return DuplicateSearch::default(),
                     Discovery::UseSequential => None,
                 }
             }
@@ -107,7 +162,7 @@ impl DuplicateFinder {
             Some(found) => found,
             None => match discover_sequential(paths, &filters, cancellation, &mut progress) {
                 Some(found) => found,
-                None => return Vec::new(),
+                None => return DuplicateSearch::default(),
             },
         };
         let hash_workers = match backend {
@@ -117,11 +172,8 @@ impl DuplicateFinder {
         group_and_hash(candidates, hash_workers, cancellation, &mut progress)
     }
 
-    fn hash_prefix(path: &Path, prefix_len: usize) -> io::Result<[u8; 32]> {
-        let mut file = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW)
-            .open(path)?;
+    fn hash_prefix(path: &Path, expected: Expected, prefix_len: usize) -> Result<[u8; 32], Skip> {
+        let (mut file, before) = open_candidate(path, expected)?;
         let mut buffer = vec![0u8; prefix_len];
         let mut total_read = 0usize;
         while total_read < prefix_len {
@@ -129,9 +181,10 @@ impl DuplicateFinder {
                 Ok(0) => break,
                 Ok(n) => total_read += n,
                 Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
-                Err(err) => return Err(err),
+                Err(_) => return Err(Skip::Unreadable),
             }
         }
+        unchanged(&file, before)?;
         let mut hasher = Sha256::new();
         hasher.update(&buffer[..total_read]);
         let result = hasher.finalize();
@@ -140,32 +193,100 @@ impl DuplicateFinder {
         Ok(arr)
     }
 
+    /// SHA-256 of a candidate's whole content, read through [`open_candidate`]: refused if the
+    /// name no longer is the regular file `expected` describes, or if the file changed while it
+    /// was read (length, modification or change time, or a different number of bytes read).
     pub(crate) fn hash_full(
         path: &Path,
+        expected: Expected,
         cancellation: Option<&CancellationToken>,
-    ) -> io::Result<String> {
-        let mut file = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW)
-            .open(path)?;
+    ) -> Result<String, Skip> {
+        let (mut file, before) = open_candidate(path, expected)?;
         let mut hasher = Sha256::new();
         let mut buffer = [0u8; 65536];
+        let mut total = 0u64;
         loop {
             if cancellation.is_some_and(CancellationToken::is_cancelled) {
-                return Err(io::Error::new(
-                    io::ErrorKind::Interrupted,
-                    "operation cancelled",
-                ));
+                return Err(Skip::Cancelled);
             }
             match file.read(&mut buffer) {
                 Ok(0) => break,
-                Ok(n) => hasher.update(&buffer[..n]),
+                Ok(n) => {
+                    hasher.update(&buffer[..n]);
+                    total += n as u64;
+                }
                 Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
-                Err(err) => return Err(err),
+                Err(_) => return Err(Skip::Unreadable),
             }
         }
+        if total != before.length {
+            return Err(Skip::Changed);
+        }
+        unchanged(&file, before)?;
         let result = hasher.finalize();
         Ok(format!("{:x}", result))
+    }
+}
+
+/// The identity and length discovery recorded for a candidate; hashing refuses anything else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Expected {
+    pub device: u64,
+    pub inode: u64,
+    pub length: u64,
+}
+
+impl Expected {
+    /// The identity and length of a file whose metadata was just read by path.
+    fn of(meta: &std::fs::Metadata) -> Self {
+        Self {
+            device: meta.dev(),
+            inode: meta.ino(),
+            length: meta.len(),
+        }
+    }
+}
+
+/// Why a candidate's content was not compared.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Skip {
+    /// Replaced, renamed, deleted, turned into another kind of file, or modified while read.
+    Changed,
+    /// Could not be opened or read (permissions, I/O error).
+    Unreadable,
+    /// The search was cancelled.
+    Cancelled,
+}
+
+/// Open a candidate for reading by its parent directory's anchored descriptor (no symlinked
+/// ancestor), only if it still is the regular file discovery saw: never follows a symlink, never
+/// blocks on a FIFO and never opens a socket or device (`AnchoredDirectory::open_regular_file`).
+fn open_candidate(
+    path: &Path,
+    expected: Expected,
+) -> Result<(std::fs::File, crate::fs_ops::RegularFileState), Skip> {
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return Err(Skip::Changed);
+    };
+    let classify = |error: io::Error| match error.kind() {
+        io::ErrorKind::PermissionDenied => Skip::Unreadable,
+        _ => Skip::Changed,
+    };
+    let directory = crate::fs_ops::AnchoredDirectory::open(parent).map_err(classify)?;
+    let (file, state) = directory.open_regular_file(name).map_err(classify)?;
+    if (state.device, state.inode, state.length)
+        != (expected.device, expected.inode, expected.length)
+    {
+        return Err(Skip::Changed);
+    }
+    Ok((file, state))
+}
+
+/// The file still has the state it had when it was opened.
+fn unchanged(file: &std::fs::File, before: crate::fs_ops::RegularFileState) -> Result<(), Skip> {
+    match crate::fs_ops::regular_file_state(file) {
+        Ok(after) if after == before => Ok(()),
+        _ => Err(Skip::Changed),
     }
 }
 
@@ -187,6 +308,8 @@ impl Filters<'_> {
 
 /// One candidate: the inode's identity, its length and one of its names.
 type Candidate = ((u64, u64), u64, PathBuf);
+/// A file to hash and the identity it must still have.
+type Job = (Expected, PathBuf);
 
 enum Discovery {
     Found(Vec<Candidate>),
@@ -404,65 +527,72 @@ fn group_and_hash<F>(
     workers: usize,
     cancellation: Option<&CancellationToken>,
     progress: &mut F,
-) -> Vec<DuplicateGroup>
+) -> DuplicateSearch
 where
     F: FnMut(usize, &str, DuplicatePhase),
 {
     candidates.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.2.cmp(&b.2)));
     candidates.dedup_by(|later, first| later.0 == first.0);
-    let mut by_size: std::collections::BTreeMap<u64, Vec<PathBuf>> = Default::default();
-    for (_, size, path) in candidates {
-        by_size.entry(size).or_default().push(path);
+    let mut by_size: std::collections::BTreeMap<u64, Vec<(Expected, PathBuf)>> = Default::default();
+    for ((device, inode), size, path) in candidates {
+        let expected = Expected {
+            device,
+            inode,
+            length: size,
+        };
+        by_size.entry(size).or_default().push((expected, path));
     }
     by_size.retain(|_, files| files.len() >= 2);
+    let mut search = DuplicateSearch::default();
 
     // 2. Fast pass: the first 4 KiB of every candidate.
-    let jobs: Vec<(u64, PathBuf)> = by_size
-        .into_iter()
-        .flat_map(|(size, files)| files.into_iter().map(move |file| (size, file)))
-        .collect();
+    let jobs: Vec<(Expected, PathBuf)> = by_size.into_values().flatten().collect();
     let Some(prefixes) = hash_all(
         &jobs,
         workers,
         cancellation,
         DuplicatePhase::PrefixHashing,
         progress,
-        |file| DuplicateFinder::hash_prefix(file, 4096).ok(),
+        |expected, file| DuplicateFinder::hash_prefix(file, expected, 4096),
     ) else {
-        return Vec::new();
+        return search;
     };
-    let mut prefix_groups: std::collections::BTreeMap<(u64, [u8; 32]), Vec<PathBuf>> =
+    let mut prefix_groups: std::collections::BTreeMap<(u64, [u8; 32]), Vec<Job>> =
         Default::default();
-    for ((size, file), hash) in jobs.into_iter().zip(prefixes) {
-        if let Some(hash) = hash {
-            prefix_groups.entry((size, hash)).or_default().push(file);
+    for ((expected, file), hash) in jobs.into_iter().zip(prefixes) {
+        match hash {
+            Some(Ok(hash)) => prefix_groups
+                .entry((expected.length, hash))
+                .or_default()
+                .push((expected, file)),
+            Some(Err(skip)) => search.count(skip),
+            None => {}
         }
     }
     prefix_groups.retain(|_, files| files.len() >= 2);
 
     // 3. Full pass: the whole file, for every prefix collision.
-    let jobs: Vec<(u64, PathBuf)> = prefix_groups
-        .into_iter()
-        .flat_map(|((size, _), files)| files.into_iter().map(move |file| (size, file)))
-        .collect();
+    let jobs: Vec<(Expected, PathBuf)> = prefix_groups.into_values().flatten().collect();
     let Some(fulls) = hash_all(
         &jobs,
         workers,
         cancellation,
         DuplicatePhase::Hashing,
         progress,
-        |file| DuplicateFinder::hash_full(file, cancellation).ok(),
+        |expected, file| DuplicateFinder::hash_full(file, expected, cancellation),
     ) else {
-        return Vec::new();
+        return search;
     };
     let mut full_groups: std::collections::BTreeMap<(u64, String), Vec<String>> =
         Default::default();
-    for ((size, file), hash) in jobs.into_iter().zip(fulls) {
-        if let Some(hash) = hash {
-            full_groups
-                .entry((size, hash))
+    for ((expected, file), hash) in jobs.into_iter().zip(fulls) {
+        match hash {
+            Some(Ok(hash)) => full_groups
+                .entry((expected.length, hash))
                 .or_default()
-                .push(file.to_string_lossy().to_string());
+                .push(file.to_string_lossy().to_string()),
+            Some(Err(skip)) => search.count(skip),
+            None => {}
         }
     }
     let mut results = Vec::new();
@@ -479,14 +609,15 @@ where
             .cmp(&a.size.saturating_mul(a.files.len() as u64))
             .then_with(|| a.hash.cmp(&b.hash))
     });
-    results
+    search.groups = results;
+    search
 }
 
 /// `hash` of every job's file, in job order, on up to `workers` threads from the process
 /// budget (one, on the calling thread, when `workers` is 1 or the budget gives none); `None` when
 /// cancelled. Progress names each file, in job order, before any worker can start reading it.
 fn hash_all<F, H, R>(
-    jobs: &[(u64, PathBuf)],
+    jobs: &[(Expected, PathBuf)],
     workers: usize,
     cancellation: Option<&CancellationToken>,
     phase: DuplicatePhase,
@@ -495,7 +626,7 @@ fn hash_all<F, H, R>(
 ) -> Option<Vec<Option<R>>>
 where
     F: FnMut(usize, &str, DuplicatePhase),
-    H: Fn(&Path) -> Option<R> + Sync,
+    H: Fn(Expected, &Path) -> R + Sync,
     R: Send,
 {
     let cancelled = || cancellation.is_some_and(CancellationToken::is_cancelled);
@@ -511,12 +642,12 @@ where
     };
     let Some(grant) = grant else {
         let mut results = Vec::with_capacity(jobs.len());
-        for (done, (_, file)) in jobs.iter().enumerate() {
+        for (done, (expected, file)) in jobs.iter().enumerate() {
             if cancelled() {
                 return None;
             }
             progress(done, &file.to_string_lossy(), phase);
-            results.push(hash(file));
+            results.push(Some(hash(*expected, file)));
             if cancelled() {
                 return None;
             }
@@ -551,7 +682,8 @@ where
                         if cancelled() {
                             return done;
                         }
-                        done.push((index, hash(&jobs[index].1)));
+                        let (expected, file) = &jobs[index];
+                        done.push((index, hash(*expected, file)));
                     }
                 })
             })
@@ -572,7 +704,7 @@ where
                 .join()
                 .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
             for (index, value) in done {
-                results[index] = value;
+                results[index] = Some(value);
             }
         }
     });
@@ -705,7 +837,7 @@ pub fn verify_duplicate_selection(
                 ));
             }
             if check == DuplicateCheck::Content
-                && DuplicateFinder::hash_full(Path::new(file.as_str()), None)
+                && DuplicateFinder::hash_full(Path::new(file.as_str()), Expected::of(&meta), None)
                     .ok()
                     .as_deref()
                     != Some(group.hash.as_str())
@@ -730,9 +862,13 @@ pub fn verify_duplicate_selection(
                     return false;
                 }
                 check == DuplicateCheck::Metadata
-                    || DuplicateFinder::hash_full(Path::new(file.as_str()), None)
-                        .ok()
-                        .as_deref()
+                    || DuplicateFinder::hash_full(
+                        Path::new(file.as_str()),
+                        Expected::of(&meta),
+                        None,
+                    )
+                    .ok()
+                    .as_deref()
                         == Some(group.hash.as_str())
             });
         if !survivor {
@@ -811,8 +947,13 @@ mod hash_pool_tests {
     /// will never be counted as finished.
     #[test]
     fn a_panicking_hash_is_raised_instead_of_hanging() {
-        let jobs: Vec<(u64, PathBuf)> = (0..64)
-            .map(|i| (1, PathBuf::from(format!("/nonexistent/{i}"))))
+        let expected = Expected {
+            device: 0,
+            inode: 0,
+            length: 1,
+        };
+        let jobs: Vec<Job> = (0..64)
+            .map(|i| (expected, PathBuf::from(format!("/nonexistent/{i}"))))
             .collect();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
@@ -823,7 +964,7 @@ mod hash_pool_tests {
                     None,
                     DuplicatePhase::Hashing,
                     &mut |_, _, _| {},
-                    |path: &Path| -> Option<u64> {
+                    |_, path: &Path| -> Option<u64> {
                         if path.ends_with("17") {
                             panic!("hash failed");
                         }

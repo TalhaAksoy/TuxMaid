@@ -152,5 +152,7 @@ pub fn populated_duplicates_state() -> DuplicateFinderViewState {
         selected_paths: HashSet::new(),
         is_scanning: false,
         has_scanned: true,
+        skipped_changed: 0,
+        skipped_unreadable: 0,
     }
 }

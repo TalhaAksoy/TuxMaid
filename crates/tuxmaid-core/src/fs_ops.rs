@@ -722,6 +722,45 @@ impl AnchoredDirectory {
         })
     }
 
+    /// Open one child of this directory for reading its content, only if it is a regular file.
+    ///
+    /// The name is first examined with `fstatat(AT_SYMLINK_NOFOLLOW)`: a symlink, FIFO, socket or
+    /// device is refused without being opened (opening a device can have effects of its own).
+    /// It is then opened with `O_NOFOLLOW | O_NONBLOCK | O_NOCTTY`, so a name replaced by a FIFO in
+    /// between cannot block the open, and the opened descriptor is checked with `fstat`: it must
+    /// be a regular file with the identity just examined. A reader compares the returned state
+    /// with [`regular_file_state`] after reading to notice a file that changed meanwhile.
+    pub fn open_regular_file(&self, name: &OsStr) -> io::Result<(std::fs::File, RegularFileState)> {
+        let name = c_child_name(name)?;
+        let examined = stat_at(self.guard.fd(), &name)?;
+        if examined.st_mode & libc::S_IFMT != libc::S_IFREG {
+            return Err(not_a_regular_file());
+        }
+        let descriptor = unsafe {
+            libc::openat(
+                self.guard.fd(),
+                name.as_ptr(),
+                libc::O_RDONLY
+                    | libc::O_NOFOLLOW
+                    | libc::O_NONBLOCK
+                    | libc::O_NOCTTY
+                    | libc::O_CLOEXEC,
+            )
+        };
+        if descriptor < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `descriptor` was just opened and is owned by nothing else.
+        let file = unsafe { <std::fs::File as std::os::fd::FromRawFd>::from_raw_fd(descriptor) };
+        let state = regular_file_state(&file)?;
+        if (state.device, state.inode) != (examined.st_dev as u64, examined.st_ino as u64) {
+            return Err(io::Error::other(
+                "the file was replaced while it was opened",
+            ));
+        }
+        Ok((file, state))
+    }
+
     /// Open one child directory of this directory without following a symbolic link.
     ///
     /// The `openat` is relative to the pinned descriptor and cannot escape it, and a child that
@@ -784,6 +823,41 @@ fn c_child_name(name: &OsStr) -> io::Result<CString> {
     }
     CString::new(bytes)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "null byte in entry name"))
+}
+
+/// What `fstat` says about an open regular file: its identity and what changes when its content
+/// does. Two equal states taken before and after reading mean the reader saw one version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RegularFileState {
+    pub device: u64,
+    pub inode: u64,
+    pub length: u64,
+    pub modified: (i64, i64),
+    pub changed: (i64, i64),
+}
+
+/// The [`RegularFileState`] of an open file; an error if it is not a regular file.
+pub fn regular_file_state(file: &std::fs::File) -> io::Result<RegularFileState> {
+    use std::os::fd::AsRawFd;
+    let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+    // SAFETY: fstat on a descriptor `file` owns, into a zeroed buffer.
+    if unsafe { libc::fstat(file.as_raw_fd(), &mut stat) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if stat.st_mode & libc::S_IFMT != libc::S_IFREG {
+        return Err(not_a_regular_file());
+    }
+    Ok(RegularFileState {
+        device: stat.st_dev as u64,
+        inode: stat.st_ino as u64,
+        length: stat.st_size.max(0) as u64,
+        modified: (stat.st_mtime, stat.st_mtime_nsec),
+        changed: (stat.st_ctime, stat.st_ctime_nsec),
+    })
+}
+
+fn not_a_regular_file() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, "not a regular file")
 }
 
 fn stat_at(directory: RawFd, name: &CStr) -> io::Result<libc::stat> {

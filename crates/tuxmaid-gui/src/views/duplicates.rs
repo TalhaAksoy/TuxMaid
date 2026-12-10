@@ -20,6 +20,10 @@ pub struct DuplicateFinderViewState {
     pub selected_paths: HashSet<String>,
     pub is_scanning: bool,
     pub has_scanned: bool,
+    /// Candidates the last search left out because they changed (replaced, renamed, deleted,
+    /// turned into a non-regular file or modified while read) or could not be read.
+    pub skipped_changed: usize,
+    pub skipped_unreadable: usize,
 }
 
 impl Default for DuplicateFinderViewState {
@@ -37,6 +41,8 @@ impl Default for DuplicateFinderViewState {
             selected_paths: HashSet::new(),
             is_scanning: false,
             has_scanned: false,
+            skipped_changed: 0,
+            skipped_unreadable: 0,
         }
     }
 }
@@ -174,6 +180,29 @@ pub fn render_duplicates_view(
                 );
             }
         });
+        ui.add_space(space::SM);
+    }
+
+    if !state.is_scanning && state.skipped_changed + state.skipped_unreadable > 0 {
+        // The result does not cover these files; say so instead of presenting it as complete.
+        let mut parts = Vec::new();
+        if state.skipped_changed > 0 {
+            parts.push(
+                t("{count} files changed while they were compared and were left out.")
+                    .replace("{count}", &state.skipped_changed.to_string()),
+            );
+        }
+        if state.skipped_unreadable > 0 {
+            parts.push(
+                t("{count} files could not be read and were left out.")
+                    .replace("{count}", &state.skipped_unreadable.to_string()),
+            );
+        }
+        ui.label(
+            RichText::new(parts.join(" "))
+                .color(theme.warning())
+                .size(10.5),
+        );
         ui.add_space(space::SM);
     }
 

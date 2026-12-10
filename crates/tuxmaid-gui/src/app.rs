@@ -108,7 +108,7 @@ enum WorkerMessage {
     },
     DuplicatesScanned(
         u64,
-        Result<Vec<tuxmaid_core::duplicates::DuplicateGroup>, String>,
+        Result<tuxmaid_core::duplicates::DuplicateSearch, String>,
     ),
     LargeFilesScanned(
         u64,
@@ -1122,7 +1122,7 @@ impl TuxMaidGuiApp {
         let minimum = self.duplicates_state.min_size_bytes;
         self.spawn(ctx, move |tx| {
             let result = std::panic::catch_unwind(move || {
-                DuplicateFinder::find_duplicates(&paths, minimum, None, |processed, path, phase| {
+                DuplicateFinder::search(&paths, minimum, None, |processed, path, phase| {
                     // Prefix reads and full hashes each start a potentially slow I/O operation, so
                     // every callback replaces the strip instead of being sampled away.
                     scan.report(ScanProgress::new(
@@ -1409,9 +1409,11 @@ impl TuxMaidGuiApp {
                     }
                     self.duplicates_state.is_scanning = false;
                     match result {
-                        Ok(groups) => {
+                        Ok(search) => {
                             self.duplicates_state.has_scanned = true;
-                            self.duplicates_state.groups = groups;
+                            self.duplicates_state.skipped_changed = search.skipped_changed;
+                            self.duplicates_state.skipped_unreadable = search.skipped_unreadable;
+                            self.duplicates_state.groups = search.groups;
                             self.duplicates_state.selected_paths.clear();
                         }
                         Err(error) => self.set_error(error),
