@@ -5,10 +5,11 @@
 # disposable Arch Linux container. No release has been published, so there is no upstream URL
 # to download from yet; when there is, `source` becomes that URL and the checksum its own.
 pkgname=tuxmaid
-# The upstream (Cargo) version is 0.1.0-beta.2. pacman's version may not contain "-", and vercmp
-# orders 0.1.0beta2 before 0.1.0, so the stable release upgrades it.
-_upstream=0.1.0-beta.2
-pkgver=0.1.0beta2
+# The upstream (Cargo) version is 0.2.0-beta.1. pacman's version may not contain "-", and vercmp
+# orders 0.2.0beta1 after 0.1.0beta2 and before 0.2.0, so it upgrades the previous beta and the
+# stable release upgrades it.
+_upstream=0.2.0-beta.1
+pkgver=0.2.0beta1
 pkgrel=1
 pkgdesc="Native Linux system manager: reviewed cleanup, monitoring and system administration"
 arch=('x86_64')

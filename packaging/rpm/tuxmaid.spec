@@ -1,10 +1,10 @@
 # Built by `scripts/build-packages.sh rpm` in a disposable Fedora container from a `git archive`
 # tarball of one commit. No release has been published, so Source0 is that local tarball.
 Name:           tuxmaid
-# Upstream (Cargo) version 0.1.0-beta.2. The tilde sorts it before 0.1.0, so the stable release
-# upgrades it.
-%global upstream_version 0.1.0-beta.2
-Version:        0.1.0~beta.2
+# Upstream (Cargo) version 0.2.0-beta.1. The tilde sorts it before 0.2.0 (and after
+# 0.1.0~beta.2), so it upgrades the previous beta and the stable release upgrades it.
+%global upstream_version 0.2.0-beta.1
+Version:        0.2.0~beta.1
 Release:        1%{?dist}
 Summary:        Native Linux system manager: reviewed cleanup, monitoring and administration
 License:        MIT
@@ -81,6 +81,10 @@ done
 %{_datadir}/icons/hicolor/*/apps/io.devopen.tuxmaid.*
 
 %changelog
+* Thu Dec 10 2026 DevOpen.io <contact@devopen.io> - 0.2.0~beta.1-1
+- Native parallel scanning engine (adaptive, sequential fallback); safer duplicate hashing;
+  not a published release.
+
 * Tue Dec 08 2026 DevOpen.io <contact@devopen.io> - 0.1.0~beta.2-1
 - Second beta candidate: fixes from the first acceptance pass; not a published release.
 

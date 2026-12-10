@@ -5,6 +5,36 @@ All notable changes to TuxMaid are documented here. The format follows
 
 ## [Unreleased]
 
+### 0.2.0-beta.1: native scanning engine (candidate, not released)
+
+A native parallel scanning engine (`tuxmaid-core::scan_engine`) for the modules that walk directory
+trees. It keeps TuxMaid's rules: every directory is opened from its parent's descriptor without
+following symlinks and its identity is checked, inodes are counted once, and a partial or failed
+walk is reported as such. Measurements and the full verification: `docs/scan-engine/`.
+
+- **Seven modules use it by default** on machines with four or more CPUs available to the process:
+  Storage Treemap, Large & Old Files, Duplicate Finder, and the size estimates of Smart Clean,
+  Project Purge, Developer Storage and Browser Privacy. Workers: half the available CPUs, at most
+  eight; all scans together never exceed one less than the CPUs. Below four CPUs the previous
+  sequential walks are used. `TUXMAID_SCAN_ENGINE=sequential` forces the sequential walks
+  everywhere (rollback); `=parallel` forces the engine. Smart Downloads is unchanged.
+- **Speed** (this project's synthetic datasets, warm cache, a 20-thread NVMe machine; other machines
+  and storage will differ): Storage Treemap 6.6× faster on 1M entries, Large & Old Files 8.4×,
+  Duplicate Finder 10.2× on 500K files, Smart Clean, Project Purge, Developer Storage and Browser
+  Privacy 5.6–7.9×. In four-CPU virtual machines with software rendering, Treemap scans were
+  2.2–2.4× faster with frame pacing within the project's targets.
+- **Memory**: the Treemap no longer keeps every inode it has seen (1M entries: 29 → 18 MiB) and
+  reads huge directories in bounded chunks; Duplicate Finder's parallel search stays close to the
+  sequential one (500K candidates: 97 vs 90 MiB). Memory still grows with the result size.
+- **Duplicate Finder safety**: a candidate is read only if it still is the regular file the search
+  found (same device, inode and length, unchanged while it is read); a file replaced by a FIFO,
+  symlink, socket, device or another file is skipped, never blocks the search, and the page says
+  how many files were left out. The re-hash before a cleanup uses the same checks.
+- **Duplicate Finder page**: only the visible groups are laid out (thousands of groups used to stall
+  the window for a quarter of a second per frame).
+- Btrfs subvolumes, snapshots and other mounts are treated as before; no index or background service
+  was added.
+
 ### 0.1.0-beta.2: final interface corrections (after d24853b)
 
 The owner's review of the d24853b candidate: pointer-only authorization is not acceptable, and the

@@ -1,0 +1,29 @@
+== deb on ubuntu:24.04: tuxmaid_0.1.0-beta.2_amd64.deb -> tuxmaid_0.2.0-beta.1_amd64.deb
+-- installed 0.1.0~beta.2-1; 0.2.0~beta.1-1 sorts after it
+-- upgraded to 0.2.0~beta.1-1
+-- helper root:root 755 and polkit policy root:root 644 after the upgrade
+-- settings, protection rule, history and Trash files unchanged (5 files)
+-- the binary changed with the upgrade; the package manager verifies every installed file; libraries resolve
+-- deb: upgrade passed
+== deb on debian:12: tuxmaid_0.1.0-beta.2_amd64.deb -> tuxmaid_0.2.0-beta.1_amd64.deb
+-- installed 0.1.0~beta.2-1; 0.2.0~beta.1-1 sorts after it
+-- upgraded to 0.2.0~beta.1-1
+-- helper root:root 755 and polkit policy root:root 644 after the upgrade
+-- settings, protection rule, history and Trash files unchanged (5 files)
+-- the binary changed with the upgrade; the package manager verifies every installed file; libraries resolve
+-- deb: upgrade passed
+== rpm on fedora:latest: tuxmaid-0.1.0~beta.2-1.fc45.x86_64.rpm -> tuxmaid-0.2.0~beta.1-1.fc45.x86_64.rpm
+-- installed 0.1.0~beta.2-1.fc45; 0.2.0~beta.1-1.fc45 sorts after it
+-- upgraded to 0.2.0~beta.1-1.fc45
+-- helper root:root 755 and polkit policy root:root 644 after the upgrade
+-- settings, protection rule, history and Trash files unchanged (5 files)
+-- the binary changed with the upgrade; the package manager verifies every installed file; libraries resolve
+-- rpm: upgrade passed
+== arch on archlinux:latest: tuxmaid-0.1.0beta2-1-x86_64.pkg.tar.zst -> tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst
+-- installed 0.1.0beta2-1; 0.2.0beta1-1 sorts after it
+-- upgraded to 0.2.0beta1-1
+-- helper root:root 755 and polkit policy root:root 644 after the upgrade
+-- settings, protection rule, history and Trash files unchanged (5 files)
+-- the binary changed with the upgrade; the package manager verifies every installed file; libraries resolve
+-- arch: upgrade passed
+exit 0

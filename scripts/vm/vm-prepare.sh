@@ -32,6 +32,9 @@ fi
 mode=check
 dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=acceptance" && mode=acceptance
 dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=layout" && mode=layout
+dmidecode -t 11 2>/dev/null | grep -Eq "tuxmaid.mode=perf$" && mode=perf
+dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=perfgen" && mode=perfgen
+dmidecode -t 11 2>/dev/null | grep -Eq "tuxmaid.mode=smoke$" && mode=smoke
 # GNOME offers fractional scales (125 %, 150 %, 175 %) only with these Mutter features, which is
 # how users enable them: the first on Wayland, the second (Ubuntu's own) on X11. The acceptance
 # and layout runs need them.
@@ -60,11 +63,58 @@ if [ "$mode" = layout ]; then
     elif command -v dnf >/dev/null; then
         dnf install -y python3-gobject > /var/log/tuxmaid-layout-tools.log 2>&1
     fi
+elif [ "$mode" = perfgen ]; then
+    # Treemap performance, first boot (scripts/test-vm-desktop.sh, TUXMAID_VM_MODE=perf): the
+    # tester's synthetic dataset is generated, then the VM powers off, so the measuring boots
+    # start with a cold page cache. No session starts.
+    install -m 755 "$seed/scanbench" /usr/local/bin/tuxmaid-scanbench
+    entries=$(dmidecode -t 11 2>/dev/null | sed -n 's/.*tuxmaid.perf-entries=\([0-9]*\).*/\1/p')
+    rm -rf /home/tester/perf
+    install -d -o tester -g tester /home/tester/perf
+    started=$(date +%s)
+    runuser -u tester -- /usr/local/bin/tuxmaid-scanbench gen --out /home/tester/perf/data \
+        --seed 42 --entries "${entries:-500000}" > /var/log/tuxmaid-perfgen.log 2>&1
+    sync
+    say "RESULT perfgen entries=${entries:-500000} seconds=$(( $(date +%s) - started )) $(du -sh /home/tester/perf/data | cut -f1) $(tail -n 1 /var/log/tuxmaid-perfgen.log)"
+    say "DONE"
+    systemctl poweroff
+    exit 0
+elif [ "$mode" = smoke ]; then
+    # The seven engine modules in the real window (scripts/vm/vm-smoke.sh in the session).
+    install -m 755 "$seed/vm-smoke.sh" /usr/local/bin/tuxmaid-vm-check
+    install -m 755 "$seed/module_smoke" /usr/local/bin/tuxmaid-module-smoke
+    install -m 755 "$seed/scanbench" /usr/local/bin/tuxmaid-scanbench
+    install -d -m 755 /usr/local/lib/tuxmaid-vm
+    install -m 755 "$seed/accept-fixtures.sh" /usr/local/lib/tuxmaid-vm/accept-fixtures.sh
+    rm -f /etc/xdg/autostart/update-notifier.desktop
+    if [ -d /etc/dconf/db/local.d ]; then
+        printf "[org/gnome/shell]\nwelcome-dialog-last-shown-version='999'\n" \
+            > /etc/dconf/db/local.d/03-tuxmaid-no-welcome
+        rm -f /etc/xdg/autostart/org.gnome.Tour.desktop /etc/xdg/autostart/gnome-initial-setup-first-login.desktop
+        dconf update 2>/dev/null || true
+    fi
+elif [ "$mode" = perf ]; then
+    # Treemap performance, measuring boot (scripts/vm/vm-perf.sh in the session).
+    install -m 755 "$seed/vm-perf.sh" /usr/local/bin/tuxmaid-vm-check
+    install -m 755 "$seed/treemap_perf" /usr/local/bin/tuxmaid-treemap-perf
+    # The configurations to measure and how many runs (scripts/test-vm-desktop.sh puts them on
+    # the seed disk).
+    tr '\n' ' ' < "$seed/perf-configs.txt" > /etc/tuxmaid-perf-configs 2>/dev/null || true
+    cat "$seed/perf-runs.txt" > /etc/tuxmaid-perf-runs 2>/dev/null || true
+    rm -f /etc/xdg/autostart/update-notifier.desktop
+    if [ -d /etc/dconf/db/local.d ]; then
+        printf "[org/gnome/shell]\nwelcome-dialog-last-shown-version='999'\n" \
+            > /etc/dconf/db/local.d/03-tuxmaid-no-welcome
+        rm -f /etc/xdg/autostart/org.gnome.Tour.desktop /etc/xdg/autostart/gnome-initial-setup-first-login.desktop
+        dconf update 2>/dev/null || true
+    fi
 elif [ "$mode" = acceptance ]; then
     install -m 755 "$seed/vm-accept.sh" /usr/local/bin/tuxmaid-vm-check
     install -m 755 "$seed/vm-accept-verify.sh" /usr/local/bin/tuxmaid-accept-verify
     install -d -m 755 /usr/local/lib/tuxmaid-vm
     install -m 755 "$seed/accept-fixtures.sh" /usr/local/lib/tuxmaid-vm/accept-fixtures.sh
+    # Large synthetic data for the scanning-engine steps, created only when the tester asks.
+    [ -f "$seed/accept-bulk.sh" ] && install -m 755 "$seed/accept-bulk.sh" /usr/local/bin/tuxmaid-accept-bulk
     rm -f /etc/tuxmaid-acceptance-selfcheck
     dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=acceptance-selfcheck" \
         && echo "headless self-check" > /etc/tuxmaid-acceptance-selfcheck

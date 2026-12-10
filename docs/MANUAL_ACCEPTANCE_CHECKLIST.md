@@ -10,8 +10,11 @@ The step-by-step Turkish guide is [KABUL_REHBERI](KABUL_REHBERI.md).
 
 ## Rules
 
-- Work only in the **acceptance VM** (`scripts/acceptance-vm.sh start ubuntu-24.04` or
-  `… start archlinux-kde`). It is a disposable copy of a test image with its own throwaway user
+- Check the candidate first: `(cd build/release/0.2.0-beta.1 && sha256sum -c SHA256SUMS && cat BUILD-INFO)`.
+- Work only in the **acceptance VM**
+  (`PACKAGES=build/release/0.2.0-beta.1 scripts/acceptance-vm.sh start ubuntu-24.04` or
+  `… start archlinux-kde`). Always give `PACKAGES`: `build/packages/` may not hold this candidate.
+  It is a disposable copy of a test image with its own throwaway user
   `tester` (password `tuxmaidvm`). Never run these steps on your own machine or data.
 - Act only on the test data the VM created on its first login (listed below). Run
   `tuxmaid-accept-verify` in a terminal of the VM to see, read-only, what changed.
@@ -120,12 +123,41 @@ after its delay; the review lists exactly what changes.
 | E9 | Trash moves (B3–B5): read the result banner | it says what was moved to the Trash, never "0 B reclaimed"; permanent deletions still say what they reclaimed | |
 | E10 | Services and startup reviews | Recovery reads "Can be undone on this page", not "Permanent Action" | |
 
+## F. 0.2.0-beta.1: scanning engine
+
+Sections B1–B7 above already run on the engine (the VM has four CPUs, so the adaptive default
+scans with two workers). First, in a VM terminal: `tuxmaid-accept-bulk` (creates `~/bulk-tree`,
+100 000 small files, and `~/Documents/many-duplicates`, 1 500 duplicate pairs; nothing else).
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| F1 | Storage Treemap → **Scan Home**; while it runs, scroll, hover, switch to another module and back | rows appear while the scan runs and fill in; the window stays responsive; note the final sizes of `bulk-tree` and `Documents` (allocated size; it depends on the filesystem) for F7 | |
+| F2 | Treemap: open `bulk-tree`, then a `group-…` folder, then back with the breadcrumbs | 20 groups, then 100 folders; going back paints at once | |
+| F3 | Treemap: **Scan Home** and, within a second, click into a folder | the scan stops; the folder is shown at once; nothing is left "measuring" | |
+| F4 | Duplicate Finder → **Scan** (default 1 MB minimum) | about 1 500 more groups than before (`pair-…-a/b.bin`); scrolling to the end stays smooth | |
+| F5 | Duplicate Finder → **Select Duplicates (Auto)** → **Move to Trash** → review → **Cancel** | every group keeps one copy unselected; the review lists exactly the selected files; Cancel changes nothing | |
+| F6 | Select only `pair-0001-b.bin`, move it to the Trash, then restore it in History & Recovery | the file returns with identical bytes; `pair-0001-a.bin` never changed | |
+| F7 | Quit TuxMaid; in a terminal `TUXMAID_SCAN_ENGINE=sequential tuxmaid`; Treemap → **Scan Home**; Duplicate Finder → **Scan** | the same sizes as F1 (`bulk-tree`, `Documents`) and the same number of groups as F4; only slower | |
+| F8 | Terminal: `tuxmaid-accept-verify` | no line says `MUST NOT CHANGE` | |
+
+## G. Upgrade from 0.1.0-beta.2 (a separate, freshly disposed VM)
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| G1 | On the host: `gh release download v0.1.0-beta.2 -D build/beta2-packages` and check its `SHA256SUMS`; `scripts/acceptance-vm.sh dispose ubuntu-24.04`; `PACKAGES=build/beta2-packages scripts/acceptance-vm.sh start ubuntu-24.04` | `tuxmaid-accept-verify` names `tuxmaid_0.1.0-beta.2_amd64.deb` with the SHA-256 of the release's `SHA256SUMS` (the release has no BUILD-INFO, so the commit reads unknown) | |
+| G2 | In 0.1.0-beta.2: Settings → Turkish and the light theme; do B3 (one duplicate copy to the Trash) | as in B3 | |
+| G3 | Shut the VM down (do not dispose of it); on the host `PACKAGES=build/release/0.2.0-beta.1 scripts/acceptance-vm.sh start ubuntu-24.04` | `tuxmaid-accept-verify` now prints `commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1`, `tuxmaid_0.2.0-beta.1_amd64.deb` and its line of `build/release/0.2.0-beta.1/SHA256SUMS` | |
+| G4 | Open TuxMaid | Turkish and the light theme are kept; History & Recovery lists the B3 operation from 0.1.0-beta.2 | |
+| G5 | Restore the B3 copy from History & Recovery | restored with identical bytes | |
+| G6 | A1 and C1–C3 again (helper and its password dialog) | `root:root 755`; the hosts change works after the upgrade | |
+
 ## Sign-off
 
 Record the **installed** build, not the documents' commit: the `build:` line that
 `tuxmaid-accept-verify` prints in the VM gives the commit the package was built from and the
-package file's SHA-256. Both must equal `build/packages/BUILD-INFO` and the package's line in
-`build/packages/SHA256SUMS`.
+package file's SHA-256. Both must equal `build/release/0.2.0-beta.1/BUILD-INFO`
+(`commit=b69c1e6ec44063ee389f03da57b7557f118ad72b`) and the package's line in
+`build/release/0.2.0-beta.1/SHA256SUMS`.
 
 | Build commit (`build:` line) | Package SHA-256 (`build:` line) | Desktop / session | Package | Tester | Date | Verdict |
 |---|---|---|---|---|---|---|

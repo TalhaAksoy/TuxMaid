@@ -645,6 +645,14 @@ static TRANSLATIONS_TR: std::sync::LazyLock<HashMap<&'static str, &'static str>>
                 "{count} earlier warnings were removed to make room; History lists every operation.",
                 "Yer açmak için daha önceki {count} uyarı kaldırıldı; Geçmiş her işlemi listeler.",
             ),
+            (
+                "{count} files changed while they were compared and were left out.",
+                "{count} dosya karşılaştırılırken değişti ve sonuca alınmadı.",
+            ),
+            (
+                "{count} files could not be read and were left out.",
+                "{count} dosya okunamadı ve sonuca alınmadı.",
+            ),
             ("Cancelled", "İptal edildi"),
             ("Not authorized", "Yetki verilmedi"),
             ("Restored from Trash", "Çöp Kutusundan geri yüklendi"),

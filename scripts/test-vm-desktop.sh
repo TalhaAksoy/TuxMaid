@@ -29,6 +29,7 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 distro=$1
 session=${2:-wayland}
+case "$session" in wayland|x11) ;; *) echo "unknown session $session (wayland or x11)" >&2; exit 2 ;; esac
 vm="$root/build/vm"
 cache="$vm/cache"
 password=tuxmaidvm
@@ -72,11 +73,15 @@ mode=${TUXMAID_VM_MODE:-}
 # A layout run starts no service tests and needs less memory, so several can run side by side.
 memory=6144
 [ "$mode" = layout ] && memory=4096
-qemu_base="-enable-kvm -cpu host -m $memory -smp 4 -display none -nic user,model=virtio-net-pci"
+# A Treemap performance run measures a low-memory machine: 3 GiB, 4 vCPUs.
+[ "$mode" = perf ] && memory=${PERF_MEMORY:-3072}
+cpus=4
+[ "$mode" = perf ] && cpus=${PERF_CPUS:-4}
+qemu_base="-enable-kvm -cpu host -m $memory -smp $cpus -display none -nic user,model=virtio-net-pci"
 qemu_common="$qemu_base -vga std"
 # TUXMAID_VM_MODE=layout runs the small-screen and scaling check (scripts/vm/vm-layout.sh) once per
 # resolution in RESOLUTIONS instead of the scenarios below.
-case "$mode" in ""|layout) ;; *) echo "unknown TUXMAID_VM_MODE $mode" >&2; exit 2 ;; esac
+case "$mode" in ""|layout|perf|smoke) ;; *) echo "unknown TUXMAID_VM_MODE $mode" >&2; exit 2 ;; esac
 golden="$vm/golden-desktop-$distro.qcow2"
 
 # What this script starts or creates, and nothing else, is stopped or removed on exit, Ctrl-C,
@@ -98,8 +103,8 @@ trap 'exit 130' INT TERM HUP
 
 # The service test binary, built against glibc 2.35 (Ubuntu 22.04) so it runs in both guests.
 service_tests="$vm/bin/system_service_tests-$(git rev-parse --short HEAD)"
-# A layout run starts no service scenario and needs no test binary.
-if [ "$mode" != layout ] && [ ! -x "$service_tests" ]; then
+# A layout or perf run starts no service scenario and needs no test binary.
+if [ "$mode" != layout ] && [ "$mode" != perf ] && [ "$mode" != smoke ] && [ ! -x "$service_tests" ]; then
     mkdir -p "$vm/bin"
     snapshot=$(mktemp -d)
     git archive HEAD | tar -x -C "$snapshot"
@@ -261,6 +266,107 @@ boot() {
     rm -rf "$run"
     run=""
 }
+
+if [ "$mode" = smoke ]; then
+    # The seven engine modules in the real window with the installed package's default backend,
+    # then once with TUXMAID_SCAN_ENGINE=sequential (scripts/vm/vm-smoke.sh). Synthetic data only.
+    tools="$root/build/perf-tools"
+    [ -x "$tools/module_smoke" ] && [ -x "$tools/scanbench" ] \
+        || { echo "run scripts/vm/build-perf-tools.sh first" >&2; exit 2; }
+    results="$vm/smoke/$distro-$session"
+    rm -rf "$results"
+    mkdir -p "$results"
+    run=$(mktemp -d "$vm/runs/smoke-XXXXXX")
+    qemu-img create -q -f qcow2 -b "$golden" -F qcow2 "$run/overlay.qcow2"
+    truncate -s 200M "$run/seed.img"
+    mkfs.vfat -n TUXSEED "$run/seed.img" >/dev/null
+    mcopy -i "$run/seed.img" "$package" scripts/vm/vm-prepare.sh scripts/vm/vm-lifecycle.sh \
+        scripts/vm/vm-smoke.sh scripts/vm/accept-fixtures.sh "$tools/module_smoke" \
+        "$tools/scanbench" ::
+    [ -f build/packages/BUILD-INFO ] && mcopy -i "$run/seed.img" build/packages/BUILD-INFO ::
+    # shellcheck disable=SC2086
+    python3 scripts/vm/vm-driver.py "$results" "$run/serial.log" 3600 "$password" -- \
+        $qemu_common -drive "file=$run/overlay.qcow2,if=virtio" \
+        -drive "file=$run/seed.img,if=virtio,format=raw" \
+        -smbios "type=11,value=tuxmaid.session=$session" \
+        -smbios "type=11,value=tuxmaid.mode=smoke" &
+    child=$!
+    wait "$child" || status=1
+    child=""
+    cp "$run/serial.log" "$results/serial.log"
+    grep -a "TUXMAID-VM SMOKE " "$results/serial.log" | sed 's/.*TUXMAID-VM SMOKE //' > "$results/smoke.txt" || true
+    grep -a "TUXMAID-VM BUILD" "$results/serial.log" | head -n 1 | sed 's/.*TUXMAID-VM //' >> "$results/smoke.txt" || true
+    rm -rf "$run"
+    run=""
+    [ "$(grep -c '^default\|^sequential' "$results/smoke.txt")" -ge 2 ] || status=1
+    echo "-- $distro $session smoke: $([ $status = 0 ] && echo passed || echo FAILED) (${results#"$root"/}/smoke.txt)"
+    exit $status
+fi
+
+if [ "$mode" = perf ]; then
+    # Storage Treemap performance of the real window (scripts/vm/vm-perf.sh). One overlay is kept
+    # for this run's two boots: the first generates the dataset and powers off, so the measuring
+    # boot starts with a cold page cache (its first run is the cold one); the measuring boot runs
+    # every configuration of PERF_CONFIGS (label:engine:workers:nice, space-separated), interleaved,
+    # PERF_RUNS times. PERF_CPUS and PERF_MEMORY size the guest (default 4 vCPUs, 3 GiB). The
+    # binaries come from scripts/vm/build-perf-tools.sh. The overlay is removed at the end.
+    tools="$root/build/perf-tools"
+    [ -x "$tools/treemap_perf" ] && [ -x "$tools/scanbench" ] \
+        || { echo "run scripts/vm/build-perf-tools.sh first" >&2; exit 2; }
+    results="$vm/perf/${PERF_LABEL:-$distro-$session}"
+    rm -rf "$results"
+    mkdir -p "$results"
+    run=$(mktemp -d "$vm/runs/perf-XXXXXX")
+    qemu-img create -q -f qcow2 -b "$golden" -F qcow2 "$run/overlay.qcow2"
+    truncate -s 200M "$run/seed.img"
+    mkfs.vfat -n TUXSEED "$run/seed.img" >/dev/null
+    echo "${PERF_CONFIGS:-seq:sequential:-:0 par:parallel:-:0}" | tr ' ' '\n' > "$run/perf-configs.txt"
+    echo "${PERF_RUNS:-3}" > "$run/perf-runs.txt"
+    mcopy -i "$run/seed.img" "$package" scripts/vm/vm-prepare.sh scripts/vm/vm-lifecycle.sh \
+        scripts/vm/vm-perf.sh "$tools/treemap_perf" "$tools/scanbench" "$run/perf-configs.txt" \
+        "$run/perf-runs.txt" ::
+    [ -f build/packages/BUILD-INFO ] && mcopy -i "$run/seed.img" build/packages/BUILD-INFO ::
+    perf_boot() {
+        label=$1 limit=$2
+        shift 2
+        # Each boot's own serial log: the driver must not read the previous boot's DONE.
+        rm -f "$run/serial.log"
+        # shellcheck disable=SC2086
+        python3 scripts/vm/vm-driver.py "$results" "$run/serial.log" "$limit" "$password" -- \
+            $qemu_common -drive "file=$run/overlay.qcow2,if=virtio" \
+            -drive "file=$run/seed.img,if=virtio,format=raw" \
+            -smbios "type=11,value=tuxmaid.session=$session" "$@" &
+        child=$!
+        wait "$child" || status=1
+        child=""
+        cp "$run/serial.log" "$results/serial-$label.log"
+    }
+    echo "-- generate ${PERF_ENTRIES:-500000} entries"
+    perf_boot generate 2400 -smbios "type=11,value=tuxmaid.mode=perfgen" \
+        -smbios "type=11,value=tuxmaid.perf-entries=${PERF_ENTRIES:-500000}"
+    echo "-- measure: ${PERF_CONFIGS:-default configs}, ${PERF_RUNS:-3} runs, $cpus vCPUs, $memory MiB"
+    perf_boot measure ${PERF_LIMIT:-7200} -smbios "type=11,value=tuxmaid.mode=perf"
+    grep -h "TUXMAID-VM PERF " "$results"/serial-measure.log \
+        | sed 's/.*TUXMAID-VM PERF //' > "$results/perf.txt" || true
+    # One JSON file per run (cpu<N>-<label>-<run>.json) for bench/scanbench/gui-summary.py.
+    mkdir -p "$results/runs"
+    python3 - "$results/perf.txt" "$results/runs" <<'SPLIT'
+import json, sys
+for line in open(sys.argv[1]):
+    label, run, cache, body = line.rstrip("\n").split(" ", 3)
+    report = json.loads(body)
+    report["cache"] = cache.split("=", 1)[1]
+    with open(f"{sys.argv[2]}/cpu{report['cpus']}-{label}-{run}.json", "w") as out:
+        json.dump(report, out)
+SPLIT
+    # One report per configuration and run.
+    expected=$(( $(echo "${PERF_CONFIGS:-a b}" | wc -w) * ${PERF_RUNS:-3} ))
+    [ "$(wc -l < "$results/perf.txt")" -ge "$expected" ] || status=1
+    rm -rf "$run"
+    run=""
+    echo "-- $distro $session perf: $([ $status = 0 ] && echo passed || echo FAILED) ($(wc -l < "$results/perf.txt") reports: ${results#"$root"/}/perf.txt)"
+    exit $status
+fi
 
 if [ "$mode" = layout ]; then
     # The physical resolution under test is the screen's native mode (QEMU's EDID offers it as

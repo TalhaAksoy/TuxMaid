@@ -20,6 +20,10 @@ pub struct DuplicateFinderViewState {
     pub selected_paths: HashSet<String>,
     pub is_scanning: bool,
     pub has_scanned: bool,
+    /// Candidates the last search left out because they changed (replaced, renamed, deleted,
+    /// turned into a non-regular file or modified while read) or could not be read.
+    pub skipped_changed: usize,
+    pub skipped_unreadable: usize,
 }
 
 impl Default for DuplicateFinderViewState {
@@ -37,6 +41,8 @@ impl Default for DuplicateFinderViewState {
             selected_paths: HashSet::new(),
             is_scanning: false,
             has_scanned: false,
+            skipped_changed: 0,
+            skipped_unreadable: 0,
         }
     }
 }
@@ -177,10 +183,33 @@ pub fn render_duplicates_view(
         ui.add_space(space::SM);
     }
 
+    if !state.is_scanning && state.skipped_changed + state.skipped_unreadable > 0 {
+        // The result does not cover these files; say so instead of presenting it as complete.
+        let mut parts = Vec::new();
+        if state.skipped_changed > 0 {
+            parts.push(
+                t("{count} files changed while they were compared and were left out.")
+                    .replace("{count}", &state.skipped_changed.to_string()),
+            );
+        }
+        if state.skipped_unreadable > 0 {
+            parts.push(
+                t("{count} files could not be read and were left out.")
+                    .replace("{count}", &state.skipped_unreadable.to_string()),
+            );
+        }
+        ui.label(
+            RichText::new(parts.join(" "))
+                .color(theme.warning())
+                .size(10.5),
+        );
+        ui.add_space(space::SM);
+    }
+
     let (content_rect, footer_rect) = split_footer(ui, 76.0);
     ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
         crate::layout::scroll_bar_beside_content(ui);
-        egui::ScrollArea::vertical().show(ui, |ui| {
+        egui::ScrollArea::vertical().show_viewport(ui, |ui, viewport| {
             if state.is_scanning {
                 rich_empty_state(
                     ui,
@@ -202,7 +231,33 @@ pub fn render_duplicates_view(
                     false,
                 );
             } else {
+                // Only the cards inside the visible area are laid out; the others keep their
+                // place from the height a card with as many files had when it was last drawn
+                // (paths are truncated, so the height depends on the file count only). Laying
+                // out thousands of cards every frame took 76 ms at 2 000 groups.
+                let heights_id = egui::Id::unique("tuxmaid_duplicate_card_heights");
+                let mut heights: std::collections::HashMap<usize, f32> = ui
+                    .data(|data| data.get_temp(heights_id))
+                    .unwrap_or_default();
+                let estimate = |heights: &std::collections::HashMap<usize, f32>, files: usize| {
+                    heights
+                        .get(&files)
+                        .copied()
+                        .unwrap_or(52.0 + files as f32 * 31.0)
+                };
+                let origin = ui.cursor().top();
+                let mut offset = 0.0f32;
                 for (index, group) in state.groups.iter().enumerate() {
+                    let height = estimate(&heights, group.files.len());
+                    if offset + height < viewport.top() || offset > viewport.bottom() {
+                        offset += height;
+                        continue;
+                    }
+                    let gap = origin + offset - ui.cursor().top();
+                    if gap > 0.0 {
+                        ui.add_space(gap);
+                    }
+                    let card_top = ui.cursor().top();
                     let savings = group.files.len().saturating_sub(1) as u64 * group.size;
                     card_frame(theme, 11).show(ui, |ui| {
                         ui.horizontal(|ui| {
@@ -289,7 +344,15 @@ pub fn render_duplicates_view(
                         }
                     });
                     ui.add_space(6.0);
+                    let drawn = ui.cursor().top() - card_top;
+                    heights.insert(group.files.len(), drawn);
+                    offset += drawn;
                 }
+                let rest = origin + offset - ui.cursor().top();
+                if rest > 0.0 {
+                    ui.add_space(rest);
+                }
+                ui.data_mut(|data| data.insert_temp(heights_id, heights));
             }
         });
     });

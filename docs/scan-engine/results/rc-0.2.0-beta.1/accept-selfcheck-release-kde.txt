@@ -1,0 +1,42 @@
+vm: BUILD commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+vm: PACKAGE installed root:root 755 policy=root:root 644
+vm: PREPARED session=wayland
+vm: ACCEPT fixtures created
+vm: RESULT accept-launch ok
+vm: SCREENSHOT accept-gui
+vm: VERIFY TuxMaid acceptance state, compared with 2026-12-10T17:42:21Z
+vm: VERIFY build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+vm: VERIFY unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+vm: VERIFY unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+vm: VERIFY unchanged                    .cache/pip/http-v2/accept/1/body
+vm: VERIFY unchanged                    .cache/pip/http-v2/accept/2/body
+vm: VERIFY unchanged                    .cache/pip/http-v2/accept/3/body
+vm: VERIFY unchanged                    .cache/thumbnails/normal/accept-1.png
+vm: VERIFY unchanged                    .cache/thumbnails/normal/accept-2.png
+vm: VERIFY unchanged                    .cache/thumbnails/normal/accept-3.png
+vm: VERIFY unchanged                    .cache/thumbnails/normal/accept-4.png
+vm: VERIFY unchanged                    .cache/tuxmaid-accept-cache/part1/data.bin
+vm: VERIFY unchanged                    .cache/tuxmaid-accept-cache/part2/data.bin
+vm: VERIFY unchanged                    .cache/tuxmaid-accept-cache/part3/data.bin
+vm: VERIFY unchanged                    .config/chromium/Default/History
+vm: VERIFY unchanged                    .config/chromium/Default/Preferences
+vm: VERIFY unchanged                    Documents/accept/duplicate-copy.bin
+vm: VERIFY unchanged                    Documents/accept/duplicate.bin
+vm: VERIFY unchanged                    Documents/accept/keep-me.txt
+vm: VERIFY unchanged                    Documents/accept/large-old.bin
+vm: VERIFY unchanged                    Downloads/accept-installer.deb
+vm: VERIFY unchanged                    Pictures/keep-photo.bin
+vm: VERIFY unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+vm: VERIFY unchanged                    Projects/demo-node/package.json
+vm: VERIFY unchanged                    Projects/demo-rust/Cargo.toml
+vm: VERIFY unchanged                    Projects/demo-rust/src/main.rs
+vm: VERIFY unchanged                    Projects/demo-rust/target/debug/demo
+vm: VERIFY -- system
+vm: VERIFY hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+vm: VERIFY service tuxmaid-fixture.service: active enabled (recorded active enabled)
+vm: VERIFY package tree: 2.3.2-1
+vm: VERIFY pacman cache: 857 files (857 recorded)
+vm: RESULT accept-verify ok (every fixture as recorded, nothing else touched)
+vm: DONE
+RESULT accept-launch ok
+RESULT accept-verify ok (every fixture as recorded, nothing else touched)

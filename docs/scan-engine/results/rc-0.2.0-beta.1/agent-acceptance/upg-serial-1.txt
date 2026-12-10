@@ -1,0 +1,79 @@
+TUXMAID-VM BUILD commit=unknown package=tuxmaid_0.1.0-beta.2_amd64.deb sha256=7c447f791fece7f3a6b3f964b4edd9e02336636f2e516429773ddb2fff506378
+TUXMAID-VM PACKAGE installed root:root 755 policy=root:root 644
+TUXMAID-VM PREPARED session=wayland
+TUXMAID-VM ACCEPT fixtures created
+TUXMAID-VM OUT 0.1.0~beta.2-1
+TUXMAID-VM OUT TuxMaid acceptance state, compared with 2026-12-10T19:54:13Z
+TUXMAID-VM OUT build: commit=unknown package=tuxmaid_0.1.0-beta.2_amd64.deb sha256=7c447f791fece7f3a6b3f964b4edd9e02336636f2e516429773ddb2fff506378
+TUXMAID-VM OUT unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM OUT unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM OUT unchanged                    .cache/pip/http-v2/accept/1/body
+TUXMAID-VM OUT unchanged                    .cache/pip/http-v2/accept/2/body
+TUXMAID-VM OUT unchanged                    .cache/pip/http-v2/accept/3/body
+TUXMAID-VM OUT unchanged                    .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM OUT unchanged                    .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM OUT unchanged                    .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM OUT unchanged                    .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM OUT unchanged                    .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM OUT unchanged                    .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM OUT unchanged                    .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM OUT unchanged                    .config/chromium/Default/History
+TUXMAID-VM OUT unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM OUT unchanged                    Documents/accept/duplicate-copy.bin
+TUXMAID-VM OUT unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM OUT unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM OUT unchanged                    Documents/accept/large-old.bin
+TUXMAID-VM OUT unchanged                    Downloads/accept-installer.deb
+TUXMAID-VM OUT unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM OUT unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM OUT unchanged                    Projects/demo-node/package.json
+TUXMAID-VM OUT unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM OUT unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM OUT unchanged                    Projects/demo-rust/target/debug/demo
+TUXMAID-VM OUT -- system
+TUXMAID-VM OUT hosts: aa4ea922e4f2a1277b5aac898f5af3dc4a2f301213c37290506e6add79d89c11 (recorded aa4ea922e4f2a1277b5aac898f5af3dc4a2f301213c37290506e6add79d89c11)
+TUXMAID-VM OUT service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM OUT package tuxmaid-vm-leaf: 1.0 install ok installed
+TUXMAID-VM OUT package tuxmaid-vm-dependent: 1.0 install ok installed
+TUXMAID-VM OUT apt cache: 971 .deb files (971 recorded)
+TUXMAID-VM OUT TuxMaid acceptance state, compared with 2026-12-10T19:54:13Z
+TUXMAID-VM OUT build: commit=unknown package=tuxmaid_0.1.0-beta.2_amd64.deb sha256=7c447f791fece7f3a6b3f964b4edd9e02336636f2e516429773ddb2fff506378
+TUXMAID-VM OUT unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM OUT unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM OUT unchanged                    .cache/pip/http-v2/accept/1/body
+TUXMAID-VM OUT unchanged                    .cache/pip/http-v2/accept/2/body
+TUXMAID-VM OUT unchanged                    .cache/pip/http-v2/accept/3/body
+TUXMAID-VM OUT unchanged                    .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM OUT unchanged                    .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM OUT unchanged                    .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM OUT unchanged                    .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM OUT unchanged                    .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM OUT unchanged                    .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM OUT unchanged                    .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM OUT unchanged                    .config/chromium/Default/History
+TUXMAID-VM OUT unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM OUT in Trash (identical)         Documents/accept/duplicate-copy.bin
+TUXMAID-VM OUT unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM OUT unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM OUT unchanged                    Documents/accept/large-old.bin
+TUXMAID-VM OUT unchanged                    Downloads/accept-installer.deb
+TUXMAID-VM OUT unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM OUT unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM OUT unchanged                    Projects/demo-node/package.json
+TUXMAID-VM OUT unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM OUT unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM OUT unchanged                    Projects/demo-rust/target/debug/demo
+TUXMAID-VM OUT -- system
+TUXMAID-VM OUT hosts: aa4ea922e4f2a1277b5aac898f5af3dc4a2f301213c37290506e6add79d89c11 (recorded aa4ea922e4f2a1277b5aac898f5af3dc4a2f301213c37290506e6add79d89c11)
+TUXMAID-VM OUT service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM OUT package tuxmaid-vm-leaf: 1.0 install ok installed
+TUXMAID-VM OUT package tuxmaid-vm-dependent: 1.0 install ok installed
+TUXMAID-VM OUT apt cache: 1035 .deb files (971 recorded)
+TUXMAID-VM OUT b8c1856c7654f1bb98be1ebb549763a3f58df61cb1120a67bbe1f371dfe71e6a  /home/tester/Documents/accept/duplicate.bin
+TUXMAID-VM OUT b8c1856c7654f1bb98be1ebb549763a3f58df61cb1120a67bbe1f371dfe71e6a  /home/tester/.local/share/Trash/files/duplicate-copy.bin
+TUXMAID-VM OUT 532b727fee7c1d000c0af8d3f3bb204992189de34e067ae0c3b3679975447ce1  /home/tester/.config/tuxmaid/settings.json
+TUXMAID-VM OUT 4107a8889aef9cea089a2c8356c07a77b350d86ccb60f704ea0a596f59459b2b  /home/tester/.local/state/tuxmaid/operations.jsonl
+TUXMAID-VM OUT {
+TUXMAID-VM OUT   "language": "tr",
+TUXMAID-VM OUT   "theme": "light"
+TUXMAID-VM OUT }         Stopping [0;1;39msession-1.scope[0m - Session 1 of User tester...

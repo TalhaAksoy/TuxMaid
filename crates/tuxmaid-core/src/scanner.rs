@@ -36,7 +36,7 @@ use crate::models::{
     CleanupAction, CleanupCategory, CleanupItem, CleanupProfile, RiskLevel, ScanResult,
 };
 use crate::safety::{dirs_home, PathSafety};
-use crate::system::{human_bytes, size_of};
+use crate::system::human_bytes;
 
 const MIN_CACHE_BYTES: u64 = 1024;
 
@@ -220,7 +220,7 @@ impl Scanner {
                         {
                             continue;
                         }
-                        let bytes = size_of(&path, cancellation);
+                        let bytes = crate::system::size_of_for_scan(&path, cancellation);
                         if bytes > MIN_CACHE_BYTES {
                             items.push(CleanupItem::new(
                                 CleanupCategory::UserCaches,
@@ -249,7 +249,7 @@ impl Scanner {
                 && meta.uid() == uid
                 && !self.config.is_protected(&thumbnails).unwrap_or(true)
             {
-                let bytes = size_of(&thumbnails, cancellation);
+                let bytes = crate::system::size_of_for_scan(&thumbnails, cancellation);
                 if bytes > MIN_CACHE_BYTES {
                     items.push(CleanupItem::new(
                         CleanupCategory::Thumbnails,
@@ -280,7 +280,7 @@ impl Scanner {
             if self.config.is_protected(&path).unwrap_or(true) {
                 continue;
             }
-            let bytes = size_of(&path, cancellation);
+            let bytes = crate::system::size_of_for_scan(&path, cancellation);
             if bytes > MIN_CACHE_BYTES {
                 items.push(CleanupItem::new(
                     CleanupCategory::PackageManagers,
@@ -345,7 +345,7 @@ impl Scanner {
             if let Some(files) = crate::trash::home_trash_root().map(|root| root.join("files")) {
                 if let Ok(meta) = fs::symlink_metadata(&files) {
                     if meta.is_dir() && !meta.file_type().is_symlink() && meta.uid() == uid {
-                        let bytes = size_of(&files, cancellation);
+                        let bytes = crate::system::size_of_for_scan(&files, cancellation);
                         if bytes > 0 && !self.config.is_protected(&files).unwrap_or(true) {
                             items.push(CleanupItem::new(
                                 CleanupCategory::Trash,
@@ -403,7 +403,7 @@ impl Scanner {
                     {
                         continue;
                     }
-                    let bytes = size_of(&path, cancellation);
+                    let bytes = crate::system::size_of_for_scan(&path, cancellation);
                     if bytes > 1024 * 1024 {
                         items.push(CleanupItem::new(
                             CleanupCategory::Temporary,
@@ -528,7 +528,7 @@ fn system_package_cache_note() -> Option<String> {
     ] {
         let path = Path::new(path);
         if path.is_dir() {
-            let bytes = size_of(path, None);
+            let bytes = crate::system::size_of_for_scan(path, None);
             if bytes > 0 {
                 return Some(format!(
                     "System package cache ({manager}): {} at {} — clean it from Packages, which uses {manager} with administrator authorization.",

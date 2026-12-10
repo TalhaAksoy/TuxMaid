@@ -1,3 +1,11 @@
+tuxmaid (0.2.0~beta.1-1) unstable; urgency=low
+
+  * Native parallel scanning engine for seven modules (adaptive worker
+    policy, sequential fallback); safer duplicate hashing. Not a published
+    release.
+
+ -- DevOpen.io <contact@devopen.io>  Thu, 10 Dec 2026 12:00:00 +0000
+
 tuxmaid (0.1.0~beta.2-1) unstable; urgency=low
 
   * Second beta candidate: fixes from the first acceptance pass; not a

@@ -1,0 +1,155 @@
+commit b69c1e6
+== ubuntu:24.04
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25) | ldd (Ubuntu GLIBC 2.39-0ubuntu8.13) 2.39
+tests passed=639 failed=0 ignored=37
+SKIPPED flatpak: not installed here
+SKIPPED snap: not installed here
+.dpkg: 164 packages, 33 essential, 0 orphans, installed 407632896 bytes, cache Some(0) at Some("/var/cache/apt/archives")
+.dpkg: libc6 required by 130 packages; bash depends on ["base-files", "debianutils", "libc6", "libtinfo6"]
+.dpkg: apt-get -s dist-upgrade lists 2 updates; metadata from Some(SystemTime { tv_sec: 1796907374, tv_nsec: 259219415 }); notes []
+host checks passed=4 failed=0 skipped=2
+-- removal of libncursesw6 (needed by nano) must be refused
+{"ok":false,"message":"dpkg: dependency problems prevent removal of libncursesw6:amd64:
+ procps depends on libncursesw6 (>= 6).
+ nano depends on libncursesw6 (>= 6).
+dpkg: error processing package libncursesw6:amd64 (--remove):
+ dependency problems - not removing
+ libncursesw6:amd64"}
+-- removal of nano alone
+{"ok":true,"message":"dpkg removed nano","removed":["nano"]}
+{"ok":false,"message":"APT repositories are read-only in TuxMaid; change them in the distribution's own tool"}
+ok: APT repositories are read-only
+root checks passed (dpkg)
+-- ubuntu:24.04: build, tests and package inventory passed
+== ubuntu:22.04
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25) | ldd (Ubuntu GLIBC 2.35-0ubuntu3.18) 2.35
+tests passed=639 failed=0 ignored=37
+SKIPPED flatpak: not installed here
+SKIPPED snap: not installed here
+.dpkg: 160 packages, 33 essential, 0 orphans, installed 370661376 bytes, cache Some(0) at Some("/var/cache/apt/archives")
+.dpkg: libc6 required by 127 packages; bash depends on ["base-files", "debianutils", "libc6", "libtinfo6"]
+.dpkg: apt-get -s dist-upgrade lists 13 updates; metadata from Some(SystemTime { tv_sec: 1796907613, tv_nsec: 346654049 }); notes []
+host checks passed=4 failed=0 skipped=2
+-- removal of libncursesw6 (needed by nano) must be refused
+{"ok":false,"message":"dpkg: dependency problems prevent removal of libncursesw6:amd64:
+ procps depends on libncursesw6 (>= 6).
+ nano depends on libncursesw6 (>= 6).
+dpkg: error processing package libncursesw6:amd64 (--remove):
+ dependency problems - not removing
+ libncursesw6:amd64"}
+-- removal of nano alone
+{"ok":true,"message":"dpkg removed nano","removed":["nano"]}
+{"ok":false,"message":"APT repositories are read-only in TuxMaid; change them in the distribution's own tool"}
+ok: APT repositories are read-only
+root checks passed (dpkg)
+-- ubuntu:22.04: build, tests and package inventory passed
+== debian:12
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25) | ldd (Debian GLIBC 2.36-9+deb12u15) 2.36
+tests passed=639 failed=0 ignored=37
+SKIPPED flatpak: not installed here
+SKIPPED snap: not installed here
+.dpkg: 159 packages, 32 essential, 0 orphans, installed 452820992 bytes, cache Some(0) at Some("/var/cache/apt/archives")
+.dpkg: libc6 required by 128 packages; bash depends on ["base-files", "debianutils", "libc6", "libtinfo6"]
+.dpkg: apt-get -s dist-upgrade lists 6 updates; metadata from Some(SystemTime { tv_sec: 1796907863, tv_nsec: 933515580 }); notes []
+host checks passed=4 failed=0 skipped=2
+-- removal of libncursesw6 (needed by nano) must be refused
+{"ok":false,"message":"dpkg: dependency problems prevent removal of libncursesw6:amd64:
+ procps depends on libncursesw6 (>= 6).
+ nano depends on libncursesw6 (>= 6).
+dpkg: error processing package libncursesw6:amd64 (--remove):
+ dependency problems - not removing
+ libncursesw6:amd64"}
+-- removal of nano alone
+{"ok":true,"message":"dpkg removed nano","removed":["nano"]}
+{"ok":false,"message":"APT repositories are read-only in TuxMaid; change them in the distribution's own tool"}
+ok: APT repositories are read-only
+root checks passed (dpkg)
+-- debian:12: build, tests and package inventory passed
+== fedora:latest
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25) | ldd (GNU libc) 2.44
+tests passed=639 failed=0 ignored=37
+SKIPPED flatpak: not installed here
+SKIPPED snap: not installed here
+.rpm: 168 packages, 8 essential, 0 orphans, installed 414566147 bytes, cache Some(93929472) at Some("/var/cache/libdnf5")
+.rpm: glibc required by 141 packages; bash depends on ["filesystem", "glibc", "ncurses-libs"]
+.rpm: dnf5 check-upgrade lists 32 updates; metadata from Some(SystemTime { tv_sec: 1796908225, tv_nsec: 749579717 }); notes []
+host checks passed=4 failed=0 skipped=2
+-- removal of ncurses-libs (needed by nano) must be refused
+{"ok":false,"message":"error: Failed dependencies:\n\tlibncursesw.so.6()(64bit) is needed by (installed) util-linux-2.42.4-1.fc45.x86_64\n\tlibncursesw.so.6()(64bit) is needed by (installed) procps-ng-4.0.6-2.fc45.x86_64\n\tlibncursesw.so.6()(64bit) is needed by (installed) nano-9.2-1.fc45.x86_64\n\tlibtinfo.so.6()(64bit) is needed by (installed) bash-5.3.15-2.fc45.x86_64\n\tlibtinfo.so.6()(64bit) is needed by (installed) readline-8.3-6.fc45.x86_64\n\tlibtinfo.so.6()(64bit) is needed by (installed) vim-minimal-2:9.2.1202-1.fc45.x86_64\n\tlibtinfo.so.6()(64bit) is needed by (installed) util-linux-core-2.42.4-1.fc45.x86_64\n\tlibtinfo.so.6()(64bit) is needed by (installed) util-linux-2.42.4-1.fc45.x86_64\n\tlibtinfo.so.6()(64bit) is needed by (installed) procps-ng-4.0.6-2.fc45.x86_64\n\tlibtinfo.so.6()(64bit) is needed by (installed) nano-9.2-1.fc45.x86_64"}
+-- removal of nano alone
+{"ok":true,"message":"rpm removed nano","removed":["nano"]}
+{"ok":false,"message":"signature checking is off for repository tuxmaid-unsigned; TuxMaid never enables such a repository"}
+ok: unsigned repository is never enabled
+{"ok":true,"message":"repository tuxmaid-signed enabled"}
+ok: fixture repository enabled
+{"ok":false,"message":"repository tuxmaid-signed changed since it was reviewed; nothing was changed"}
+ok: stale request (already enabled) refused
+{"ok":true,"message":"repository tuxmaid-signed disabled","backup":"/var/lib/tuxmaid/backups/repositories-1796908592.bak"}
+ok: fixture repository disabled again, with a backup
+{"ok":true,"message":"repository updates-testing enabled","backup":"/var/lib/tuxmaid/backups/repositories-1796908592-1.bak"}
+ok: distribution repository updates-testing enabled
+{"ok":true,"message":"repository updates-testing disabled","backup":"/var/lib/tuxmaid/backups/repositories-1796908592-2.bak"}
+ok: updates-testing disabled again
+{"ok":false,"message":"repository no-such-repo no longer exists; nothing was changed"}
+ok: unknown repository refused
+{"ok":false,"message":"\"tuxmaid-*\" is not a repository ID TuxMaid will pass on"}
+ok: glob ID refused
+{"ok":false,"message":"signature checking is off for repository tuxmaid-no; TuxMaid never enables such a repository"}
+ok: gpgcheck=no is never enabled
+{"ok":false,"message":"DNF does not report package signature checking as on for repository tuxmaid-signed (pkg_gpgcheck = 0); TuxMaid never enables such a repository"}
+ok: signature check turned off by an override is never enabled
+root checks passed (rpm)
+-- fedora:latest: build, tests and package inventory passed
+== opensuse/tumbleweed
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25) | ldd (GNU libc) 2.44
+tests passed=639 failed=0 ignored=37
+SKIPPED flatpak: not installed here
+SKIPPED snap: not installed here
+.rpm: 153 packages, 7 essential, 0 orphans, installed 438371227 bytes, cache Some(0) at Some("/var/cache/zypp/packages")
+.rpm: glibc required by 115 packages; bash depends on ["glibc", "libreadline8"]
+.rpm: zypper list-updates lists 86 updates; metadata from Some(SystemTime { tv_sec: 1796908727, tv_nsec: 303689685 }); notes []
+host checks passed=4 failed=0 skipped=2
+-- removal of libncurses6 (needed by nano) must be refused
+{"ok":false,"message":"error: Failed dependencies:\n\tlibncursesw.so.6()(64bit) is needed by (installed) pinentry-1.3.3-1.2.x86_64\n\tlibncursesw.so.6()(64bit) is needed by (installed) procps-4.0.7-2.2.x86_64\n\tlibncursesw.so.6()(64bit) is needed by (installed) util-linux-2.42.4-2.2.x86_64\n\tlibncursesw.so.6()(64bit) is needed by (installed) nano-9.3-1.2.x86_64\n\tlibncursesw.so.6(NCURSESTW6_5.7.20081102)(64bit) is needed by (installed) pinentry-1.3.3-1.2.x86_64\n\tlibncursesw.so.6(NCURSESTW6_5.7.20081102)(64bit) is needed by (installed) procps-4.0.7-2.2.x86_64\n\tlibncursesw.so.6(NCURSESTW6_5.7.20081102)(64bit) is needed by (installed) util-linux-2.42.4-2.2.x86_64\n\tlibncursesw.so.6(NCURSESTW6_5.7.20081102)(64bit) is needed by (installed) nano-9.3-1.2.x86_64\n\tlibncursesw.so.6(NCURSESTW6_6.1.20171230)(64bit) is needed by (installed) procps-4.0.7-2.2.x86_64\n\tlibticw.so.6()(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibticw.so.6(NCURSES6_TIC_5.0.19991023)(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibticw.so.6(NCURSES6_TIC_5.1.20000708)(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibticw.so.6(NCURSES6_TIC_5.5.20051010)(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibticw.so.6(NCURSES6_TIC_5.9.20150530)(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibticw.so.6(NCURSES6_TIC_6.1.20171230)(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibtinfo.so.6()(64bit) is needed by (installed) terminfo-base-6.6.20261128-119.1.x86_64\n\tlibtinfo.so.6()(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibtinfo.so.6()(64bit) is needed by (installed) libreadline8-8.3.6-3.1.x86_64\n\tlibtinfo.so.6()(64bit) is needed by (installed) pinentry-1.3.3-1.2.x86_64\n\tlibtinfo.so.6()(64bit) is needed by (installed) procps-4.0.7-2.2.x86_64\n\tlibtinfo.so.6()(64bit) is needed by (installed) util-linux-2.42.4-2.2.x86_64\n\tlibtinfo.so.6()(64bit) is needed by (installed) nano-9.3-1.2.x86_64\n\tlibtinfo.so.6(NCURSES6_TIC_6.1.20171230)(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.0.19991023)(64bit) is needed by (installed) terminfo-base-6.6.20261128-119.1.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.0.19991023)(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.0.19991023)(64bit) is needed by (installed) libreadline8-8.3.6-3.1.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.0.19991023)(64bit) is needed by (installed) pinentry-1.3.3-1.2.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.0.19991023)(64bit) is needed by (installed) procps-4.0.7-2.2.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.0.19991023)(64bit) is needed by (installed) util-linux-2.42.4-2.2.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.0.19991023)(64bit) is needed by (installed) nano-9.3-1.2.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.1.20000708)(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.2.20001021)(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.3.20021019)(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.4.20040208)(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.4.20040208)(64bit) is needed by (installed) nano-9.3-1.2.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.5.20051010)(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.6.20061217)(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.7.20081102)(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.7.20081102)(64bit) is needed by (installed) pinentry-1.3.3-1.2.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.7.20081102)(64bit) is needed by (installed) procps-4.0.7-2.2.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.7.20081102)(64bit) is needed by (installed) util-linux-2.42.4-2.2.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.7.20081102)(64bit) is needed by (installed) nano-9.3-1.2.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_5.9.20150530)(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_6.1.20171230)(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64\n\tlibtinfo.so.6(NCURSES6_TINFO_6.2.20211010)(64bit) is needed by (installed) ncurses-utils-6.6.20261128-119.1.x86_64"}
+-- removal of nano alone
+{"ok":true,"message":"rpm removed nano","removed":["nano"]}
+{"ok":false,"message":"signature checking is off for repository tuxmaid-unsigned; TuxMaid never enables such a repository"}
+ok: unsigned repository is never enabled
+{"ok":true,"message":"repository tuxmaid-signed enabled","backup":"/var/lib/tuxmaid/backups/repositories-1796909155.bak"}
+ok: fixture repository enabled
+{"ok":false,"message":"repository tuxmaid-signed changed since it was reviewed; nothing was changed"}
+ok: stale request (already enabled) refused
+{"ok":true,"message":"repository tuxmaid-signed disabled","backup":"/var/lib/tuxmaid/backups/repositories-1796909155-1.bak"}
+ok: fixture repository disabled again, with a backup
+{"ok":false,"message":"repository no-such-repo no longer exists; nothing was changed"}
+ok: unknown repository refused
+{"ok":false,"message":"\"1\" is not a repository ID TuxMaid will pass on"}
+ok: repository number refused
+{"ok":false,"message":"\"+1\" is not a repository ID TuxMaid will pass on"}
+ok: +N position refused
+{"ok":false,"message":"another repository is also called \"tuxmaid-vendor\"; Zypper could change that one, so nothing was changed"}
+ok: alias shared with another repository's name refused
+root checks passed (rpm)
+-- opensuse/tumbleweed: build, tests and package inventory passed
+== opensuse/leap:15.6
+-- opensuse/leap:15.6: FAILED
+== archlinux:latest
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25) | ldd (GNU libc) 2.44
+tests passed=639 failed=0 ignored=37
+SKIPPED flatpak: not installed here
+SKIPPED snap: not installed here
+.pacman: 140 packages, 28 essential, 0 orphans, installed 778220900 bytes, cache Some(63234048) at Some("/var/cache/pacman/pkg")
+.pacman: glibc required by 114 packages; bash depends on ["readline", "libreadline.so", "glibc", "ncurses"]
+.pacman: pacman -Qu lists 16 updates; metadata from Some(SystemTime { tv_sec: 1796913133, tv_nsec: 0 }); notes []
+host checks passed=4 failed=0 skipped=2
+-- removal of ncurses (needed by nano) must be refused
+{"ok":false,"message":"failed to prepare transaction (could not satisfy dependencies)\n:: removing ncurses breaks dependency 'ncurses' required by bash\n:: removing ncurses breaks dependency 'ncurses' required by gettext\n:: removing ncurses breaks dependency 'ncurses' required by nano\n:: removing ncurses breaks dependency 'ncurses' required by pinentry\n:: removing ncurses breaks dependency 'libncursesw.so=6-64' required by pinentry\n:: removing ncurses breaks dependency 'ncurses' required by procps-ng\n:: removing ncurses breaks dependency 'libncursesw.so=6-64' required by procps-ng\n:: removing ncurses breaks dependency 'ncurses' required by psmisc\n:: removing ncurses breaks dependency 'libncursesw.so=6-64' required by readline\n:: removing ncurses breaks dependency 'ncurses' required by readline\n:: removing ncurses breaks dependency 'ncurses' required by util-linux\n:: removing ncurses breaks dependency 'libncursesw.so=6-64' required by util-linux"}
+-- removal of nano alone
+{"ok":true,"message":"pacman removed nano","removed":["nano"]}
+{"ok":false,"message":"pacman repositories are read-only in TuxMaid; change them in the distribution's own tool"}
+ok: pacman repositories are read-only
+{"ok":false,"message":"the package manager is configured with the cache directories [\"/var/cache/pacman/pkg/\", \"/srv/extra-cache/\"]; TuxMaid only cleans /var/cache/pacman/pkg when it is the only one"}
+ok: pacman with two cache directories is not cleaned
+root checks passed (pacman)
+-- archlinux:latest: build, tests and package inventory passed
+exit 1

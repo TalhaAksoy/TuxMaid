@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use crate::cancellation::CancellationToken;
 use crate::cleaner::Cleaner;
 use crate::safety::dirs_home;
-use crate::system::size_of;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -206,6 +205,16 @@ fn base_dir(base: Base) -> Option<PathBuf> {
 
 impl DeveloperStorageCenter {
     pub fn scan_storage(cancellation: Option<&CancellationToken>) -> Vec<DeveloperSection> {
+        Self::sections_measured_by(cancellation, crate::system::size_of_for_scan)
+    }
+
+    /// The sections, each measured by `measure`: the scan's estimate (`size_of_for_scan`, which
+    /// may use the engine) for the page, the plain sequential `size_of` when an operation
+    /// revalidates a reviewed section — an operation never waits for scan workers.
+    fn sections_measured_by(
+        cancellation: Option<&CancellationToken>,
+        measure: fn(&Path, Option<&CancellationToken>) -> u64,
+    ) -> Vec<DeveloperSection> {
         let mut sections = Vec::new();
         for spec in SECTIONS {
             if cancellation.is_some_and(CancellationToken::is_cancelled) {
@@ -221,7 +230,7 @@ impl DeveloperStorageCenter {
             if meta.file_type().is_symlink() || !meta.is_dir() {
                 continue;
             }
-            let bytes = size_of(&path, cancellation);
+            let bytes = measure(&path, cancellation);
             sections.push(DeveloperSection {
                 name: spec.name.into(),
                 path: Some(path.to_string_lossy().to_string()),
@@ -272,7 +281,7 @@ impl DeveloperStorageCenter {
         // A section is only executable if it is still the exact, currently discovered
         // cache belonging to the owning tool. This prevents a stale or forged section
         // from turning an arbitrary home directory into a recursive cleanup target.
-        let current = Self::scan_storage(None)
+        let current = Self::sections_measured_by(None, crate::system::size_of)
             .into_iter()
             .find(|candidate| {
                 candidate.name == section.name

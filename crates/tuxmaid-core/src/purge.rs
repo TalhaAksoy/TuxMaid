@@ -278,7 +278,7 @@ impl ProjectPurgeManager {
         // The measurement below walks the whole artifact tree; report what is being measured
         // first so a large artifact does not look like a frozen scan.
         progress(scanned, &path.to_string_lossy(), PurgePhase::Measuring);
-        let bytes = size_of(path, cancellation);
+        let bytes = crate::system::size_of_for_scan(path, cancellation);
         // Measurement is over, so return the strip to the walk even when the next 200-folder
         // discovery sample is far away; otherwise the measured artifact stays on screen as if it
         // were still being sized.

@@ -803,6 +803,7 @@ fn a_listing_keeps_zero_pending_and_unavailable_directories_navigable() {
             entry("File.bin", 10, false, MeasurementState::Complete),
         ],
         issues: vec![format!("{HOME}/Closed: Permission denied")],
+        notes: Vec::new(),
         observed: Vec::new(),
         complete: false,
     });
@@ -901,6 +902,7 @@ fn a_cached_zero_directory_is_reused_so_opening_it_never_needs_another_walk() {
         anchor: Default::default(),
         entries: vec![entry("Nested", 0, true, MeasurementState::Complete)],
         issues: Vec::new(),
+        notes: Vec::new(),
         observed: Vec::new(),
         complete: true,
     });

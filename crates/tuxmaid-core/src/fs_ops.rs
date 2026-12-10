@@ -231,6 +231,8 @@ pub struct AnchoredDirectory {
     guard: DirFdGuard,
     device: u64,
     inode: u64,
+    /// The mount the directory is reached through (`statx` mount id of the descriptor).
+    mount: u64,
 }
 
 /// What one entry of an [`AnchoredDirectory`] is, without following a final symbolic link.
@@ -253,6 +255,14 @@ pub struct AnchoredEntry {
     pub inode: u64,
     /// Allocated bytes when the filesystem reports them, otherwise the entry length.
     pub bytes: u64,
+    /// The number of names the inode has (`st_nlink`).
+    pub links: u64,
+    /// The entry's length in bytes (`st_size`), which is not what it occupies on disk.
+    pub length: u64,
+    /// The owner's user id.
+    pub owner: u32,
+    /// Last modification time, seconds and nanoseconds since the epoch.
+    pub modified: (i64, i64),
 }
 
 /// Metadata of one name or one open descriptor, reduced to the identity a caller checks.
@@ -382,6 +392,81 @@ fn cancelled_enumeration() -> io::Error {
     io::Error::new(io::ErrorKind::Interrupted, "operation cancelled")
 }
 
+/// What `readdir` says an entry is, before any lookup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryTypeHint {
+    Directory,
+    File,
+    Symlink,
+    Other,
+    /// `DT_UNKNOWN`: the filesystem does not say; the entry has to be looked up.
+    Unknown,
+}
+
+/// Decode the `linux_dirent64` records `getdents64` wrote: `d_ino` (8 bytes), `d_off` (8),
+/// `d_reclen` (2), `d_type` (1), then the NUL-terminated name. Every length is checked against the
+/// bytes actually returned; a malformed record is an error, never a guess.
+fn parse_dirents(bytes: &[u8], names: &mut Vec<(OsString, EntryTypeHint)>) -> io::Result<()> {
+    const NAME_OFFSET: usize = 19;
+    let malformed = || io::Error::new(io::ErrorKind::InvalidData, "malformed directory record");
+    let mut at = 0;
+    while at < bytes.len() {
+        let header = bytes.get(at..at + NAME_OFFSET).ok_or_else(malformed)?;
+        let record_length = u16::from_ne_bytes([header[16], header[17]]) as usize;
+        if record_length < NAME_OFFSET + 1 {
+            return Err(malformed());
+        }
+        let record = bytes.get(at..at + record_length).ok_or_else(malformed)?;
+        let name_field = &record[NAME_OFFSET..];
+        let end = name_field
+            .iter()
+            .position(|byte| *byte == 0)
+            .ok_or_else(malformed)?;
+        let name = &name_field[..end];
+        if name != b"." && name != b".." {
+            let hint = match record[18] {
+                libc::DT_DIR => EntryTypeHint::Directory,
+                libc::DT_REG => EntryTypeHint::File,
+                libc::DT_LNK => EntryTypeHint::Symlink,
+                libc::DT_UNKNOWN => EntryTypeHint::Unknown,
+                _ => EntryTypeHint::Other,
+            };
+            names.push((OsString::from_vec(name.to_vec()), hint));
+        }
+        at += record_length;
+    }
+    Ok(())
+}
+
+/// [`next_entry_name`] with the entry's `d_type`.
+fn next_typed_entry(stream: *mut libc::DIR) -> io::Result<Option<(Vec<u8>, EntryTypeHint)>> {
+    clear_errno();
+    let entry = unsafe { libc::readdir(stream) };
+    if entry.is_null() {
+        let errno = read_errno();
+        if errno == 0 {
+            return Ok(None);
+        }
+        return Err(io::Error::from_raw_os_error(errno));
+    }
+    // SAFETY: `entry` is the non-null record `readdir` just returned for this stream; it stays
+    // valid until the next `readdir` or `closedir` on the stream, and both fields are read here.
+    let (name, d_type) = unsafe {
+        (
+            CStr::from_ptr((*entry).d_name.as_ptr()).to_bytes().to_vec(),
+            (*entry).d_type,
+        )
+    };
+    let hint = match d_type {
+        libc::DT_DIR => EntryTypeHint::Directory,
+        libc::DT_REG => EntryTypeHint::File,
+        libc::DT_LNK => EntryTypeHint::Symlink,
+        libc::DT_UNKNOWN => EntryTypeHint::Unknown,
+        _ => EntryTypeHint::Other,
+    };
+    Ok(Some((name, hint)))
+}
+
 fn next_entry_name(stream: *mut libc::DIR) -> io::Result<Option<Vec<u8>>> {
     clear_errno();
     let entry = unsafe { libc::readdir(stream) };
@@ -415,6 +500,7 @@ impl AnchoredDirectory {
             guard,
             device: identity.device,
             inode: identity.inode,
+            mount: identity.mount,
         })
     }
 
@@ -426,6 +512,12 @@ impl AnchoredDirectory {
     /// Inode of the directory this descriptor names.
     pub fn inode(&self) -> u64 {
         self.inode
+    }
+
+    /// The kernel's id of the mount this directory is reached through. A bind mount of the same
+    /// filesystem keeps the device number but has its own mount id.
+    pub fn mount_id(&self) -> u64 {
+        self.mount
     }
 
     /// The names in this directory, in the order the filesystem reports them.
@@ -481,6 +573,133 @@ impl AnchoredDirectory {
         Ok(names)
     }
 
+    /// The names in this directory with the type `readdir` reports for each (`d_type`), stopping
+    /// cooperatively when `cancellation` is set.
+    ///
+    /// The type is a hint the caller may use to skip a lookup it does not need: a directory is
+    /// still opened with `O_NOFOLLOW | O_DIRECTORY` and its identity read from the descriptor, so a
+    /// hint that went stale between `readdir` and `openat` is refused by the kernel, not trusted.
+    /// [`EntryTypeHint::Unknown`] (`DT_UNKNOWN`, which some filesystems always report) means the
+    /// caller has to look the entry up. Same failure rules as [`Self::entry_names_cancellable`].
+    pub fn typed_entry_names_cancellable(
+        &self,
+        cancellation: Option<&CancellationToken>,
+    ) -> io::Result<Vec<(OsString, EntryTypeHint)>> {
+        if cancellation.is_some_and(CancellationToken::is_cancelled) {
+            return Err(cancelled_enumeration());
+        }
+        let duplicate = duplicate_for_stream(self.guard.fd())?;
+        // From here on `duplicate` belongs to the stream, so only `closedir` may release it.
+        let stream = unsafe { libc::fdopendir(duplicate) };
+        if stream.is_null() {
+            let error = io::Error::last_os_error();
+            unsafe {
+                libc::close(duplicate);
+            }
+            return Err(error);
+        }
+        let stream = DirStreamGuard(stream);
+
+        let mut names = Vec::new();
+        while let Some((bytes, kind)) = next_typed_entry(stream.0)? {
+            if cancellation.is_some_and(CancellationToken::is_cancelled) {
+                return Err(cancelled_enumeration());
+            }
+            if bytes == b"." || bytes == b".." {
+                continue;
+            }
+            names.push((OsString::from_vec(bytes), kind));
+        }
+        Ok(names)
+    }
+
+    /// [`Self::typed_entry_names_cancellable`] read straight from this descriptor with
+    /// `getdents64`, without the `dup` + `fdopendir` + `closedir` a directory stream costs.
+    ///
+    /// It reads from the descriptor's current position, so it is only for a descriptor that was
+    /// just opened and is enumerated once (the parallel walk opens every directory it reads).
+    /// A failure part-way through is an error, never a short list.
+    pub fn read_fresh_typed_entries(
+        &self,
+        cancellation: Option<&CancellationToken>,
+    ) -> io::Result<Vec<(OsString, EntryTypeHint)>> {
+        let mut names = Vec::new();
+        // u64 elements keep the buffer 8-byte aligned, as getdents64 records are.
+        let mut buffer = vec![0u64; 4096];
+        loop {
+            if cancellation.is_some_and(CancellationToken::is_cancelled) {
+                return Err(cancelled_enumeration());
+            }
+            let length = buffer.len() * std::mem::size_of::<u64>();
+            // SAFETY: the pointer and length describe `buffer`, which outlives the call; the
+            // kernel writes at most `length` bytes and returns how many it wrote.
+            let read = unsafe {
+                libc::syscall(
+                    libc::SYS_getdents64,
+                    self.guard.fd(),
+                    buffer.as_mut_ptr(),
+                    length,
+                )
+            };
+            if read < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            if read == 0 {
+                return Ok(names);
+            }
+            // SAFETY: the kernel initialized the first `read` bytes of the u64 buffer; viewing
+            // them as bytes is valid for any bit pattern.
+            let bytes =
+                unsafe { std::slice::from_raw_parts(buffer.as_ptr().cast::<u8>(), read as usize) };
+            parse_dirents(bytes, &mut names)?;
+        }
+    }
+
+    /// Move this descriptor's read position back to its first name (`lseek` to 0).
+    pub fn rewind(&self) -> io::Result<()> {
+        // SAFETY: lseek on a descriptor this value owns.
+        if unsafe { libc::lseek(self.guard.fd(), 0, libc::SEEK_SET) } < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    /// One `getdents64` read from this freshly opened descriptor into `buffer`, its names (and
+    /// `readdir` types) decoded into `chunk` (cleared first). `Ok(false)` at the end of the
+    /// directory. Lets a walk handle a directory a bufferful at a time, so a directory with a
+    /// million names never has to be held in memory at once. Same rules as
+    /// [`Self::read_fresh_typed_entries`].
+    pub fn read_fresh_chunk(
+        &self,
+        buffer: &mut [u64],
+        chunk: &mut Vec<(OsString, EntryTypeHint)>,
+    ) -> io::Result<bool> {
+        chunk.clear();
+        let length = std::mem::size_of_val(buffer);
+        // SAFETY: the pointer and length describe `buffer`, which outlives the call; the kernel
+        // writes at most `length` bytes and returns how many it wrote.
+        let read = unsafe {
+            libc::syscall(
+                libc::SYS_getdents64,
+                self.guard.fd(),
+                buffer.as_mut_ptr(),
+                length,
+            )
+        };
+        if read < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if read == 0 {
+            return Ok(false);
+        }
+        // SAFETY: the kernel initialized the first `read` bytes of the u64 buffer; viewing them
+        // as bytes is valid for any bit pattern.
+        let bytes =
+            unsafe { std::slice::from_raw_parts(buffer.as_ptr().cast::<u8>(), read as usize) };
+        parse_dirents(bytes, chunk)?;
+        Ok(true)
+    }
+
     /// Metadata of one entry of this directory, without following a final symbolic link.
     ///
     /// `name` must be one normal path component. An empty name, `.`, `..` and any name containing
@@ -496,6 +715,10 @@ impl AnchoredDirectory {
             device: stat.st_dev as u64,
             inode: stat.st_ino as u64,
             bytes: allocated_or_length(stat.st_blocks.max(0) as u64, stat.st_size.max(0) as u64),
+            links: stat.st_nlink as u64,
+            length: stat.st_size.max(0) as u64,
+            owner: stat.st_uid,
+            modified: (stat.st_mtime, stat.st_mtime_nsec),
         })
     }
 
@@ -528,6 +751,7 @@ impl AnchoredDirectory {
             guard,
             device: identity.device,
             inode: identity.inode,
+            mount: identity.mount,
         })
     }
 }
@@ -560,6 +784,65 @@ fn c_child_name(name: &OsStr) -> io::Result<CString> {
     }
     CString::new(bytes)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "null byte in entry name"))
+}
+
+/// Open `path` for reading its content, only if it is a regular file: `lstat` first (a symlink, FIFO, socket or
+/// device is refused without being opened), then `open(O_NOFOLLOW | O_NONBLOCK | O_NOCTTY)` and
+/// `fstat`: regular, and the device and inode `lstat` saw. For a reader that verifies the opened
+/// file's identity against one it recorded earlier, this guarantees it reads that very file
+/// (whichever directories lead to it) without ever blocking on a special file.
+pub fn open_regular_file(path: &Path) -> io::Result<(std::fs::File, RegularFileState)> {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    let examined = std::fs::symlink_metadata(path)?;
+    if !examined.file_type().is_file() {
+        return Err(not_a_regular_file());
+    }
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY)
+        .open(path)?;
+    let state = regular_file_state(&file)?;
+    if (state.device, state.inode) != (examined.dev(), examined.ino()) {
+        return Err(io::Error::other(
+            "the file was replaced while it was opened",
+        ));
+    }
+    Ok((file, state))
+}
+
+/// What `fstat` says about an open regular file: its identity and what changes when its content
+/// does. Two equal states taken before and after reading mean the reader saw one version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RegularFileState {
+    pub device: u64,
+    pub inode: u64,
+    pub length: u64,
+    pub modified: (i64, i64),
+    pub changed: (i64, i64),
+}
+
+/// The [`RegularFileState`] of an open file; an error if it is not a regular file.
+pub fn regular_file_state(file: &std::fs::File) -> io::Result<RegularFileState> {
+    use std::os::fd::AsRawFd;
+    let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+    // SAFETY: fstat on a descriptor `file` owns, into a zeroed buffer.
+    if unsafe { libc::fstat(file.as_raw_fd(), &mut stat) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if stat.st_mode & libc::S_IFMT != libc::S_IFREG {
+        return Err(not_a_regular_file());
+    }
+    Ok(RegularFileState {
+        device: stat.st_dev as u64,
+        inode: stat.st_ino as u64,
+        length: stat.st_size.max(0) as u64,
+        modified: (stat.st_mtime, stat.st_mtime_nsec),
+        changed: (stat.st_ctime, stat.st_ctime_nsec),
+    })
+}
+
+fn not_a_regular_file() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, "not a regular file")
 }
 
 fn stat_at(directory: RawFd, name: &CStr) -> io::Result<libc::stat> {
@@ -2330,5 +2613,98 @@ mod reviewed_object_tests {
         let decoy = EntryIdentity::at(dir.fd(), &CString::new("decoy").unwrap()).unwrap();
         assert!(require_same_object(&reviewed, same).is_ok());
         assert!(require_same_object(&reviewed, decoy).is_err());
+    }
+}
+
+#[cfg(test)]
+mod dirent_tests {
+    use super::*;
+
+    /// One `linux_dirent64` record, padded to 8 bytes like the kernel's.
+    fn record(name: &[u8], d_type: u8) -> Vec<u8> {
+        let mut r = Vec::new();
+        r.extend_from_slice(&7u64.to_ne_bytes());
+        r.extend_from_slice(&0i64.to_ne_bytes());
+        let length = (19 + name.len() + 1).div_ceil(8) * 8;
+        r.extend_from_slice(&(length as u16).to_ne_bytes());
+        r.push(d_type);
+        r.extend_from_slice(name);
+        r.resize(length, 0);
+        r
+    }
+
+    #[test]
+    fn records_decode_with_their_types_and_exact_names() {
+        let mut bytes = record(b".", libc::DT_DIR);
+        bytes.extend(record(b"..", libc::DT_DIR));
+        bytes.extend(record(b"dir", libc::DT_DIR));
+        bytes.extend(record(b"file", libc::DT_REG));
+        bytes.extend(record(b"link", libc::DT_LNK));
+        bytes.extend(record(b"fifo", libc::DT_FIFO));
+        bytes.extend(record(b"unknown-\xff", libc::DT_UNKNOWN));
+        let mut names = Vec::new();
+        parse_dirents(&bytes, &mut names).unwrap();
+        let got: Vec<_> = names
+            .iter()
+            .map(|(n, h)| (n.as_bytes().to_vec(), *h))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (b"dir".to_vec(), EntryTypeHint::Directory),
+                (b"file".to_vec(), EntryTypeHint::File),
+                (b"link".to_vec(), EntryTypeHint::Symlink),
+                (b"fifo".to_vec(), EntryTypeHint::Other),
+                (b"unknown-\xff".to_vec(), EntryTypeHint::Unknown),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_malformed_record_is_an_error_never_a_guess() {
+        let good = record(b"name", libc::DT_REG);
+        // Cut inside the header, inside the record, a record length too small or past the end,
+        // and a name without its terminating NUL.
+        let mut too_small = good.clone();
+        too_small[16..18].copy_from_slice(&3u16.to_ne_bytes());
+        let mut too_long = good.clone();
+        too_long[16..18].copy_from_slice(&4096u16.to_ne_bytes());
+        let mut no_nul = record(b"abcde", libc::DT_REG);
+        let len = no_nul.len();
+        for byte in &mut no_nul[19..len] {
+            *byte = b'x';
+        }
+        for bad in [
+            &good[..10],
+            &good[..good.len() - 1],
+            &too_small,
+            &too_long,
+            &no_nul,
+        ] {
+            let mut names = Vec::new();
+            assert!(parse_dirents(bad, &mut names).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_fresh_descriptor_reads_every_name_of_a_large_directory() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(fixture.path()).unwrap();
+        // More names than one 32 KiB getdents64 buffer holds.
+        let count = 5000;
+        for i in 0..count {
+            std::fs::write(root.join(format!("entry-with-a-longish-name-{i:05}")), b"").unwrap();
+        }
+        std::fs::create_dir(root.join("sub")).unwrap();
+        let dir = AnchoredDirectory::open(&root).unwrap();
+        let mut fresh = dir.read_fresh_typed_entries(None).unwrap();
+        let mut streamed = AnchoredDirectory::open(&root)
+            .unwrap()
+            .typed_entry_names_cancellable(None)
+            .unwrap();
+        fresh.sort_by(|a, b| a.0.cmp(&b.0));
+        streamed.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(fresh.len(), count + 1);
+        assert_eq!(fresh, streamed);
     }
 }

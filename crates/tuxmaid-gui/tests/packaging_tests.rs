@@ -62,7 +62,7 @@ fn desktop_entry_metainfo_and_window_share_one_application_id() {
     let metainfo = read("packaging/linux/io.devopen.tuxmaid.metainfo.xml");
     assert!(metainfo.contains(&format!("<id>{APP_ID}</id>")));
     assert!(metainfo.contains(&format!("{APP_ID}.desktop")));
-    // AppStream orders "0.1.0-beta.2" after "0.1.0"; with a tilde ("0.1.0~beta.2") the
+    // AppStream orders "0.2.0-beta.1" after "0.2.0"; with a tilde ("0.2.0~beta.1") the
     // prerelease sorts first, as in Debian and RPM, so the stable release reads as an upgrade.
     let appstream_version = workspace_version().replacen('-', "~", 1);
     assert!(metainfo.contains(&format!("<release version=\"{appstream_version}\"")));

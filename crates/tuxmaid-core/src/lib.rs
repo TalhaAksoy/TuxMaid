@@ -21,6 +21,8 @@ pub mod recovery;
 pub mod reporting;
 pub mod review;
 pub mod safety;
+pub mod scan_budget;
+pub mod scan_engine;
 pub mod scan_utils;
 pub mod scanner;
 pub mod services;

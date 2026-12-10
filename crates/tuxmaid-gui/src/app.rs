@@ -108,7 +108,7 @@ enum WorkerMessage {
     },
     DuplicatesScanned(
         u64,
-        Result<Vec<tuxmaid_core::duplicates::DuplicateGroup>, String>,
+        Result<tuxmaid_core::duplicates::DuplicateSearch, String>,
     ),
     LargeFilesScanned(
         u64,
@@ -921,9 +921,10 @@ impl TuxMaidGuiApp {
             let measured = {
                 let mut pending: Vec<EntryMeasurement> = Vec::new();
                 let mut last_flush = Instant::now();
-                let result = IncrementalAnalyzer::measure_sizes(
+                let result = IncrementalAnalyzer::measure_sizes_with(
                     &listing,
                     Some(&cancellation),
+                    tuxmaid_core::analyzer::MeasureBackend::for_application(),
                     |done, current| {
                         let current = current.to_string_lossy();
                         if let Some(update) = throttle.accept(
@@ -1121,7 +1122,7 @@ impl TuxMaidGuiApp {
         let minimum = self.duplicates_state.min_size_bytes;
         self.spawn(ctx, move |tx| {
             let result = std::panic::catch_unwind(move || {
-                DuplicateFinder::find_duplicates(&paths, minimum, None, |processed, path, phase| {
+                DuplicateFinder::search(&paths, minimum, None, |processed, path, phase| {
                     // Prefix reads and full hashes each start a potentially slow I/O operation, so
                     // every callback replaces the strip instead of being sampled away.
                     scan.report(ScanProgress::new(
@@ -1408,9 +1409,11 @@ impl TuxMaidGuiApp {
                     }
                     self.duplicates_state.is_scanning = false;
                     match result {
-                        Ok(groups) => {
+                        Ok(search) => {
                             self.duplicates_state.has_scanned = true;
-                            self.duplicates_state.groups = groups;
+                            self.duplicates_state.skipped_changed = search.skipped_changed;
+                            self.duplicates_state.skipped_unreadable = search.skipped_unreadable;
+                            self.duplicates_state.groups = search.groups;
                             self.duplicates_state.selected_paths.clear();
                         }
                         Err(error) => self.set_error(error),
@@ -1909,6 +1912,12 @@ impl TuxMaidGuiApp {
                 });
             }
         }
+    }
+
+    /// Apply a Treemap action as if the canvas had returned it: the same path a click takes. Used
+    /// by the developer performance harness (`examples/treemap_perf.rs`) to drive navigation.
+    pub fn apply_treemap_action(&mut self, action: TreemapAction, ctx: &egui::Context) {
+        self.handle_treemap_action(action, ctx);
     }
 
     fn handle_treemap_action(&mut self, action: TreemapAction, ctx: &egui::Context) {

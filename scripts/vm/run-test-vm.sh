@@ -172,10 +172,20 @@ size=$(( $(du -sm "$payload" | cut -f1) * 13 / 10 + 256 ))
 truncate -s "${size}M" "$run/payload.img"
 mkfs.ext4 -q -L TUXPAYLOAD -d "$payload" "$run/payload.img"
 
+# TUXMAID_VM_DATA_DISK=<size> adds an empty raw disk (the guest's /dev/vdc) for a payload that
+# needs its own block device, e.g. simulated storage: TUXMAID_VM_DATA_THROTTLE adds QEMU drive
+# throttling options (throttling.iops-total=150,...). cache=none keeps this machine's page cache
+# out of the measurement. The disk lives in this run's directory and goes with it.
+data_disk=""
+if [ -n "${TUXMAID_VM_DATA_DISK:-}" ]; then
+    truncate -s "$TUXMAID_VM_DATA_DISK" "$run/data.img"
+    data_disk="-drive file=$run/data.img,if=virtio,format=raw,cache=none,aio=threads${TUXMAID_VM_DATA_THROTTLE:+,$TUXMAID_VM_DATA_THROTTLE}"
+fi
+
 # shellcheck disable=SC2086
 if ! run_qemu "$timeout" $qemu_common $net_run \
     -drive "file=$run/overlay.qcow2,if=virtio" -drive "file=$run/payload.img,if=virtio,format=raw" \
-    -serial "file:$run/serial.log"; then
+    $data_disk -serial "file:$run/serial.log"; then
     echo "run-test-vm: timed out after $timeout s; the payload's output so far:"
     debugfs -R "cat /output.log" "$run/payload.img" 2>/dev/null | tail -n 40
     exit 124

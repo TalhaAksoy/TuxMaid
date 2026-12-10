@@ -1,0 +1,36 @@
+TUXMAID-VM BUILD commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid_0.2.0-beta.1_amd64.deb sha256=48a0a09a37072b8f7b46d33f3484d6ad937540ea3b14dfaca80f2c5e27fe2372
+TUXMAID-VM PACKAGE installed root:root 755 policy=root:root 644
+TUXMAID-VM PREPARED session=wayland
+TUXMAID-VM OUT 0.2.0~beta.1-1
+TUXMAID-VM OUT 2026-12-10 19:54:04 install tuxmaid:amd64 <none> 0.1.0~beta.2-1
+TUXMAID-VM OUT 2026-12-10 19:54:04 status half-installed tuxmaid:amd64 0.1.0~beta.2-1
+TUXMAID-VM OUT 2026-12-10 19:54:04 status unpacked tuxmaid:amd64 0.1.0~beta.2-1
+TUXMAID-VM OUT 2026-12-10 19:54:04 configure tuxmaid:amd64 0.1.0~beta.2-1 <none>
+TUXMAID-VM OUT 2026-12-10 19:54:04 status unpacked tuxmaid:amd64 0.1.0~beta.2-1
+TUXMAID-VM OUT 2026-12-10 19:54:04 status half-configured tuxmaid:amd64 0.1.0~beta.2-1
+TUXMAID-VM OUT 2026-12-10 19:54:04 status installed tuxmaid:amd64 0.1.0~beta.2-1
+TUXMAID-VM OUT 2026-12-10 20:03:50 upgrade tuxmaid:amd64 0.1.0~beta.2-1 0.2.0~beta.1-1
+TUXMAID-VM OUT 2026-12-10 20:03:50 status half-configured tuxmaid:amd64 0.1.0~beta.2-1
+TUXMAID-VM OUT 2026-12-10 20:03:50 status unpacked tuxmaid:amd64 0.1.0~beta.2-1
+TUXMAID-VM OUT 2026-12-10 20:03:50 status half-installed tuxmaid:amd64 0.1.0~beta.2-1
+TUXMAID-VM OUT 2026-12-10 20:03:50 status unpacked tuxmaid:amd64 0.2.0~beta.1-1
+TUXMAID-VM OUT 2026-12-10 20:03:50 configure tuxmaid:amd64 0.2.0~beta.1-1 <none>
+TUXMAID-VM OUT 2026-12-10 20:03:50 status unpacked tuxmaid:amd64 0.2.0~beta.1-1
+TUXMAID-VM OUT 2026-12-10 20:03:50 status half-configured tuxmaid:amd64 0.2.0~beta.1-1
+TUXMAID-VM OUT 2026-12-10 20:03:50 status installed tuxmaid:amd64 0.2.0~beta.1-1
+TUXMAID-VM OUT commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid_0.2.0-beta.1_amd64.deb sha256=48a0a09a37072b8f7b46d33f3484d6ad937540ea3b14dfaca80f2c5e27fe2372
+TUXMAID-VM OUT root:root 755 /usr/lib/tuxmaid/tuxmaid-helper
+TUXMAID-VM OUT root:root 644 /usr/share/polkit-1/actions/io.devopen.tuxmaid.policy
+TUXMAID-VM OUT verify-rc=0
+TUXMAID-VM OUT 532b727fee7c1d000c0af8d3f3bb204992189de34e067ae0c3b3679975447ce1  /home/tester/.config/tuxmaid/settings.json
+TUXMAID-VM OUT 4107a8889aef9cea089a2c8356c07a77b350d86ccb60f704ea0a596f59459b2b  /home/tester/.local/state/tuxmaid/operations.jsonl
+TUXMAID-VM OUT /home/tester/.local/share/Trash/files:
+TUXMAID-VM OUT duplicate-copy.bin
+TUXMAID-VM OUT 
+TUXMAID-VM OUT /home/tester/.local/share/Trash/info:
+TUXMAID-VM OUT duplicate-copy.bin.trashinfo
+TUXMAID-VM OUT b8c1856c7654f1bb98be1ebb549763a3f58df61cb1120a67bbe1f371dfe71e6a  /home/tester/Documents/accept/duplicate.bin
+TUXMAID-VM OUT b8c1856c7654f1bb98be1ebb549763a3f58df61cb1120a67bbe1f371dfe71e6a  /home/tester/Documents/accept/duplicate-copy.bin
+TUXMAID-VM OUT 10:10.99.99.99	tuxmaid-accept.test
+TUXMAID-VM OUT total 4
+TUXMAID-VM OUT -rw-r--r-- 1 root root 221 Dec 10 20:08 hosts-1796933310.bak
