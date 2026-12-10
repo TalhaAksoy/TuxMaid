@@ -209,7 +209,7 @@ pub fn render_duplicates_view(
     let (content_rect, footer_rect) = split_footer(ui, 76.0);
     ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
         crate::layout::scroll_bar_beside_content(ui);
-        egui::ScrollArea::vertical().show(ui, |ui| {
+        egui::ScrollArea::vertical().show_viewport(ui, |ui, viewport| {
             if state.is_scanning {
                 rich_empty_state(
                     ui,
@@ -231,7 +231,33 @@ pub fn render_duplicates_view(
                     false,
                 );
             } else {
+                // Only the cards inside the visible area are laid out; the others keep their
+                // place from the height a card with as many files had when it was last drawn
+                // (paths are truncated, so the height depends on the file count only). Laying
+                // out thousands of cards every frame took 76 ms at 2 000 groups.
+                let heights_id = egui::Id::unique("tuxmaid_duplicate_card_heights");
+                let mut heights: std::collections::HashMap<usize, f32> = ui
+                    .data(|data| data.get_temp(heights_id))
+                    .unwrap_or_default();
+                let estimate = |heights: &std::collections::HashMap<usize, f32>, files: usize| {
+                    heights
+                        .get(&files)
+                        .copied()
+                        .unwrap_or(52.0 + files as f32 * 31.0)
+                };
+                let origin = ui.cursor().top();
+                let mut offset = 0.0f32;
                 for (index, group) in state.groups.iter().enumerate() {
+                    let height = estimate(&heights, group.files.len());
+                    if offset + height < viewport.top() || offset > viewport.bottom() {
+                        offset += height;
+                        continue;
+                    }
+                    let gap = origin + offset - ui.cursor().top();
+                    if gap > 0.0 {
+                        ui.add_space(gap);
+                    }
+                    let card_top = ui.cursor().top();
                     let savings = group.files.len().saturating_sub(1) as u64 * group.size;
                     card_frame(theme, 11).show(ui, |ui| {
                         ui.horizontal(|ui| {
@@ -318,7 +344,15 @@ pub fn render_duplicates_view(
                         }
                     });
                     ui.add_space(6.0);
+                    let drawn = ui.cursor().top() - card_top;
+                    heights.insert(group.files.len(), drawn);
+                    offset += drawn;
                 }
+                let rest = origin + offset - ui.cursor().top();
+                if rest > 0.0 {
+                    ui.add_space(rest);
+                }
+                ui.data_mut(|data| data.insert_temp(heights_id, heights));
             }
         });
     });
