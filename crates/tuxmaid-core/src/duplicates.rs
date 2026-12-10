@@ -174,7 +174,8 @@ impl DuplicateFinder {
 
     fn hash_prefix(path: &Path, expected: Expected, prefix_len: usize) -> Result<[u8; 32], Skip> {
         let (mut file, before) = open_candidate(path, expected)?;
-        let mut buffer = vec![0u8; prefix_len];
+        let mut buffer = [0u8; PREFIX_LEN];
+        let prefix_len = prefix_len.min(PREFIX_LEN);
         let mut total_read = 0usize;
         while total_read < prefix_len {
             match file.read(&mut buffer[total_read..]) {
@@ -201,6 +202,15 @@ impl DuplicateFinder {
         expected: Expected,
         cancellation: Option<&CancellationToken>,
     ) -> Result<String, Skip> {
+        Self::digest_full(path, expected, cancellation).map(|digest| hex(&digest))
+    }
+
+    /// [`Self::hash_full`] as the 32 bytes of the digest (what grouping keeps per file).
+    fn digest_full(
+        path: &Path,
+        expected: Expected,
+        cancellation: Option<&CancellationToken>,
+    ) -> Result<[u8; 32], Skip> {
         let (mut file, before) = open_candidate(path, expected)?;
         let mut hasher = Sha256::new();
         let mut buffer = [0u8; 65536];
@@ -223,10 +233,33 @@ impl DuplicateFinder {
             return Err(Skip::Changed);
         }
         unchanged(&file, before)?;
-        let result = hasher.finalize();
-        Ok(format!("{:x}", result))
+        Ok(hasher.finalize().into())
     }
 }
+
+/// Lower-case hexadecimal of a digest (the form `DuplicateGroup::hash` carries).
+fn hex(digest: &[u8; 32]) -> String {
+    use std::fmt::Write;
+    let mut text = String::with_capacity(64);
+    for byte in digest {
+        let _ = write!(text, "{byte:02x}");
+    }
+    text
+}
+
+/// Give memory freed by worker threads back to the system. glibc keeps what a worker allocated
+/// in that thread's arena after the worker ends; after a large pass this kept the process tens
+/// of MiB above the sequential search. Only on glibc; elsewhere nothing to do.
+fn release_freed_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: malloc_trim only returns free heap pages to the kernel.
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
+/// Bytes read from the start of every same-size candidate before any full hash.
+const PREFIX_LEN: usize = 4096;
 
 /// The identity and length discovery recorded for a candidate; hashing refuses anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -258,22 +291,21 @@ pub(crate) enum Skip {
     Cancelled,
 }
 
-/// Open a candidate for reading by its parent directory's anchored descriptor (no symlinked
-/// ancestor), only if it still is the regular file discovery saw: never follows a symlink, never
-/// blocks on a FIFO and never opens a socket or device (`AnchoredDirectory::open_regular_file`).
+/// Open a candidate for reading only if it still is the regular file discovery saw: never
+/// follows a symlink, never blocks on a FIFO and never opens a socket or device
+/// ([`crate::fs_ops::open_regular_file`]), and the descriptor must be the very inode, of the very
+/// length, that discovery recorded. Hashing only reads, so the identity of the file read is what
+/// matters; anchoring every parent directory (one `openat` per path component per file) cost
+/// more than the hashing itself and adds nothing to that guarantee.
 fn open_candidate(
     path: &Path,
     expected: Expected,
 ) -> Result<(std::fs::File, crate::fs_ops::RegularFileState), Skip> {
-    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
-        return Err(Skip::Changed);
-    };
-    let classify = |error: io::Error| match error.kind() {
-        io::ErrorKind::PermissionDenied => Skip::Unreadable,
-        _ => Skip::Changed,
-    };
-    let directory = crate::fs_ops::AnchoredDirectory::open(parent).map_err(classify)?;
-    let (file, state) = directory.open_regular_file(name).map_err(classify)?;
+    let (file, state) =
+        crate::fs_ops::open_regular_file(path).map_err(|error| match error.kind() {
+            io::ErrorKind::PermissionDenied => Skip::Unreadable,
+            _ => Skip::Changed,
+        })?;
     if (state.device, state.inode, state.length)
         != (expected.device, expected.inode, expected.length)
     {
@@ -533,27 +565,42 @@ where
 {
     candidates.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.2.cmp(&b.2)));
     candidates.dedup_by(|later, first| later.0 == first.0);
-    let mut by_size: std::collections::BTreeMap<u64, Vec<(Expected, PathBuf)>> = Default::default();
-    for ((device, inode), size, path) in candidates {
-        let expected = Expected {
-            device,
-            inode,
-            length: size,
-        };
-        by_size.entry(size).or_default().push((expected, path));
+    // Sizes shared by two or more files, in size order. Sorting and retaining in place, then
+    // turning each candidate into a job of the same size, never copies the list.
+    candidates.sort_by_key(|candidate| candidate.1);
+    let mut keep = vec![false; candidates.len()];
+    for (index, window) in candidates.windows(2).enumerate() {
+        if window[0].1 == window[1].1 {
+            keep[index] = true;
+            keep[index + 1] = true;
+        }
     }
-    by_size.retain(|_, files| files.len() >= 2);
+    let mut flags = keep.into_iter();
+    candidates.retain(|_| flags.next().unwrap_or(false));
+    let jobs: Vec<Job> = candidates
+        .into_iter()
+        .map(|((device, inode), length, path)| {
+            (
+                Expected {
+                    device,
+                    inode,
+                    length,
+                },
+                path,
+            )
+        })
+        .collect();
+    release_freed_memory();
     let mut search = DuplicateSearch::default();
 
     // 2. Fast pass: the first 4 KiB of every candidate.
-    let jobs: Vec<(Expected, PathBuf)> = by_size.into_values().flatten().collect();
     let Some(prefixes) = hash_all(
         &jobs,
         workers,
         cancellation,
         DuplicatePhase::PrefixHashing,
         progress,
-        |expected, file| DuplicateFinder::hash_prefix(file, expected, 4096),
+        |expected, file| DuplicateFinder::hash_prefix(file, expected, PREFIX_LEN),
     ) else {
         return search;
     };
@@ -570,6 +617,7 @@ where
         }
     }
     prefix_groups.retain(|_, files| files.len() >= 2);
+    release_freed_memory();
 
     // 3. Full pass: the whole file, for every prefix collision.
     let jobs: Vec<(Expected, PathBuf)> = prefix_groups.into_values().flatten().collect();
@@ -579,24 +627,33 @@ where
         cancellation,
         DuplicatePhase::Hashing,
         progress,
-        |expected, file| DuplicateFinder::hash_full(file, expected, cancellation),
+        |expected, file| DuplicateFinder::digest_full(file, expected, cancellation),
     ) else {
         return search;
     };
-    let mut full_groups: std::collections::BTreeMap<(u64, String), Vec<String>> =
+    release_freed_memory();
+    let mut full_groups: std::collections::BTreeMap<(u64, [u8; 32]), Vec<String>> =
         Default::default();
     for ((expected, file), hash) in jobs.into_iter().zip(fulls) {
         match hash {
             Some(Ok(hash)) => full_groups
                 .entry((expected.length, hash))
                 .or_default()
-                .push(file.to_string_lossy().to_string()),
+                // The path's own buffer becomes the string (no copy) unless the name is not
+                // UTF-8; a copy here, made while the paths are freed, cost tens of MiB.
+                .push(
+                    file.into_os_string()
+                        .into_string()
+                        .unwrap_or_else(|name| name.to_string_lossy().into_owned()),
+                ),
             Some(Err(skip)) => search.count(skip),
             None => {}
         }
     }
+    release_freed_memory();
     let mut results = Vec::new();
-    for ((size, hash), mut files) in full_groups {
+    for ((size, digest), mut files) in full_groups {
+        let hash = hex(&digest);
         if files.len() >= 2 {
             files.sort();
             order_by_keeper_preference(&mut files);
@@ -610,6 +667,7 @@ where
             .then_with(|| a.hash.cmp(&b.hash))
     });
     search.groups = results;
+    release_freed_memory();
     search
 }
 
@@ -627,7 +685,7 @@ fn hash_all<F, H, R>(
 where
     F: FnMut(usize, &str, DuplicatePhase),
     H: Fn(Expected, &Path) -> R + Sync,
-    R: Send,
+    R: Send + Sync,
 {
     let cancelled = || cancellation.is_some_and(CancellationToken::is_cancelled);
     let grant = if workers > 1 && jobs.len() > 1 {
@@ -654,8 +712,9 @@ where
         }
         return Some(results);
     };
-    let mut results: Vec<Option<R>> = Vec::with_capacity(jobs.len());
-    results.resize_with(jobs.len(), || None);
+    // One slot per job, written once by whichever worker hashed it: no per-worker result lists
+    // (which doubled the memory of a large pass) and no copy at the end.
+    let slots: Vec<std::sync::OnceLock<R>> = (0..jobs.len()).map(|_| Default::default()).collect();
     // The calling thread hands the jobs out in order through a bounded channel and names each
     // file just before handing it out, as the sequential pass names a file before reading it.
     // Every worker owns a clone of the receiving end: if they all end (a panic included), the
@@ -668,23 +727,20 @@ where
                 let receiver = std::sync::Arc::clone(&receiver);
                 let hash = &hash;
                 let cancelled = &cancelled;
-                scope.spawn(move || {
-                    // Each worker keeps its (job, result) pairs; they are put in place at the end.
-                    let mut done = Vec::new();
-                    loop {
-                        let next = receiver
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner())
-                            .recv();
-                        let Ok(index) = next else {
-                            return done;
-                        };
-                        if cancelled() {
-                            return done;
-                        }
-                        let (expected, file) = &jobs[index];
-                        done.push((index, hash(*expected, file)));
+                let slots = &slots;
+                scope.spawn(move || loop {
+                    let next = receiver
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .recv();
+                    let Ok(index) = next else {
+                        return;
+                    };
+                    if cancelled() {
+                        return;
                     }
+                    let (expected, file) = &jobs[index];
+                    let _ = slots[index].set(hash(*expected, file));
                 })
             })
             .collect();
@@ -700,14 +756,15 @@ where
         }
         drop(sender);
         for handle in handles {
-            let done = handle
+            handle
                 .join()
                 .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-            for (index, value) in done {
-                results[index] = Some(value);
-            }
         }
     });
+    let results: Vec<Option<R>> = slots
+        .into_iter()
+        .map(std::sync::OnceLock::into_inner)
+        .collect();
     drop(grant);
     if cancelled() {
         return None;
