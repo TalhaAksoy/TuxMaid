@@ -77,7 +77,11 @@ reuse plan, Stacer feature surface.
 - [x] Duplicate Finder: identity-checked, non-blocking reads; bounded memory; virtualized result list
 - [x] Version 0.2.0-beta.1, packages and checksums ([candidate report](docs/CANDIDATE_0.2.0-beta.1.md))
 - [ ] A person completes the acceptance guide for 0.2.0-beta.1 ([KABUL_REHBERI](docs/KABUL_REHBERI.md))
-- [ ] Owner approves the merge, the tag and the release
+- [x] Owner approves the engineering merge — PR #1 merged into `main` at `5b7f443` (2026-12-10)
+- [x] Agent-driven acceptance on GNOME and KDE and an actual beta.2 upgrade
+      ([AGENT_ACCEPTANCE_0.2.0-beta.1](docs/AGENT_ACCEPTANCE_0.2.0-beta.1.md)); not human acceptance
+- [ ] Owner approves the tag `v0.2.0-beta.1` on `b69c1e6` and the release (verdict stays BETA
+      CANDIDATE until the acceptance guide is completed)
 
 ## Deferred until after the beta
 
@@ -85,9 +89,27 @@ Full Timeshift integration; Flatpak and Snap removal; further package-manager mu
 cache cleaning, APT/pacman repository changes); extended SMART self-tests and smartctl JSON;
 Project Purge markers for Flutter/Dart, CMake and Go; reflink/shared-extent disclosure per item;
 ARM64; desktops beyond GNOME and KDE; automatic optimisation; new monitoring modules; new cleanup
-categories; an About/Version section that shows the installed version and build commit in the
-application (0.2.0-beta.1 has none; the build is identified by `tuxmaid-accept-verify` and the
-package manager). Known limits of this candidate: [KNOWN_LIMITATIONS](docs/KNOWN_LIMITATIONS.md).
+categories. Known limits of this candidate: [KNOWN_LIMITATIONS](docs/KNOWN_LIMITATIONS.md).
+
+### Improvement backlog (after 0.2.0-beta.1)
+
+Not part of the 0.2.0-beta.1 candidate. Items 1–8 are the observations of the agent-driven
+acceptance ([AGENT_ACCEPTANCE_0.2.0-beta.1](docs/AGENT_ACCEPTANCE_0.2.0-beta.1.md#observations-none-is-a-safety-or-correctness-regression-none-blocks-the-candidate));
+none is a safety or correctness regression and all predate the scanning engine (their code is
+unchanged since 0.1.0-beta.2). P1 = the user can be misled or blocked; P2 = clarity and
+localization; P3 = consistency or design decision.
+
+| Priority | Item | Source |
+|---|---|---|
+| P1 | History lists an operation whose authorization was declined (polkit dialog closed) as "Failed"/"Başarısız"; it should read as cancelled, nothing changed | observation 3 |
+| P1 | Moving a sparse duplicate reports the allocated size ("4.0 KB moved to Trash") while the review showed the apparent size (1.0 MB); show one size consistently, or both | observation 4 |
+| P1 | At the minimum window size (640×290) stacked result banners can fill the whole view and hide the page until dismissed; let banners scroll with the page or cap their height | observation 1 |
+| P2 | About/Version section showing the installed version and the build commit (0.2.0-beta.1 has none; the build is identified by `tuxmaid-accept-verify` and the package manager) | owner request |
+| P2 | A result banner keeps the language it was created in after switching language | observation 2 |
+| P2 | The privileged helper's result detail ("/etc/hosts updated, previous version saved as …", "Teknik ayrıntı: …") is English under the Turkish UI | observation 6 |
+| P2 | On a page with several results, a new result replaces the previous green success banner while refusal and cancellation banners stay; make retention consistent | observation 5 |
+| P3 | Declined-authorization wording differs by desktop ("Cancelled: …" on GNOME, "Not authorized: …" on KDE) because pkexec returns different statuses; unify the message | observation 7 |
+| P3 | A held Space with focus on Cancel activates Cancel and closes the review (a held Space never authorizes); decide whether held keys should be ignored for Cancel too | observation 8 |
 
 ## Out of scope
 

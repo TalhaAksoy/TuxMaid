@@ -2,15 +2,17 @@
 
 **Verdict: BETA CANDIDATE.** Automated and agent-driven verification is complete. The owner's
 human acceptance (KABUL_REHBERI, sections F and G, plus the existing checklist) has **not** been
-performed; nothing here replaces it. Not merged, not tagged, not published.
+performed; nothing here replaces it. Merged into `main` (engineering merge, owner-authorized);
+not tagged, not published.
 
 | | |
 |---|---|
 | Candidate commit (packages built from it) | `b69c1e6ec44063ee389f03da57b7557f118ad72b` |
 | Version | 0.2.0-beta.1 (Cargo), 0.2.0beta1 (pacman), 0.2.0~beta.1 (dpkg, rpm, AppStream) |
 | Base | `main` = `88c78e7` (0.1.0-beta.2 line); an ancestor of the branch, no conflicts |
-| Pull request | https://github.com/TalhaAksoy/TuxMaid/pull/1 (draft) |
-| Proposed tag (not created) | `v0.2.0-beta.1` on `b69c1e6` |
+| Pull request | https://github.com/TalhaAksoy/TuxMaid/pull/1 — merged 2026-12-10 with a merge commit |
+| Merge into `main` | `5b7f443c173a840334c2662b9701b62569d7ce4e` (parents `88c78e7`, `dd6f35e`); `b69c1e6` is in `main`'s ancestry; `main`'s CI green on `5b7f443` |
+| Proposed tag (not created) | `v0.2.0-beta.1` on `b69c1e6` (the packages' source, not the merge commit) |
 
 Later commits on the branch change only this report, its evidence and the upgrade test script
 (`scripts/package-upgrade.sh`); the product source and packaging metadata are those of `b69c1e6`.
@@ -36,9 +38,9 @@ and KDE VMs have exactly these checksums.
 (`tuxmaid-0.2.0.beta.1-1.fc45.x86_64.rpm`); its line in `SHA256SUMS` must be renamed the same way
 when the release is published (as for beta.2).
 
-If `main` changes before the merge, the evidence to repeat is: the gates, the distribution
-containers, the package build and every package test below (they depend on the exact source), and
-the VM smoke and privileged checks (they install those packages).
+The merge changed no product source: the tree of `5b7f443` equals the verified branch head
+`dd6f35e`, whose source and packaging metadata are those of `b69c1e6`. The packages, `BUILD-INFO`
+and `SHA256SUMS` above remain valid and were re-checked after the merge (all six OK).
 
 ## Verification of `b69c1e6`
 
@@ -86,12 +88,11 @@ replace the owner's checklist.
 - Physical SATA SSDs and rotating disks; GPUs other than the host's Intel iGPU; ARM.
 - Fedora and X11 smoke in this round (covered by Phase 3's real-window matrix on the same code paths).
 - The documentation inside `b69c1e6` links to this report, which was committed after the build;
-  in a source archive of the tag that link is dangling (it resolves on `main` after the merge).
+  in a source archive of the tag that link is dangling (it resolves on `main`).
 
 ## Owner actions
 
 1. Perform the acceptance guide (KABUL_REHBERI: F and G are new) on the packages above.
-2. Decide on the merge of PR #1. Merge it with a merge commit (or a fast-forward: `main` is an
-   ancestor of the branch), never squash or rebase, so `b69c1e6` stays in `main`'s history and
-   the tag names the exact source of the packages.
+2. ~~Decide on the merge of PR #1~~ — done: merged with a merge commit (`5b7f443`), so `b69c1e6`
+   stays in `main`'s history and the tag can name the exact source of the packages.
 3. Approve the tag `v0.2.0-beta.1` on `b69c1e6` and the prerelease with the files above.
