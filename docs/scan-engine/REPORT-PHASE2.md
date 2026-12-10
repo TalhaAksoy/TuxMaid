@@ -6,6 +6,8 @@ commit that adds this file. Experimental: not merged, not tagged, not released. 
 Raw data: [results/phase2/](results/phase2/). Environment as in [REPORT](REPORT.md#environment)
 (i7-13650HX, 20 threads, NVMe, Btrfs; VMs: 4 vCPU).
 
+> **Phase 3**: [REPORT-PHASE3](REPORT-PHASE3.md). This file is the Phase 2 record and is not updated.
+
 ## Verdict
 
 **Engine: EXPERIMENTAL, hardened.** Every module that walks a tree can now use it, and every
