@@ -1,0 +1,66 @@
+== ubuntu-24.04 wayland (tuxmaid_0.2.0-beta.1_amd64.deb)
+vm: BUILD commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid_0.2.0-beta.1_amd64.deb sha256=48a0a09a37072b8f7b46d33f3484d6ad937540ea3b14dfaca80f2c5e27fe2372
+vm: PACKAGE installed root:root 755 policy=root:root 644
+vm: PREPARED session=wayland
+vm: VERSIONS Ubuntu 24.04.5 LTS, kernel 6.8.0-155-generic, GNOME Shell 46.0, pkexec version 124
+vm: GRAPHICS dri=by-path card0  kms=bochs  gdm-runtime=
+vm: RESULT launch ok
+vm: RESULT window-backend wayland (session wayland)
+vm: SCREENSHOT gui-wayland
+vm: AGENT cancel cancel
+vm: RESULT cancel ok (pkexec status 126, helper never ran, hosts unchanged, no backup)
+vm: AGENT wrong-password wrong
+vm: RESULT wrong-password ok (pkexec status 126, helper never ran, hosts unchanged, no backup)
+vm: AGENT authorized password
+vm: RESULT authorized ok (pkexec status 0, hosts changed, backup written)
+vm: AGENT snapshots-list password
+vm: RESULT snapshots-list ok (pkexec status 0)
+vm: AGENT snapshot-create-not-kept cancel
+vm: RESULT snapshot-create-not-kept ok (asked again; cancelled; pkexec status 126; helper never ran)
+vm: RESULT denied-by-rule ok (pkexec status 127, no dialog, helper never ran: Error executing command as another user: Not authorized  This incident has been reported. )
+vm: AGENT no-agent cancel
+vm: RESULT no-agent NOT-APPLICABLE (this desktop's agent also answered a request from outside the session; cancelled, helper never ran, hosts unchanged)
+vm: AGENT services-cancel cancel
+vm: RESULT services-cancel ok (refused, unchanged, audited)
+vm: AGENT services-allow password-repeat
+vm: RESULT services-allow ok (stop, start, disable, enable applied and audited)
+vm: RESULT services-protected-refused ok (dbus, logind, reboot, poweroff, emergency refused before review)
+vm: RESULT repo NOT-APPLICABLE (no DNF 5 here; APT repositories are read-only in TuxMaid)
+vm: AGENT remove-essential-refused password
+vm: RESULT remove-essential-refused ok (dpkg kept: dpkg is marked Essential by the distribution and is never removed by TuxMaid)
+vm: AGENT remove-needed-refused password
+vm: RESULT remove-needed-refused ok (tuxmaid-vm-leaf kept: dpkg: dependency problems prevent removal of tuxmaid-vm-leaf:
+vm: AGENT remove-leaf password
+vm: RESULT remove-leaf ok (tuxmaid-vm-dependent removed alone, tuxmaid-vm-leaf kept, 1591 -> 1590 packages)
+vm: AGENT cache-stale-refused password
+vm: RESULT cache-stale-refused ok (a review that no longer matches the cache removes nothing)
+vm: AGENT cache-clean password
+vm: RESULT cache-clean ok (971 .deb files removed by apt-get clean: apt-get removed 971 files from /var/cache/apt/archives)
+vm: RESULT ui-scale-1.25 NOT-APPLICABLE (no scale control for this session here)
+vm: RESULT ui-scale-1.5 NOT-APPLICABLE (no scale control for this session here)
+vm: RESULT appimage ok (running from a fuse.TuxMaid.AppImage mount, no helper inside the AppImage, system helper present (root:root 755))
+vm: SCREENSHOT appimage-wayland
+vm: DONE
+RESULT launch ok
+RESULT window-backend wayland (session wayland)
+RESULT cancel ok (pkexec status 126, helper never ran, hosts unchanged, no backup)
+RESULT wrong-password ok (pkexec status 126, helper never ran, hosts unchanged, no backup)
+RESULT authorized ok (pkexec status 0, hosts changed, backup written)
+RESULT snapshots-list ok (pkexec status 0)
+RESULT snapshot-create-not-kept ok (asked again; cancelled; pkexec status 126; helper never ran)
+RESULT denied-by-rule ok (pkexec status 127, no dialog, helper never ran: Error executing command as another user: Not authorized  This incident has been reported. )
+RESULT no-agent NOT-APPLICABLE (this desktop's agent also answered a request from outside the session; cancelled, helper never ran, hosts unchanged)
+RESULT services-cancel ok (refused, unchanged, audited)
+RESULT services-allow ok (stop, start, disable, enable applied and audited)
+RESULT services-protected-refused ok (dbus, logind, reboot, poweroff, emergency refused before review)
+RESULT repo NOT-APPLICABLE (no DNF 5 here; APT repositories are read-only in TuxMaid)
+RESULT remove-essential-refused ok (dpkg kept: dpkg is marked Essential by the distribution and is never removed by TuxMaid)
+RESULT remove-needed-refused ok (tuxmaid-vm-leaf kept: dpkg: dependency problems prevent removal of tuxmaid-vm-leaf:
+RESULT remove-leaf ok (tuxmaid-vm-dependent removed alone, tuxmaid-vm-leaf kept, 1591 -> 1590 packages)
+RESULT cache-stale-refused ok (a review that no longer matches the cache removes nothing)
+RESULT cache-clean ok (971 .deb files removed by apt-get clean: apt-get removed 971 files from /var/cache/apt/archives)
+RESULT ui-scale-1.25 NOT-APPLICABLE (no scale control for this session here)
+RESULT ui-scale-1.5 NOT-APPLICABLE (no scale control for this session here)
+RESULT appimage ok (running from a fuse.TuxMaid.AppImage mount, no helper inside the AppImage, system helper present (root:root 755))
+-- ubuntu-24.04 wayland: passed (screens: build/vm/shots/ubuntu-24.04-wayland)
+exit 0

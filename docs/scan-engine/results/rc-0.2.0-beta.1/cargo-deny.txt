@@ -1,0 +1,32 @@
+warning[license-not-encountered]: license was not encountered
+   ┌─ /src/deny.toml:21:6
+   │
+21 │     "BSL-1.0",
+   │      ━━━━━━━ unmatched license allowance
+
+warning[license-not-encountered]: license was not encountered
+   ┌─ /src/deny.toml:27:6
+   │
+27 │     "CC0-1.0",
+   │      ━━━━━━━ unmatched license allowance
+
+warning[license-not-encountered]: license was not encountered
+   ┌─ /src/deny.toml:28:6
+   │
+28 │     "MPL-2.0",
+   │      ━━━━━━━ unmatched license allowance
+
+warning[license-not-encountered]: license was not encountered
+   ┌─ /src/deny.toml:24:6
+   │
+24 │     "Unicode-DFS-2016",
+   │      ━━━━━━━━━━━━━━━━ unmatched license allowance
+
+warning[license-not-encountered]: license was not encountered
+   ┌─ /src/deny.toml:31:6
+   │
+31 │     "LicenseRef-UFL-1.0",
+   │      ━━━━━━━━━━━━━━━━━━ unmatched license allowance
+
+advisories ok, bans ok, licenses ok, sources ok
+exit 0

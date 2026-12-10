@@ -1,0 +1,2 @@
+isolated: passed=639 failed=0 ignored=37
+exit 0

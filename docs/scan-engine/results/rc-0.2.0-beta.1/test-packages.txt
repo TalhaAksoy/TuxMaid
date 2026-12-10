@@ -1,0 +1,81 @@
+== deb on ubuntu:24.04
+   tuxmaid_0.2.0-beta.1_amd64.deb
+ok: installed 0.2.0~beta.1-1
+ok: first launch: window TuxMaid shown, process stayed up
+ok: refuses to run as root: tuxmaid: TuxMaid must run as your normal user, never with sudo/root
+ok: upgraded to 0.2.0~beta.1-2
+ok: launch after upgrade: window TuxMaid shown, process stayed up
+ok: uninstalled; files gone, the user's own data kept
+lifecycle passed (deb)
+-- deb on ubuntu:24.04: passed
+== deb on ubuntu:22.04
+   tuxmaid_0.2.0-beta.1_amd64.deb
+ok: installed 0.2.0~beta.1-1
+ok: first launch: window TuxMaid shown, process stayed up
+ok: refuses to run as root: tuxmaid: TuxMaid must run as your normal user, never with sudo/root
+ok: upgraded to 0.2.0~beta.1-2
+ok: launch after upgrade: window TuxMaid shown, process stayed up
+ok: uninstalled; files gone, the user's own data kept
+lifecycle passed (deb)
+-- deb on ubuntu:22.04: passed
+== deb on debian:12
+   tuxmaid_0.2.0-beta.1_amd64.deb
+ok: installed 0.2.0~beta.1-1
+ok: first launch: window TuxMaid shown, process stayed up
+ok: refuses to run as root: tuxmaid: TuxMaid must run as your normal user, never with sudo/root
+ok: upgraded to 0.2.0~beta.1-2
+ok: launch after upgrade: window TuxMaid shown, process stayed up
+ok: uninstalled; files gone, the user's own data kept
+lifecycle passed (deb)
+-- deb on debian:12: passed
+== rpm on fedora:latest
+   tuxmaid-0.2.0~beta.1-1.fc45.x86_64.rpm
+ok: installed 0.2.0~beta.1-1.fc45
+ok: first launch: window TuxMaid shown, process stayed up
+ok: refuses to run as root: tuxmaid: TuxMaid must run as your normal user, never with sudo/root
+ok: upgraded to 0.2.0~beta.1-2
+ok: launch after upgrade: window TuxMaid shown, process stayed up
+ok: uninstalled; files gone, the user's own data kept
+lifecycle passed (rpm)
+-- rpm on fedora:latest: passed
+== arch on archlinux:latest
+   tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst
+ok: installed 0.2.0beta1-1
+ok: first launch: window TuxMaid shown, process stayed up
+ok: refuses to run as root: tuxmaid: TuxMaid must run as your normal user, never with sudo/root
+ok: upgraded to 0.2.0beta1-2
+ok: launch after upgrade: window TuxMaid shown, process stayed up
+ok: uninstalled; files gone, the user's own data kept
+lifecycle passed (arch)
+-- arch on archlinux:latest: passed
+== appimage on ubuntu:24.04
+   TuxMaid-0.2.0-beta.1-x86_64.AppImage
+ok: installed n/a
+ok: first launch: window TuxMaid shown, process stayed up
+ok: refuses to run as root: tuxmaid: TuxMaid must run as your normal user, never with sudo/root
+ok: upgrade by replacing the appimage in place
+ok: launch after upgrade: window TuxMaid shown, process stayed up
+ok: uninstalled; files gone, the user's own data kept
+lifecycle passed (appimage)
+-- appimage on ubuntu:24.04: passed
+== appimage on fedora:latest
+   TuxMaid-0.2.0-beta.1-x86_64.AppImage
+ok: installed n/a
+ok: first launch: window TuxMaid shown, process stayed up
+ok: refuses to run as root: tuxmaid: TuxMaid must run as your normal user, never with sudo/root
+ok: upgrade by replacing the appimage in place
+ok: launch after upgrade: window TuxMaid shown, process stayed up
+ok: uninstalled; files gone, the user's own data kept
+lifecycle passed (appimage)
+-- appimage on fedora:latest: passed
+== archive on debian:12
+   tuxmaid-0.2.0-beta.1-x86_64.tar.gz
+ok: installed n/a
+ok: first launch: window TuxMaid shown, process stayed up
+ok: refuses to run as root: tuxmaid: TuxMaid must run as your normal user, never with sudo/root
+ok: upgrade by replacing the archive in place
+ok: launch after upgrade: window TuxMaid shown, process stayed up
+ok: uninstalled; files gone, the user's own data kept
+lifecycle passed (archive)
+-- archive on debian:12: passed
+exit 0

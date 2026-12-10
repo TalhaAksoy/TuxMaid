@@ -1,0 +1,75 @@
+== archlinux-kde wayland (tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst)
+vm: BUILD commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+vm: PACKAGE installed root:root 755 policy=root:root 644
+vm: PREPARED session=wayland
+vm: VERSIONS Arch Linux, kernel 7.3.7-arch1-1, plasmashell 6.8.4, pkexec version 128
+vm: GRAPHICS dri=by-path card0  kms=bochs  gdm-runtime=
+vm: RESULT launch ok
+vm: RESULT window-backend wayland (session wayland)
+vm: SCREENSHOT gui-wayland
+vm: AGENT cancel cancel
+vm: RESULT cancel ok (pkexec status 127, helper never ran, hosts unchanged, no backup)
+vm: AGENT wrong-password wrong
+vm: RESULT wrong-password ok (pkexec status 127, helper never ran, hosts unchanged, no backup)
+vm: AGENT authorized password
+vm: RESULT authorized ok (pkexec status 0, hosts changed, backup written)
+vm: AGENT snapshots-list password
+vm: RESULT snapshots-list ok (pkexec status 0)
+vm: AGENT snapshot-create-not-kept cancel
+vm: RESULT snapshot-create-not-kept ok (asked again; cancelled; pkexec status 127; helper never ran)
+vm: RESULT denied-by-rule ok (pkexec status 127, no dialog, helper never ran: Error executing command as another user: Not authorized  This incident has been reported. )
+vm: AGENT no-agent cancel
+vm: RESULT no-agent ok (status 127, helper never ran, hosts unchanged: Error executing command as another user: Not authorized  This incident has been reported. )
+vm: AGENT services-cancel cancel
+vm: RESULT services-cancel ok (refused, unchanged, audited)
+vm: AGENT services-allow password-repeat
+vm: RESULT services-allow ok (stop, start, disable, enable applied and audited)
+vm: RESULT services-protected-refused ok (dbus, logind, reboot, poweroff, emergency refused before review)
+vm: RESULT repo NOT-APPLICABLE (no DNF 5 here; APT repositories are read-only in TuxMaid)
+vm: AGENT remove-essential-refused password
+vm: RESULT remove-essential-refused ok (pacman kept: pacman is part of the base system and is never removed by TuxMaid)
+vm: AGENT remove-needed-refused password
+vm: RESULT remove-needed-refused ok (libxau kept: failed to prepare transaction (could not satisfy dependencies)\n:: removing libxau breaks dependency 'libxau')
+vm: AGENT remove-leaf password
+vm: RESULT remove-leaf ok (tree removed alone, libxau kept, 599 -> 598 packages)
+vm: AGENT cache-stale-refused password
+vm: RESULT cache-stale-refused ok (a review that no longer matches the cache removes nothing)
+vm: AGENT cache-clean password
+vm: RESULT cache-clean ok (uninstalled package files removed, installed ones kept: pacman removed 2 files from /var/cache/pacman/pkg)
+vm: RESULT ui-scale-1.25 NOT-APPLICABLE (no scale control for this session here)
+vm: RESULT ui-scale-1.5 NOT-APPLICABLE (no scale control for this session here)
+vm: AGENT lifecycle password
+vm: RESULT installed-files ok (helper root:root 755 in a root-owned directory, policy root:root 644)
+vm: RESULT upgrade ok (0.2.0beta1-1 -> 0.2.0beta1-2)
+vm: RESULT upgraded-files ok (helper root:root 755 in a root-owned directory, policy root:root 644)
+vm: RESULT uninstall ok (binary, helper and polkit policy removed)
+vm: RESULT appimage ok (running from a fuse.TuxMaid.AppImage mount, no helper inside the AppImage, system helper absent)
+vm: SCREENSHOT appimage-wayland
+vm: DONE
+RESULT launch ok
+RESULT window-backend wayland (session wayland)
+RESULT cancel ok (pkexec status 127, helper never ran, hosts unchanged, no backup)
+RESULT wrong-password ok (pkexec status 127, helper never ran, hosts unchanged, no backup)
+RESULT authorized ok (pkexec status 0, hosts changed, backup written)
+RESULT snapshots-list ok (pkexec status 0)
+RESULT snapshot-create-not-kept ok (asked again; cancelled; pkexec status 127; helper never ran)
+RESULT denied-by-rule ok (pkexec status 127, no dialog, helper never ran: Error executing command as another user: Not authorized  This incident has been reported. )
+RESULT no-agent ok (status 127, helper never ran, hosts unchanged: Error executing command as another user: Not authorized  This incident has been reported. )
+RESULT services-cancel ok (refused, unchanged, audited)
+RESULT services-allow ok (stop, start, disable, enable applied and audited)
+RESULT services-protected-refused ok (dbus, logind, reboot, poweroff, emergency refused before review)
+RESULT repo NOT-APPLICABLE (no DNF 5 here; APT repositories are read-only in TuxMaid)
+RESULT remove-essential-refused ok (pacman kept: pacman is part of the base system and is never removed by TuxMaid)
+RESULT remove-needed-refused ok (libxau kept: failed to prepare transaction (could not satisfy dependencies)\n:: removing libxau breaks dependency 'libxau')
+RESULT remove-leaf ok (tree removed alone, libxau kept, 599 -> 598 packages)
+RESULT cache-stale-refused ok (a review that no longer matches the cache removes nothing)
+RESULT cache-clean ok (uninstalled package files removed, installed ones kept: pacman removed 2 files from /var/cache/pacman/pkg)
+RESULT ui-scale-1.25 NOT-APPLICABLE (no scale control for this session here)
+RESULT ui-scale-1.5 NOT-APPLICABLE (no scale control for this session here)
+RESULT installed-files ok (helper root:root 755 in a root-owned directory, policy root:root 644)
+RESULT upgrade ok (0.2.0beta1-1 -> 0.2.0beta1-2)
+RESULT upgraded-files ok (helper root:root 755 in a root-owned directory, policy root:root 644)
+RESULT uninstall ok (binary, helper and polkit policy removed)
+RESULT appimage ok (running from a fuse.TuxMaid.AppImage mount, no helper inside the AppImage, system helper absent)
+-- archlinux-kde wayland: passed (screens: build/vm/shots/archlinux-kde-wayland)
+exit 0
