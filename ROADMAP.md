@@ -85,7 +85,9 @@ Full Timeshift integration; Flatpak and Snap removal; further package-manager mu
 cache cleaning, APT/pacman repository changes); extended SMART self-tests and smartctl JSON;
 Project Purge markers for Flutter/Dart, CMake and Go; reflink/shared-extent disclosure per item;
 ARM64; desktops beyond GNOME and KDE; automatic optimisation; new monitoring modules; new cleanup
-categories. Known limits of this candidate: [KNOWN_LIMITATIONS](docs/KNOWN_LIMITATIONS.md).
+categories; an About/Version section that shows the installed version and build commit in the
+application (0.2.0-beta.1 has none; the build is identified by `tuxmaid-accept-verify` and the
+package manager). Known limits of this candidate: [KNOWN_LIMITATIONS](docs/KNOWN_LIMITATIONS.md).
 
 ## Out of scope
 

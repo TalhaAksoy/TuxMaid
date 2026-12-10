@@ -8,12 +8,16 @@ dosyasındadır.
 
 ## 1. Test ortamını başlatma
 
-Bu adayın VM imajları ve paketleri `build/` altında hazır (paketlerin hangi commit'ten
-derlendiği `build/packages/BUILD-INFO` dosyasındadır). Depo klasöründe tek komut yeterli:
+Bu adayın paketleri `build/release/0.2.0-beta.1/` klasöründedir (çalışma ağacı:
+`tuxmaid-scan`, dal `feat/native-parallel-scan-engine`). Paketlerin hangi commit'ten derlendiği
+aynı klasördeki `BUILD-INFO` dosyasında yazar ve `commit=b69c1e6…` olmalıdır. `build/packages/`
+klasörü bu adayı **içermeyebilir**; komutlarda klasörü her zaman `PACKAGES` ile açıkça verin.
+Depo klasöründe önce sağlama toplamlarını doğrulayın, sonra VM'i başlatın:
 
 ```sh
-scripts/acceptance-vm.sh start ubuntu-24.04        # GNOME (Wayland)
-scripts/acceptance-vm.sh start archlinux-kde       # KDE Plasma (Wayland)
+(cd build/release/0.2.0-beta.1 && sha256sum -c SHA256SUMS && cat BUILD-INFO)   # her satır OK; commit=b69c1e6…
+PACKAGES=build/release/0.2.0-beta.1 scripts/acceptance-vm.sh start ubuntu-24.04    # GNOME (Wayland)
+PACKAGES=build/release/0.2.0-beta.1 scripts/acceptance-vm.sh start archlinux-kde   # KDE Plasma (Wayland)
 ```
 
 X11 oturumu için komutun sonuna `x11` ekleyin. Paketleri ya da imajları sıfırdan hazırlamak
@@ -33,8 +37,9 @@ gerekirse önce `scripts/build-packages.sh`, sonra `scripts/test-vm-desktop.sh <
   1. VM'de bir terminalde `tuxmaid-accept-verify` çalıştırın. İlk `build:` satırı kurulu paketin
      derlendiği commit'i (`commit=`), paket dosyasının adını ve sağlama toplamını (`sha256=`)
      gösterir.
-  2. `commit=` değeri depodaki `build/packages/BUILD-INFO` dosyasındakiyle, `sha256=` değeri
-     `build/packages/SHA256SUMS` içindeki aynı paket satırıyla birebir aynı olmalı.
+  2. `commit=` değeri `build/release/0.2.0-beta.1/BUILD-INFO` dosyasındakiyle
+     (`b69c1e6ec44063ee389f03da57b7557f118ad72b`), `sha256=` değeri
+     `build/release/0.2.0-beta.1/SHA256SUMS` içindeki aynı paket satırıyla birebir aynı olmalı.
   3. Kontrol listesinin imza tablosuna bu iki değeri olduğu gibi yazın. Bu adayın değerleri
      derlemeden sonra [CANDIDATE_0.2.0-beta.1](CANDIDATE_0.2.0-beta.1.md) dosyasına da yazılır.
 
@@ -53,7 +58,8 @@ gerekirse önce `scripts/build-packages.sh`, sonra `scripts/test-vm-desktop.sh <
 
 ## 2. Hangi paket?
 
-Sanal makine her açılışta deponun `build/packages` klasöründeki paketi kurar:
+Sanal makine her açılışta `PACKAGES` ile verilen klasördeki paketi kurar (`PACKAGES` verilmezse
+`build/packages`; bu aday için her zaman `PACKAGES=build/release/0.2.0-beta.1` yazın):
 
 | Ortam | Paket |
 |---|---|
@@ -164,8 +170,13 @@ değişmedi.
    paketini ve `build/beta2-packages/SHA256SUMS` içindekiyle aynı `sha256=` değerini göstermeli
    (yayımlanmış sürümde `BUILD-INFO` olmadığından commit "unknown" yazar) (G1).
 2. Beta.2'de: Ayarlar → Türkçe ve açık tema; B3 adımını yapın (bir kopya Çöp Kutusuna) (G2).
-3. VM'i kapatın; `PACKAGES` olmadan yeniden başlatın: `scripts/acceptance-vm.sh start ubuntu-24.04`.
-   `build:` satırı artık `version=0.2.0-beta.1` ve adayın commit'ini göstermeli (G3).
+3. VM'i kapatın; **diski silmeden** aday paketleriyle yeniden başlatın:
+   ```sh
+   PACKAGES=build/release/0.2.0-beta.1 scripts/acceptance-vm.sh start ubuntu-24.04
+   ```
+   `build:` satırı artık `commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1`,
+   `tuxmaid_0.2.0-beta.1_amd64.deb` ve `sha256=48a0a09a37072b8f7b46d33f3484d6ad937540ea3b14dfaca80f2c5e27fe2372`
+   göstermeli (G3).
 4. TuxMaid'i açın: dil ve tema korunmuş olmalı; İşlem Geçmişi beta.2'deki B3 işlemini listelemeli
    (G4). O kopyayı geri yükleyin: aynı baytlarla geri gelmeli (G5).
 5. A1 ve C1–C3'ü yeniden yapın (yardımcı program ve parola penceresi yükseltmeden sonra da

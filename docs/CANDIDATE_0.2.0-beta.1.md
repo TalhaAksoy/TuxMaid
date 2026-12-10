@@ -83,5 +83,7 @@ and the Treemap's low-descriptor note changed; neither affects those measurement
 ## Owner actions
 
 1. Perform the acceptance guide (KABUL_REHBERI: F and G are new) on the packages above.
-2. Decide on the merge of PR #1.
+2. Decide on the merge of PR #1. Merge it with a merge commit (or a fast-forward: `main` is an
+   ancestor of the branch), never squash or rebase, so `b69c1e6` stays in `main`'s history and
+   the tag names the exact source of the packages.
 3. Approve the tag `v0.2.0-beta.1` on `b69c1e6` and the prerelease with the files above.
