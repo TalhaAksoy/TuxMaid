@@ -34,6 +34,7 @@ dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=acceptance" && mode=acceptan
 dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=layout" && mode=layout
 dmidecode -t 11 2>/dev/null | grep -Eq "tuxmaid.mode=perf$" && mode=perf
 dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=perfgen" && mode=perfgen
+dmidecode -t 11 2>/dev/null | grep -Eq "tuxmaid.mode=smoke$" && mode=smoke
 # GNOME offers fractional scales (125 %, 150 %, 175 %) only with these Mutter features, which is
 # how users enable them: the first on Wayland, the second (Ubuntu's own) on X11. The acceptance
 # and layout runs need them.
@@ -78,6 +79,20 @@ elif [ "$mode" = perfgen ]; then
     say "DONE"
     systemctl poweroff
     exit 0
+elif [ "$mode" = smoke ]; then
+    # The seven engine modules in the real window (scripts/vm/vm-smoke.sh in the session).
+    install -m 755 "$seed/vm-smoke.sh" /usr/local/bin/tuxmaid-vm-check
+    install -m 755 "$seed/module_smoke" /usr/local/bin/tuxmaid-module-smoke
+    install -m 755 "$seed/scanbench" /usr/local/bin/tuxmaid-scanbench
+    install -d -m 755 /usr/local/lib/tuxmaid-vm
+    install -m 755 "$seed/accept-fixtures.sh" /usr/local/lib/tuxmaid-vm/accept-fixtures.sh
+    rm -f /etc/xdg/autostart/update-notifier.desktop
+    if [ -d /etc/dconf/db/local.d ]; then
+        printf "[org/gnome/shell]\nwelcome-dialog-last-shown-version='999'\n" \
+            > /etc/dconf/db/local.d/03-tuxmaid-no-welcome
+        rm -f /etc/xdg/autostart/org.gnome.Tour.desktop /etc/xdg/autostart/gnome-initial-setup-first-login.desktop
+        dconf update 2>/dev/null || true
+    fi
 elif [ "$mode" = perf ]; then
     # Treemap performance, measuring boot (scripts/vm/vm-perf.sh in the session).
     install -m 755 "$seed/vm-perf.sh" /usr/local/bin/tuxmaid-vm-check

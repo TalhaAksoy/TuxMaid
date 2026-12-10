@@ -81,7 +81,7 @@ qemu_base="-enable-kvm -cpu host -m $memory -smp $cpus -display none -nic user,m
 qemu_common="$qemu_base -vga std"
 # TUXMAID_VM_MODE=layout runs the small-screen and scaling check (scripts/vm/vm-layout.sh) once per
 # resolution in RESOLUTIONS instead of the scenarios below.
-case "$mode" in ""|layout|perf) ;; *) echo "unknown TUXMAID_VM_MODE $mode" >&2; exit 2 ;; esac
+case "$mode" in ""|layout|perf|smoke) ;; *) echo "unknown TUXMAID_VM_MODE $mode" >&2; exit 2 ;; esac
 golden="$vm/golden-desktop-$distro.qcow2"
 
 # What this script starts or creates, and nothing else, is stopped or removed on exit, Ctrl-C,
@@ -104,7 +104,7 @@ trap 'exit 130' INT TERM HUP
 # The service test binary, built against glibc 2.35 (Ubuntu 22.04) so it runs in both guests.
 service_tests="$vm/bin/system_service_tests-$(git rev-parse --short HEAD)"
 # A layout or perf run starts no service scenario and needs no test binary.
-if [ "$mode" != layout ] && [ "$mode" != perf ] && [ ! -x "$service_tests" ]; then
+if [ "$mode" != layout ] && [ "$mode" != perf ] && [ "$mode" != smoke ] && [ ! -x "$service_tests" ]; then
     mkdir -p "$vm/bin"
     snapshot=$(mktemp -d)
     git archive HEAD | tar -x -C "$snapshot"
@@ -266,6 +266,42 @@ boot() {
     rm -rf "$run"
     run=""
 }
+
+if [ "$mode" = smoke ]; then
+    # The seven engine modules in the real window with the installed package's default backend,
+    # then once with TUXMAID_SCAN_ENGINE=sequential (scripts/vm/vm-smoke.sh). Synthetic data only.
+    tools="$root/build/perf-tools"
+    [ -x "$tools/module_smoke" ] && [ -x "$tools/scanbench" ] \
+        || { echo "run scripts/vm/build-perf-tools.sh first" >&2; exit 2; }
+    results="$vm/smoke/$distro-$session"
+    rm -rf "$results"
+    mkdir -p "$results"
+    run=$(mktemp -d "$vm/runs/smoke-XXXXXX")
+    qemu-img create -q -f qcow2 -b "$golden" -F qcow2 "$run/overlay.qcow2"
+    truncate -s 200M "$run/seed.img"
+    mkfs.vfat -n TUXSEED "$run/seed.img" >/dev/null
+    mcopy -i "$run/seed.img" "$package" scripts/vm/vm-prepare.sh scripts/vm/vm-lifecycle.sh \
+        scripts/vm/vm-smoke.sh scripts/vm/accept-fixtures.sh "$tools/module_smoke" \
+        "$tools/scanbench" ::
+    [ -f build/packages/BUILD-INFO ] && mcopy -i "$run/seed.img" build/packages/BUILD-INFO ::
+    # shellcheck disable=SC2086
+    python3 scripts/vm/vm-driver.py "$results" "$run/serial.log" 3600 "$password" -- \
+        $qemu_common -drive "file=$run/overlay.qcow2,if=virtio" \
+        -drive "file=$run/seed.img,if=virtio,format=raw" \
+        -smbios "type=11,value=tuxmaid.session=$session" \
+        -smbios "type=11,value=tuxmaid.mode=smoke" &
+    child=$!
+    wait "$child" || status=1
+    child=""
+    cp "$run/serial.log" "$results/serial.log"
+    grep -a "TUXMAID-VM SMOKE " "$results/serial.log" | sed 's/.*TUXMAID-VM SMOKE //' > "$results/smoke.txt" || true
+    grep -a "TUXMAID-VM BUILD" "$results/serial.log" | head -n 1 | sed 's/.*TUXMAID-VM //' >> "$results/smoke.txt" || true
+    rm -rf "$run"
+    run=""
+    [ "$(grep -c '^default\|^sequential' "$results/smoke.txt")" -ge 2 ] || status=1
+    echo "-- $distro $session smoke: $([ $status = 0 ] && echo passed || echo FAILED) (${results#"$root"/}/smoke.txt)"
+    exit $status
+fi
 
 if [ "$mode" = perf ]; then
     # Storage Treemap performance of the real window (scripts/vm/vm-perf.sh). One overlay is kept

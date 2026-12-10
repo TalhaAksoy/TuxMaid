@@ -29,13 +29,13 @@ docker run --rm --init --name "$name" -v "$work:/work" ubuntu:22.04 sh -eu -c '
         curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile minimal >/dev/null 2>&1
         . \$HOME/.cargo/env
         mkdir src && cd src && tar -xzf /work/source.tar.gz
-        cargo build --release --locked -q -p tuxmaid-gui --example treemap_perf
+        cargo build --release --locked -q -p tuxmaid-gui --example treemap_perf --example module_smoke
         cd bench/scanbench && cargo build --release -q --features engine
     "
     src=/home/builder/src
-    strip --strip-unneeded $src/target/release/examples/treemap_perf $src/bench/scanbench/target/release/scanbench
-    cp $src/target/release/examples/treemap_perf $src/bench/scanbench/target/release/scanbench /work/
+    strip --strip-unneeded $src/target/release/examples/treemap_perf $src/target/release/examples/module_smoke $src/bench/scanbench/target/release/scanbench
+    cp $src/target/release/examples/treemap_perf $src/target/release/examples/module_smoke $src/bench/scanbench/target/release/scanbench /work/
     echo "glibc floor: $(objdump -T /work/treemap_perf | grep -o "GLIBC_[0-9.]*" | sort -Vu | tail -n 1)"
 '
-cp "$work/treemap_perf" "$work/scanbench" "$out/"
+cp "$work/treemap_perf" "$work/module_smoke" "$work/scanbench" "$out/"
 echo "built: ${out#"$root"/}/treemap_perf ${out#"$root"/}/scanbench"
