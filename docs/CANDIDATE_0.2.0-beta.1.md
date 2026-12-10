@@ -76,8 +76,9 @@ and the Treemap's low-descriptor note changed; neither affects those measurement
 
 Sections A–G were driven by an agent in the real window of disposable GNOME and KDE VMs and an
 actual beta.2 → candidate upgrade VM: [AGENT_ACCEPTANCE_0.2.0-beta.1](AGENT_ACCEPTANCE_0.2.0-beta.1.md).
-All applicable steps passed except D6 (screen reader, not testable by an agent); eight
-non-blocking observations are listed there. It does not replace the owner's checklist.
+All applicable steps passed, some with notes, except D6 (screen reader, not testable by an agent); eight
+non-blocking observations, all in code unchanged since beta.2, are listed there. It does not
+replace the owner's checklist.
 
 ## Not verified
 

@@ -10,7 +10,7 @@ B3 PASS Duplicate Finder: 1 group; copy ticked; review with personal-files conse
 B4 PASS Large & Old: large-old.bin 520.0 MB 2025-11-05; review with consent; Esc -> unchanged; authorize -> moved to Trash (identical) (b4rev2, b4done)
 B5 PASS Smart Downloads: accept-installer.deb 60 days 1.0 MB; review with consent; Esc -> unchanged; authorize -> moved to Trash (identical) (b5rev2, b5done)
 B6 PASS Developer Storage: pip Cache 768 KB; review Permanent; Esc -> unchanged; final authorization by a short Space (see D4a) -> "Operation completed · 768.0 KB reclaimed"; only pip accept/1-3 removed (b6done)
-D4a PASS: Tab moves focus Cancel -> Authorize (ring) ; Enter on Authorize does nothing (b6enter); Esc cancels; Space held from before the Tabs: run 1 the review closed while Space was held (auto-repeat landed on Cancel = a cancel, nothing changed); run 2 stepped with screenshots: Space held, Tab -> Cancel focused, Tab -> Authorize focused, release -> nothing authorized, review open (h2–h4); then one short Space authorized exactly like a click
+D4a PASS-with-note: Tab moves focus Cancel -> Authorize (ring) ; Enter on Authorize does nothing (b6enter); Esc cancels; Space held from before the Tabs: run 1 the review closed while Space was held (auto-repeat landed on Cancel = a cancel, nothing changed); run 2 stepped with screenshots: Space held, Tab -> Cancel focused, Tab -> Authorize focused, release -> nothing authorized, review open (h2–h4); then one short Space authorized exactly like a click
 D4b PASS-with-note: review opened and Space held 3 s at once while Authorize was grey: focus was on Cancel, the held Space cancelled the review; nothing authorized (d4b0, d4b1)
 B7 PASS Browser Privacy: Chromium Default (Browser closed), Cache 2.0 MB; review Permanent "App closure required: chromium"; cancelled (D4b) -> unchanged; authorize -> "2.0 MB reclaimed"; only Cache_Data f_000001/2 removed; History/Preferences unchanged (b7done)
 E4 PASS History & Recovery without Refresh: 8 operations, 4.5 MB reclaimed, Restore from Trash (4) (b8)
@@ -33,7 +33,7 @@ D2a PASS (150 %): Smart Clean review (9 items) fits, list scrolls, Enter note, C
 D2b PASS (150 %): icon tooltip "Storage Treemap" on hover; Ctrl+3 switches module (d2b-hover, d2b-c3)
 E7 PASS Light theme review: Cancel clearly outlined (e7)
 D3 PASS Light + Türkçe: Ayarlar, İşlem Geçmişi readable ("Tamamlandı", "Başarısız" badges in their column), switched back to English/Dark (trhist, back*)
-E4/E5 (KDE) History lists every operation in Turkish; the C9 cancelled pacman cache operation is listed as "Başarısız"/Failed (same as GNOME)
+E5 PARTLY (KDE): History viewed in Turkish (no Turkish restore done on KDE); the C9 cancelled pacman cache operation is listed as "Başarısız"/Failed (same as GNOME)
 D2c NOT REPEATED on KDE (done on GNOME; same code path)
 D4 (KDE) covered by D4a/D4b focus checks; full Tab walk done on GNOME only
 D6 NOT TESTED (screen reader speech cannot be observed by the agent)

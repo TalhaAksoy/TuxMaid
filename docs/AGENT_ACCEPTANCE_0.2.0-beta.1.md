@@ -24,7 +24,7 @@ headless with a QMP socket so the agent can send events. Pointer: an absolute US
 checklist (`tuxmaid-accept-verify`, `tuxmaid-accept-bulk`, `touch`, `sha256sum`) were typed into the
 desktop's own terminal; their output was written to the VM's serial console and read from there.
 The driver is kept as [agent-vm-driver.py.txt](scan-engine/results/rc-0.2.0-beta.1/agent-acceptance/agent-vm-driver.py.txt).
-Nothing ran on the host except QEMU and the driver; the VMs and their disks were deleted afterwards.
+Nothing ran on the host except QEMU and the driver; afterwards only the driver's own directory (overlays, seed disks, logs, screenshots) was deleted, the golden images untouched and no QEMU left running.
 
 ## Result
 
@@ -33,8 +33,8 @@ Nothing ran on the host except QEMU and the driver; the VMs and their disks were
 | A Installation (A1–A4) | 4/4 pass | 4/4 pass | root refusal via the desktop's polkit agent |
 | B Destructive workflows (B1–B9, B1b) | 10/10 pass | 10/10 pass | cancel → verify → authorize → verify → History → restore for every row; restore refused onto an occupied path |
 | C Privileged workflows | C1–C7, C6b, C9 pass; C8 n/a | C1–C7, C9 pass; C6b, C8 n/a | hosts cancel / wrong password / authorize / backup restore; services; startup; package removal; cache cleaning |
-| D Desktop, keyboard, accessibility | D1–D5 pass (D1 with note); **D6 not tested** | D1, D2 (125/150/175 %), D2a, D2b, D3, D4a, D4b, D5 pass; D2c not repeated; **D6 not tested** | Enter never authorizes; held Space never authorizes; a fresh short Space does |
-| E Beta.2 corrections | E1, E2, E4–E7, E9, E10 pass; E3 pass with note (observation 5); E8 is a KDE row | E4, E5, E7, E8, E9, E10 pass; E1/E2/E6 GNOME only | |
+| D Desktop, keyboard, accessibility | D2, D2a–D2c, D3, D4, D5 pass; D1, D4a, D4b pass with note; **D6 not tested** | D2 (125/150/175 %), D2a, D2b, D3, D5 pass; D1, D4a, D4b pass with note; D2c not repeated; **D6 not tested** | Enter never authorizes; a held Space never authorized; a fresh short Space does. D4a note: in the checklist's literal sequence the held Space, starting with focus on Cancel, closed the review (observation 8); it did nothing only once focus was first cleared |
+| E Beta.2 corrections | E1, E2, E4–E7, E9, E10 pass; E3 pass with note (observation 5); E8 is a KDE row | E4, E7, E8, E9, E10 pass; E5 partly (Turkish History viewed, no Turkish restore); E1/E2/E6 GNOME only | |
 | F Scanning engine (F1–F8) | 8/8 pass | 8/8 pass | same sizes and group counts in adaptive and sequential runs |
 | G Upgrade from beta.2 (G1–G6) | 6/6 pass (one VM, two boots) | — | settings, history and Trash survive; restore byte-identical; helper and polkit work after the upgrade |
 
@@ -103,8 +103,13 @@ helper and the polkit dialog (cancel, wrong password, authorize).
 8. **Held Space with focus on Cancel** activates Cancel (closing the review). Nothing is ever
    authorized by a held Space; whether a held key should also not cancel is a design choice.
 
-Whether each observation already existed in 0.1.0-beta.2 was not checked. They are candidates
-for the post-release backlog, not changes to this candidate.
+**None of them comes from this candidate's changes.** `git diff 88c78e7 b69c1e6` (published
+beta.2 → package source) is empty for the code behind them: `banners.rs`, `modals/` (review dialog
+and its focus), `localize.rs`, `views/history.rs`, `views/hosts.rs`, `operations.rs` (operation
+results, history status, Trash-move sizes), `review.rs` and the whole `tuxmaid-linux` crate (polkit,
+pkexec). For observation 4 the duplicate size is `metadata.len()` (apparent size) in both
+versions, and the Trash-move result still comes from the unchanged `operations.rs`. They are
+candidates for the post-release backlog, not changes to this candidate.
 
 ## Environment notes (agent harness, not TuxMaid)
 

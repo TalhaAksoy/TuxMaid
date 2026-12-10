@@ -18,7 +18,7 @@ avm.py serial <tag> [n]                             last n TUXMAID-VM lines of t
 avm.py hmp <tag> cmd
 """
 import os, socket, subprocess, sys, time, json
-ROOT = "/home/alha/Projects/MainProject/tuxmaid-scan"
+ROOT = os.environ.get("TUXMAID_REPO", os.getcwd())  # repository checkout with build/vm/golden-desktop-*.qcow2
 D = os.path.join(ROOT, "build/vm/agent-acceptance")
 os.makedirs(D, exist_ok=True)
 
