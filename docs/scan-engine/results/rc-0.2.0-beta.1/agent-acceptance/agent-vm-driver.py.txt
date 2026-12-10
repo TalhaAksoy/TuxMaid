@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Agent driver for disposable TuxMaid acceptance VMs (copy-on-write overlays of the golden
+desktop images). Only touches files under build/vm/agent-acceptance and the QEMU it started.
+
+avm.py start <tag> <distro> <pkgdir> [session]   boot (overlay kept between starts)
+avm.py stop <tag>                                   ACPI power-off, wait (kills only its own QEMU)
+avm.py dispose <tag>
+avm.py shot <tag> <name>                            screendump -> <dir>/shots/<tag>/<name>.png
+avm.py click <tag> x y [left|right|middle|double]
+avm.py move <tag> x y
+avm.py drag <tag> x1 y1 x2 y2
+avm.py scroll <tag> x y n                           n>0 down, n<0 up
+avm.py key <tag> k1 [k2 ...]                        QEMU key names / combos (ctrl-alt-t)
+avm.py hold <tag> key seconds                       hold a key down
+avm.py type <tag> text                              US layout
+avm.py run <tag> cmd                                type cmd into the focused terminal + Enter
+avm.py serial <tag> [n]                             last n TUXMAID-VM lines of this boot
+avm.py hmp <tag> cmd
+"""
+import os, socket, subprocess, sys, time, json
+ROOT = "/home/alha/Projects/MainProject/tuxmaid-scan"
+D = os.path.join(ROOT, "build/vm/agent-acceptance")
+os.makedirs(D, exist_ok=True)
+
+def p(tag, ext): return os.path.join(D, f"{tag}.{ext}")
+
+def hmp(tag, cmd, wait=0.25):
+    for _ in range(40):
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.connect(p(tag, "mon")); s.settimeout(5)
+                time.sleep(0.05); s.recv(4096)
+                s.sendall(cmd.encode() + b"\n"); time.sleep(wait)
+                try: return s.recv(65536).decode(errors="replace")
+                except socket.timeout: return ""
+        except OSError:
+            time.sleep(0.25)
+    sys.exit(f"monitor of {tag} unreachable")
+
+SHIFT = {'~':'grave_accent','!':'1','@':'2','#':'3','$':'4','%':'5','^':'6','&':'7','*':'8','(':'9',')':'0',
+         '_':'minus','+':'equal','{':'bracket_left','}':'bracket_right','|':'backslash',':':'semicolon',
+         '"':'apostrophe','<':'comma','>':'dot','?':'slash'}
+PLAIN = {' ':'spc','\n':'ret','\t':'tab','-':'minus','=':'equal','[':'bracket_left',']':'bracket_right',
+         '\\':'backslash',';':'semicolon',"'":'apostrophe',',':'comma','.':'dot','/':'slash','`':'grave_accent'}
+
+def keyname(ch):
+    if ch.isalpha() and ch.isascii():
+        return f"shift-{ch.lower()}" if ch.isupper() else ch
+    if ch.isdigit(): return ch
+    if ch in PLAIN: return PLAIN[ch]
+    if ch in SHIFT: return f"shift-{SHIFT[ch]}"
+    sys.exit(f"cannot type {ch!r}")
+
+class Q:
+    def __init__(self, tag):
+        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.s.connect(p(tag, "qmp")); self.s.settimeout(10)
+        self.f = self.s.makefile("rw"); self.f.readline()
+        self.call("qmp_capabilities")
+    def call(self, cmd, args=None):
+        self.f.write(json.dumps({"execute":cmd, **({"arguments":args} if args else {})})+"\n"); self.f.flush()
+        while True:
+            r = json.loads(self.f.readline())
+            if "return" in r or "error" in r:
+                if "error" in r: print("QMP error", r, file=sys.stderr)
+                return r
+    def combo(self, combo, hold=60):
+        keys = [{"type":"qcode","data":k} for k in combo.split("-")]
+        if combo == "minus": keys = [{"type":"qcode","data":"minus"}]
+        self.call("send-key", {"keys":keys, "hold-time":hold})
+
+def type_text(tag, text):
+    q = Q(tag)
+    for ch in text:
+        q.combo(keyname(ch)); time.sleep(0.09)
+    time.sleep(len(text)*0.07 + 0.3)
+
+def qmp(tag, cmd, args=None):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.connect(p(tag, "qmp")); s.settimeout(5)
+        f = s.makefile("rw")
+        f.readline()
+        f.write(json.dumps({"execute":"qmp_capabilities"})+"\n"); f.flush(); f.readline()
+        f.write(json.dumps({"execute":cmd, **({"arguments":args} if args else {})})+"\n"); f.flush()
+        while True:
+            r = json.loads(f.readline())
+            if "return" in r or "error" in r: return r
+
+def move(tag, x, y):
+    x, y = int(x), int(y)
+    qmp(tag, "input-send-event", {"events":[
+        {"type":"abs","data":{"axis":"x","value":x*32767//1279}},
+        {"type":"abs","data":{"axis":"y","value":y*32767//799}}]})
+
+def button(tag, mask):
+    names = {1:"left", 2:"right", 4:"middle"}
+    if mask:
+        qmp(tag, "input-send-event", {"events":[{"type":"btn","data":{"down":True,"button":names[mask]}}]})
+        button.last = names[mask]
+    else:
+        qmp(tag, "input-send-event", {"events":[{"type":"btn","data":{"down":False,"button":getattr(button,"last","left")}}]})
+
+BTN = {"left":1, "middle":4, "right":2}
+a = sys.argv[1:]
+cmd, tag = a[0], a[1]
+if cmd == "start":
+    distro, pkgdir = a[2], a[3]; session = a[4] if len(a) > 4 else "wayland"
+    golden = os.path.join(ROOT, f"build/vm/golden-desktop-{distro}.qcow2")
+    ov, seed = p(tag, "qcow2"), p(tag, "seed.img")
+    if not os.path.exists(ov):
+        subprocess.check_call(["qemu-img","create","-q","-f","qcow2","-b",golden,"-F","qcow2",ov])
+    glob = "tuxmaid_*_amd64.deb" if distro.startswith("ubuntu") else "tuxmaid-[0-9]*-x86_64.pkg.tar.zst"
+    import glob as g
+    pk = sorted(g.glob(os.path.join(ROOT, pkgdir, glob)))[-1]
+    if os.path.exists(seed): os.unlink(seed)
+    subprocess.check_call(["truncate","-s","160M",seed])
+    subprocess.check_call(["mkfs.vfat","-n","TUXSEED",seed], stdout=subprocess.DEVNULL)
+    files = [pk] + [os.path.join(ROOT,"scripts/vm",f) for f in
+        ["vm-prepare.sh","vm-check.sh","vm-lifecycle.sh","vm-accept.sh","vm-accept-verify.sh","accept-fixtures.sh","accept-bulk.sh"]]
+    bi = os.path.join(ROOT, pkgdir, "BUILD-INFO")
+    if os.path.exists(bi): files.append(bi)
+    subprocess.check_call(["mcopy","-i",seed,*files,"::"])
+    n = 1
+    while os.path.exists(os.path.join(D, f"{tag}-serial-{n}.log")): n += 1
+    serial = os.path.join(D, f"{tag}-serial-{n}.log")
+    with open(p(tag,"boot"),"w") as f: f.write(serial)
+    for f in (p(tag,"mon"),p(tag,"qmp")):
+        if os.path.exists(f): os.unlink(f)
+    subprocess.check_call(["qemu-system-x86_64","-enable-kvm","-cpu","host","-m","6144","-smp","4",
+        "-nic","user,model=virtio-net-pci","-vga","none","-device","VGA,edid=on,xres=1280,yres=800,vgamem_mb=64",
+        "-usb","-device","usb-tablet","-display","none","-daemonize","-pidfile",p(tag,"pid"),
+        "-monitor",f"unix:{p(tag,'mon')},server,nowait","-qmp",f"unix:{p(tag,'qmp')},server,nowait","-serial",f"file:{serial}",
+        "-drive",f"file={ov},if=virtio","-drive",f"file={seed},if=virtio,format=raw",
+        "-smbios",f"type=11,value=tuxmaid.session={session}","-smbios","type=11,value=tuxmaid.mode=acceptance"])
+    print("started", tag, os.path.basename(pk), serial)
+elif cmd == "stop":
+    pid = int(open(p(tag,"pid")).read())
+    hmp(tag, "system_powerdown")
+    for _ in range(180):
+        try: os.kill(pid, 0)
+        except ProcessLookupError: print("stopped"); break
+        time.sleep(1)
+    else:
+        hmp(tag, "quit"); print("quit after timeout")
+elif cmd == "dispose":
+    for ext in ("qcow2","seed.img","mon","qmp","pid","boot"):
+        if os.path.exists(p(tag,ext)): os.unlink(p(tag,ext))
+    print("disposed", tag)
+elif cmd == "shot":
+    d = os.path.join(D, "shots", tag); os.makedirs(d, exist_ok=True)
+    out = os.path.join(d, a[2] + ".png")
+    hmp(tag, f"screendump {out} -f png", wait=0.6)
+    for _ in range(20):
+        if os.path.exists(out) and os.path.getsize(out) > 0: break
+        time.sleep(0.2)
+    print(out)
+elif cmd == "move":
+    move(tag, a[2], a[3])
+elif cmd == "click":
+    x, y = a[2], a[3]; kind = a[4] if len(a) > 4 else "left"
+    move(tag, x, y); time.sleep(0.15)
+    if kind == "double":
+        q = Q(tag)
+        for _ in range(2):
+            q.call("input-send-event", {"events":[{"type":"btn","data":{"down":True,"button":"left"}}]}); time.sleep(float(os.environ.get("DC_DOWN","0.08")))
+            q.call("input-send-event", {"events":[{"type":"btn","data":{"down":False,"button":"left"}}]}); time.sleep(float(os.environ.get("DC_GAP","0.12")))
+    else:
+        m = BTN[kind]
+        button(tag, m); time.sleep(0.06); button(tag, 0); time.sleep(0.08)
+elif cmd == "drag":
+    btn = BTN[a[6]] if len(a) > 6 else 1
+    move(tag, a[2], a[3]); time.sleep(0.15); button(tag, btn); time.sleep(0.2)
+    x1,y1,x2,y2 = map(int, a[2:6])
+    for i in range(1, 11):
+        move(tag, x1+(x2-x1)*i//10, y1+(y2-y1)*i//10); time.sleep(0.05)
+    time.sleep(0.2); button(tag, 0)
+elif cmd == "scroll":
+    move(tag, a[2], a[3]); n = int(a[4])
+    for _ in range(abs(n)):
+        b = "wheel-down" if n > 0 else "wheel-up"
+        qmp(tag, "input-send-event", {"events":[{"type":"btn","data":{"down":True,"button":b}}]})
+        qmp(tag, "input-send-event", {"events":[{"type":"btn","data":{"down":False,"button":b}}]}); time.sleep(0.05)
+elif cmd == "key":
+    q = Q(tag)
+    for k in a[2:]:
+        q.combo(k, 80); time.sleep(0.25)
+elif cmd == "hold":
+    k, secs = a[2], float(a[3])
+    Q(tag).combo(k, int(secs*1000)); time.sleep(secs + 0.3)
+elif cmd in ("kdown", "kup"):
+    Q(tag).call("input-send-event", {"events":[{"type":"key","data":{"down":cmd=="kdown","key":{"type":"qcode","data":a[2]}}}]})
+elif cmd == "type":
+    type_text(tag, a[2])
+elif cmd == "run":
+    type_text(tag, a[2]); time.sleep(0.1); Q(tag).combo("ret")
+elif cmd == "serial":
+    n = int(a[2]) if len(a) > 2 else 40
+    serial = open(p(tag,"boot")).read().strip()
+    lines = [l for l in open(serial, errors="replace").read().splitlines() if "TUXMAID-VM" in l]
+    print("\n".join(lines[-n:]))
+elif cmd == "hmp":
+    print(hmp(tag, " ".join(a[2:]), wait=0.5))

@@ -1,0 +1,724 @@
+TUXMAID-VM BUILD commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM PACKAGE installed root:root 755 policy=root:root 644
+TUXMAID-VM PREPARED session=wayland
+tuxmaid-vm login: TUXMAID-VM ACCEPT fixtures created
+TUXMAID-VM OUT root:root 755
+TUXMAID-VM OUT commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM OUT 4
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V unchanged                    .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V unchanged                    .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V unchanged                    .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V unchanged                    .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V unchanged                    .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V unchanged                    .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V unchanged                    .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V unchanged                    Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V unchanged                    Documents/accept/large-old.bin
+TUXMAID-VM V unchanged                    Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V unchanged                    Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V unchanged                    .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V unchanged                    .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V unchanged                    .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V unchanged                    .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V unchanged                    .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V unchanged                    .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V unchanged                    .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V unchanged                    Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V unchanged                    Documents/accept/large-old.bin
+TUXMAID-VM V unchanged                    Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V unchanged                    Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V unchanged                    .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V unchanged                    .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V unchanged                    .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V unchanged                    .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V unchanged                    Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V unchanged                    Documents/accept/large-old.bin
+TUXMAID-VM V unchanged                    Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V unchanged                    Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM OUT accept-1.png
+TUXMAID-VM OUT accept-2.png
+TUXMAID-VM OUT accept-3.png
+TUXMAID-VM OUT accept-4.png
+TUXMAID-VM OUT late.png
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V unchanged                    Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V unchanged                    Documents/accept/large-old.bin
+TUXMAID-VM V unchanged                    Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V unchanged                    Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V unchanged                    Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V unchanged                    Documents/accept/large-old.bin
+TUXMAID-VM V unchanged                    Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V unchanged                    Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V unchanged                    Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V unchanged                    Documents/accept/large-old.bin
+TUXMAID-VM V unchanged                    Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V in Trash (identical)         Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V unchanged                    Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V unchanged                    Documents/accept/large-old.bin
+TUXMAID-VM V unchanged                    Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V in Trash (identical)         Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V in Trash (identical)         Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V unchanged                    Documents/accept/large-old.bin
+TUXMAID-VM V unchanged                    Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V in Trash (identical)         Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V in Trash (identical)         Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V unchanged                    Documents/accept/large-old.bin
+TUXMAID-VM V unchanged                    Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V in Trash (identical)         Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V in Trash (identical)         Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V in Trash (identical)         Documents/accept/large-old.bin
+TUXMAID-VM V unchanged                    Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V in Trash (identical)         Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V in Trash (identical)         Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V in Trash (identical)         Documents/accept/large-old.bin
+TUXMAID-VM V unchanged                    Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V in Trash (identical)         Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V in Trash (identical)         Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V in Trash (identical)         Documents/accept/large-old.bin
+TUXMAID-VM V in Trash (identical)         Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V in Trash (identical)         Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V in Trash (identical)         Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V in Trash (identical)         Documents/accept/large-old.bin
+TUXMAID-VM V in Trash (identical)         Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V in Trash (identical)         Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V unchanged                    .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V in Trash (identical)         Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V in Trash (identical)         Documents/accept/large-old.bin
+TUXMAID-VM V in Trash (identical)         Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V in Trash (identical)         Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V in Trash (identical)         Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V in Trash (identical)         Documents/accept/large-old.bin
+TUXMAID-VM V in Trash (identical)         Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V in Trash (identical)         Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V unchanged                    .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V in Trash (identical)         Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V in Trash (identical)         Documents/accept/large-old.bin
+TUXMAID-VM V in Trash (identical)         Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V in Trash (identical)         Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V removed                      .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V removed                      .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V in Trash (identical)         Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V in Trash (identical)         Documents/accept/large-old.bin
+TUXMAID-VM V in Trash (identical)         Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V in Trash (identical)         Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM OUT blocker
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V removed                      .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V removed                      .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V unchanged                    Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V unchanged                    Documents/accept/large-old.bin
+TUXMAID-VM V unchanged                    Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V unchanged                    Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V removed                      .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V removed                      .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V unchanged                    Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V unchanged                    Documents/accept/large-old.bin
+TUXMAID-VM V unchanged                    Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V unchanged                    Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V removed                      .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V removed                      .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V unchanged                    Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V unchanged                    Documents/accept/large-old.bin
+TUXMAID-VM V unchanged                    Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V unchanged                    Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 2.3.2-1
+TUXMAID-VM V pacman cache: 857 files (857 recorded)
+TUXMAID-VM OUT [01;32mOutput: [0;0m1 Virtual-1 eb622c31-4fe8-4c22-9f6d-81284f5a9fbf
+TUXMAID-VM OUT 	[01;32menabled[0;0m
+TUXMAID-VM OUT 	[01;32mconnected[0;0m
+TUXMAID-VM OUT 	[01;32mpriority 0[0;0m
+TUXMAID-VM OUT 	[01;33mUnknown[0;0m
+TUXMAID-VM OUT     130
+TUXMAID-VM OUT BULK-DONE
+TUXMAID-VM OUT DROPPED1
+TUXMAID-VM OUT DROPPED2
+TUXMAID-VM OUT DROPPED3
+TUXMAID-VM OUT 3000
+TUXMAID-VM OUT 1
+TUXMAID-VM OUT ffec8dd1b4ce7c48a64664ad935893ba1ec495f598e6d293b52cec1aa25fcec8  /home/tester/Documents/many-duplicates/set-08/pair-0886-a.bin
+TUXMAID-VM OUT ffec8dd1b4ce7c48a64664ad935893ba1ec495f598e6d293b52cec1aa25fcec8  /home/tester/.local/share/Trash/files/pair-0886-b.bin
+TUXMAID-VM OUT ffec8dd1b4ce7c48a64664ad935893ba1ec495f598e6d293b52cec1aa25fcec8  /home/tester/Documents/many-duplicates/set-08/pair-0886-a.bin
+TUXMAID-VM OUT ffec8dd1b4ce7c48a64664ad935893ba1ec495f598e6d293b52cec1aa25fcec8  /home/tester/Documents/many-duplicates/set-08/pair-0886-b.bin
+TUXMAID-VM OUT tuxmaid-accept-test.desktop
+TUXMAID-VM OUT TUXMAID_SCAN_ENGINE=sequential
+TUXMAID-VM V rc=0
+TUXMAID-VM V TuxMaid acceptance state, compared with 2026-12-10T19:12:17Z
+TUXMAID-VM V build: commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM V removed                      .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM V removed                      .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/1/body
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/2/body
+TUXMAID-VM V removed                      .cache/pip/http-v2/accept/3/body
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM V removed                      .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM V removed                      .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM V unchanged                    .config/chromium/Default/History
+TUXMAID-VM V unchanged                    .config/chromium/Default/Preferences
+TUXMAID-VM V unchanged                    Documents/accept/duplicate-copy.bin
+TUXMAID-VM V unchanged                    Documents/accept/duplicate.bin
+TUXMAID-VM V unchanged                    Documents/accept/keep-me.txt
+TUXMAID-VM V unchanged                    Documents/accept/large-old.bin
+TUXMAID-VM V unchanged                    Downloads/accept-installer.deb
+TUXMAID-VM V unchanged                    Pictures/keep-photo.bin
+TUXMAID-VM V unchanged                    Projects/demo-node/node_modules/left-pad/index.js
+TUXMAID-VM V unchanged                    Projects/demo-node/package.json
+TUXMAID-VM V unchanged                    Projects/demo-rust/Cargo.toml
+TUXMAID-VM V unchanged                    Projects/demo-rust/src/main.rs
+TUXMAID-VM V unchanged                    Projects/demo-rust/target/debug/demo
+TUXMAID-VM V -- system
+TUXMAID-VM V hosts: 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465 (recorded 10189cc7cf9dd18982685717a27274f1b7e416cbdd977b11538a720fa7eb4465)
+TUXMAID-VM V service tuxmaid-fixture.service: active enabled (recorded active enabled)
+TUXMAID-VM V package tree: 
+TUXMAID-VM V pacman cache: 855 files (857 recorded)
