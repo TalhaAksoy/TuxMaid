@@ -51,7 +51,7 @@ New evidence, all on this commit (logs in [results/rc-0.2.0-beta.1/](scan-engine
 | `cargo deny check` (unprivileged container) | advisories, bans, licenses, sources ok |
 | Isolated runner (bubblewrap: read-only host, empty /home) | 639 passed, 0 failed |
 | Distribution containers: Ubuntu 24.04, 22.04, Debian 12, Fedora, openSUSE Tumbleweed, Arch (build, tests, package inventory) | 6 / 6 pass |
-| openSUSE Leap 15.6 | LEAP-RESULT |
+| openSUSE Leap 15.6 | pass (rerun: the first run stalled for over an hour on one openSUSE mirror download inside the container, which was then removed; `test-distros-leap-rerun.txt`) — 7 / 7 distributions |
 | Package lifecycle (install, launch, refuse root, upgrade, uninstall): deb ×3, rpm, Arch, AppImage ×2, archive | 8 / 8 pass |
 | Upgrade from the published 0.1.0-beta.2 packages (their SHA256SUMS checked): Ubuntu 24.04, Debian 12, Fedora, Arch — ordering, upgrade, helper `root:root 755`, polkit policy `root:root 644`, user settings / protection rule / history / Trash files byte-identical, every installed file verified by the package manager | 4 / 4 pass |
 | User state written by 0.1.0-beta.2's own code (settings, rule, a reviewed move to the Trash) read by the candidate: settings and rule kept, history read, the item restored byte-identical, new operations recorded (`bench/upgrade-state`) | pass |
