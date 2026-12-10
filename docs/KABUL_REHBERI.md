@@ -1,4 +1,4 @@
-# TuxMaid elle kabul rehberi (0.1.0-beta.2 adayı)
+# TuxMaid elle kabul rehberi (0.2.0-beta.1 adayı)
 
 Bu rehber, beta adayını **bir insanın gerçek pencerede** denemesi içindir. Otomatik testler bunu
 yerine getiremez. Adımlar yalnızca atılabilir (silinip yeniden kurulabilen) bir sanal makinede
@@ -36,7 +36,7 @@ gerekirse önce `scripts/build-packages.sh`, sonra `scripts/test-vm-desktop.sh <
   2. `commit=` değeri depodaki `build/packages/BUILD-INFO` dosyasındakiyle, `sha256=` değeri
      `build/packages/SHA256SUMS` içindeki aynı paket satırıyla birebir aynı olmalı.
   3. Kontrol listesinin imza tablosuna bu iki değeri olduğu gibi yazın. Bu adayın değerleri
-     derlemeden sonra [BETA2_CANDIDATE_REPORT](BETA2_CANDIDATE_REPORT.md) dosyasına da yazılır.
+     derlemeden sonra [CANDIDATE_0.2.0-beta.1](CANDIDATE_0.2.0-beta.1.md) dosyasına da yazılır.
 
   `start` ile açılan VM diski kapatılınca saklanır ve aynı sürümdeki yeni bir paketi yeniden
   kurmaz; daha önceki bir adayla başlatılmış bir VM varsa önce
@@ -57,8 +57,8 @@ Sanal makine her açılışta deponun `build/packages` klasöründeki paketi kur
 
 | Ortam | Paket |
 |---|---|
-| Ubuntu | `tuxmaid_0.1.0-beta.2_amd64.deb` |
-| Arch/KDE | `tuxmaid-0.1.0beta2-1-x86_64.pkg.tar.zst` |
+| Ubuntu | `tuxmaid_0.2.0-beta.1_amd64.deb` |
+| Arch/KDE | `tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst` |
 
 Başka bir şey kurmanız gerekmez. TuxMaid'i uygulama menüsünden açın.
 
@@ -122,6 +122,54 @@ Her silme işleminde sıra hep aynıdır:
    - **Esc** her zaman iptal eder.
 
 Bitince ölçeği %100'e geri alın.
+
+## 3b. Tarama motoru (F1–F8) — 0.2.0-beta.1'in yeniliği
+
+Bu sürümde yedi modül (Depolama Haritası, Büyük/Eski Dosyalar, Kopya Dosyalar ve Akıllı Temizlik,
+Proje Temizliği, Geliştirici Alanı, Tarayıcı Gizliliği'nin boyut hesapları) klasörleri birden çok
+iş parçacığıyla tarar. Bu, en az dört işlemcili makinelerde varsayılandır; sanal makine dört
+işlemcilidir, bu yüzden B bölümündeki adımlar da zaten yeni motorla çalışır. Akıllı İndirmeler
+değişmedi.
+
+1. Önce VM terminalinde `tuxmaid-accept-bulk` çalıştırın. Yalnızca iki yeni klasör oluşturur:
+   `~/bulk-tree` (100 000 küçük dosya) ve `~/Documents/many-duplicates` (1 500 kopya çifti).
+2. **Depolama Haritası → Ana Dizini Tara** (F1): tarama sürerken satırlar dolmaya başlar;
+   bu sırada kaydırın, başka modüle geçip geri gelin, pencere takılmamalı. `bulk-tree` ve
+   `Documents` için gösterilen son boyutları not edin.
+3. `bulk-tree` → bir `group-…` klasörü → üst çubuktaki yol ile geri (F2): 20 grup, sonra 100
+   klasör; geri dönüş anında görünür.
+4. **Ana Dizini Tara**'ya basıp bir saniye içinde bir klasöre tıklayın (F3, iptal): tarama durur,
+   klasör hemen açılır, "ölçülüyor" durumunda kalan satır olmaz.
+5. **Kopya Dosyalar → Tara** (F4): öncekinden yaklaşık 1 500 fazla grup çıkar; listenin sonuna
+   kadar kaydırma akıcı kalmalı.
+6. **Kopyaları Seç (Otomatik) → Çöp Kutusuna Taşı → İptal** (F5): her grupta bir kopya seçilmeden
+   kalır; inceleme tam seçilenleri listeler; İptal hiçbir şeyi değiştirmez.
+7. Yalnızca `pair-0001-b.bin`'i seçip Çöp Kutusuna taşıyın, İşlem Geçmişi'nden geri yükleyin (F6).
+8. TuxMaid'i kapatın; terminalde `TUXMAID_SCAN_ENGINE=sequential tuxmaid` ile açın ve 2. ile 5.
+   adımları tekrarlayın (F7, eski tek iş parçacıklı tarama): aynı boyutlar ve aynı grup sayısı
+   görünmeli; yalnızca daha yavaş olabilir.
+9. `tuxmaid-accept-verify` (F8): `MUST NOT CHANGE` satırı olmamalı.
+
+## 3c. 0.1.0-beta.2'den yükseltme (G1–G6) — ayrı, sıfırdan bir VM
+
+1. Bilgisayarda, depo klasöründe yayımlanmış beta.2 paketlerini ayrı bir klasöre indirin ve
+   sağlama toplamlarını doğrulayın, sonra VM'i sıfırdan bu paketlerle başlatın:
+   ```sh
+   gh release download v0.1.0-beta.2 -D build/beta2-packages
+   (cd build/beta2-packages && sha256sum -c SHA256SUMS)
+   scripts/acceptance-vm.sh dispose ubuntu-24.04
+   PACKAGES=build/beta2-packages scripts/acceptance-vm.sh start ubuntu-24.04
+   ```
+   VM'de `tuxmaid-accept-verify` çıktısındaki `build:` satırı `tuxmaid_0.1.0-beta.2_amd64.deb`
+   paketini ve `build/beta2-packages/SHA256SUMS` içindekiyle aynı `sha256=` değerini göstermeli
+   (yayımlanmış sürümde `BUILD-INFO` olmadığından commit "unknown" yazar) (G1).
+2. Beta.2'de: Ayarlar → Türkçe ve açık tema; B3 adımını yapın (bir kopya Çöp Kutusuna) (G2).
+3. VM'i kapatın; `PACKAGES` olmadan yeniden başlatın: `scripts/acceptance-vm.sh start ubuntu-24.04`.
+   `build:` satırı artık `version=0.2.0-beta.1` ve adayın commit'ini göstermeli (G3).
+4. TuxMaid'i açın: dil ve tema korunmuş olmalı; İşlem Geçmişi beta.2'deki B3 işlemini listelemeli
+   (G4). O kopyayı geri yükleyin: aynı baytlarla geri gelmeli (G5).
+5. A1 ve C1–C3'ü yeniden yapın (yardımcı program ve parola penceresi yükseltmeden sonra da
+   çalışmalı) (G6).
 
 ## 4. Beklenen sonuçlar
 

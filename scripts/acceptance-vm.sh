@@ -7,6 +7,9 @@
 #   scripts/acceptance-vm.sh selfcheck ubuntu-24.04 [wayland|x11]   # headless check of the setup
 #   scripts/acceptance-vm.sh dispose   ubuntu-24.04 [wayland|x11]   # delete this VM's disk
 #
+# PACKAGES=<dir> installs the package from that directory instead of build/packages, e.g. the
+# published previous release first and this checkout's package on the next start (an upgrade).
+#
 # The VM's screen is 1280x800, a small laptop panel at which GNOME offers 125 % and 150 % and KDE
 # any scale, so the small-screen and scaling steps of the checklist need no other setup.
 # RESOLUTION=1920x1080 (or any WxH) starts it at another size; GNOME offers only 100 % at 1366x768.
@@ -28,9 +31,10 @@ session=${3:-wayland}
 vm="$root/build/vm"
 dir="$vm/acceptance"
 password=tuxmaidvm
+packages=${PACKAGES:-build/packages}
 case "$distro" in
-ubuntu-24.04) package=$(ls build/packages/tuxmaid_*_amd64.deb 2>/dev/null | tail -n 1) ;;
-archlinux-kde) package=$(ls build/packages/tuxmaid-[0-9]*-x86_64.pkg.tar.zst 2>/dev/null | tail -n 1) ;;
+ubuntu-24.04) package=$(ls "$packages"/tuxmaid_*_amd64.deb 2>/dev/null | tail -n 1) ;;
+archlinux-kde) package=$(ls "$packages"/tuxmaid-[0-9]*-x86_64.pkg.tar.zst 2>/dev/null | tail -n 1) ;;
 *) echo "usage: $0 start|selfcheck|dispose ubuntu-24.04|archlinux-kde [wayland|x11]" >&2; exit 2 ;;
 esac
 case "$session" in wayland|x11) ;; *) echo "session must be wayland or x11" >&2; exit 2 ;; esac
@@ -44,7 +48,7 @@ if [ "$action" = dispose ]; then
     exit 0
 fi
 [ -f "$golden" ] || { echo "missing $golden: run scripts/test-vm-desktop.sh $distro $session once first" >&2; exit 2; }
-[ -n "$package" ] && [ -f "$package" ] || { echo "no package for $distro in build/packages (scripts/build-packages.sh)" >&2; exit 2; }
+[ -n "$package" ] && [ -f "$package" ] || { echo "no package for $distro in $packages (scripts/build-packages.sh)" >&2; exit 2; }
 mkdir -p "$dir"
 
 make_seed() { # image
@@ -52,9 +56,10 @@ make_seed() { # image
     truncate -s 160M "$1"
     mkfs.vfat -n TUXSEED "$1" >/dev/null
     mcopy -i "$1" "$package" scripts/vm/vm-prepare.sh scripts/vm/vm-check.sh scripts/vm/vm-lifecycle.sh \
-        scripts/vm/vm-accept.sh scripts/vm/vm-accept-verify.sh scripts/vm/accept-fixtures.sh ::
+        scripts/vm/vm-accept.sh scripts/vm/vm-accept-verify.sh scripts/vm/accept-fixtures.sh \
+        scripts/vm/accept-bulk.sh ::
     # Which commit the package was built from; the VM records it with the package's checksum.
-    [ -f build/packages/BUILD-INFO ] && mcopy -i "$1" build/packages/BUILD-INFO ::
+    [ -f "$packages/BUILD-INFO" ] && mcopy -i "$1" "$packages/BUILD-INFO" ::
     return 0
 }
 
@@ -74,7 +79,7 @@ start)
         display="-display none -vnc 127.0.0.1:5"
         how="no QEMU window support here: connect a VNC viewer to 127.0.0.1:5905 (for example KRDC or TigerVNC), or install the QEMU GTK display (Arch: qemu-ui-gtk) and start again"
     fi
-    echo "TuxMaid acceptance VM: $distro $session, screen $resolution ($(basename "$package"), $(cat build/packages/BUILD-INFO 2>/dev/null || echo 'build commit not recorded'))"
+    echo "TuxMaid acceptance VM: $distro $session, screen $resolution ($(basename "$package"), $(cat "$packages/BUILD-INFO" 2>/dev/null || echo 'build commit not recorded'))"
     echo "  display: $how"
     echo "  user: tester   password (throwaway, VM only): $password   keyboard: US, then Turkish"
     echo "  Shut the VM down from its own menu to stop. State is kept until:"

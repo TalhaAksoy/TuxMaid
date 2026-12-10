@@ -113,6 +113,8 @@ elif [ "$mode" = acceptance ]; then
     install -m 755 "$seed/vm-accept-verify.sh" /usr/local/bin/tuxmaid-accept-verify
     install -d -m 755 /usr/local/lib/tuxmaid-vm
     install -m 755 "$seed/accept-fixtures.sh" /usr/local/lib/tuxmaid-vm/accept-fixtures.sh
+    # Large synthetic data for the scanning-engine steps, created only when the tester asks.
+    [ -f "$seed/accept-bulk.sh" ] && install -m 755 "$seed/accept-bulk.sh" /usr/local/bin/tuxmaid-accept-bulk
     rm -f /etc/tuxmaid-acceptance-selfcheck
     dmidecode -t 11 2>/dev/null | grep -q "tuxmaid.mode=acceptance-selfcheck" \
         && echo "headless self-check" > /etc/tuxmaid-acceptance-selfcheck

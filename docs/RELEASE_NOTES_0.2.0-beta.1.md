@@ -75,7 +75,17 @@ a moment later.
 
 ## Packages
 
-PENDING-PACKAGES
+| File | For |
+|---|---|
+| `tuxmaid_0.2.0-beta.1_amd64.deb` | Ubuntu 22.04+, Debian 12 |
+| `tuxmaid-0.2.0~beta.1-1.fc45.x86_64.rpm` (GitHub shows it as `tuxmaid-0.2.0.beta.1-1.fc45.x86_64.rpm`) | Fedora |
+| `tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst` | Arch Linux and derivatives |
+| `TuxMaid-0.2.0-beta.1-x86_64.AppImage` | other distributions (needs FUSE) |
+| `tuxmaid-0.2.0-beta.1-x86_64.tar.gz` | binary archive with `install.sh` |
+| `tuxmaid-0.2.0-beta.1.tar.gz` | source |
+| `SHA256SUMS`, `BUILD-INFO` | checksums; the commit the files were built from |
+
+Check the download with `sha256sum -c SHA256SUMS`.
 
 ## Feedback
 
