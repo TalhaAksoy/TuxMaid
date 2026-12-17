@@ -1,5 +1,12 @@
 # TuxMaid 0.2.0-beta.1 — release candidate report
 
+**Verdict: BETA RELEASED** (2026-12-17): published as a GitHub prerelease,
+https://github.com/TalhaAksoy/TuxMaid/releases/tag/v0.2.0-beta.1 — annotated tag `v0.2.0-beta.1`
+(`8470e46`) → `b69c1e6`; the six artifacts, `SHA256SUMS` and `BUILD-INFO` uploaded, downloaded back and
+verified (`sha256sum -c` all OK). The RPM is published as `tuxmaid-0.2.0.beta.1-1.fc45.x86_64.rpm`
+(GitHub does not allow `~`); the release's `SHA256SUMS` names it so, same content and checksum.
+`v0.1.0-beta.2` and its release are unchanged.
+
 **Final acceptance decision (2026-12-17): accepted for publication as a beta prerelease.** The
 owner personally inspected installation, application startup, visual interface and general
 operation and reported them satisfactory; detailed destructive-operation and data-integrity
@@ -15,7 +22,7 @@ Merged into `main` (`5b7f443`); the release tag goes on `b69c1e6`.
 | Base | `main` = `88c78e7` (0.1.0-beta.2 line); an ancestor of the branch, no conflicts |
 | Pull request | https://github.com/TalhaAksoy/TuxMaid/pull/1 — merged 2026-12-10 with a merge commit |
 | Merge into `main` | `5b7f443c173a840334c2662b9701b62569d7ce4e` (parents `88c78e7`, `dd6f35e`); `b69c1e6` is in `main`'s ancestry; `main`'s CI green on `5b7f443` |
-| Proposed tag (not created) | `v0.2.0-beta.1` on `b69c1e6` (the packages' source, not the merge commit) |
+| Tag | `v0.2.0-beta.1` (annotated, `8470e46`) on `b69c1e6` (the packages' source, not the merge commit) |
 
 Later commits on the branch change only this report, its evidence and the upgrade test script
 (`scripts/package-upgrade.sh`); the product source and packaging metadata are those of `b69c1e6`.

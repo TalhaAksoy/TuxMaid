@@ -1,12 +1,11 @@
-# Draft: TuxMaid 0.2.0-beta.1 (GitHub prerelease)
+# TuxMaid 0.2.0-beta.1 (GitHub prerelease)
 
-> **Draft, not published.** No `v0.2.0-beta.1` tag, release or artifact upload exists. Publishing
-> needs the owner's explicit approval, and this beta is a BETA CANDIDATE until a person has
-> completed the acceptance guide (see [CANDIDATE_0.2.0-beta.1](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/CANDIDATE_0.2.0-beta.1.md)).
+> **Published 2026-12-17:** https://github.com/TalhaAksoy/TuxMaid/releases/tag/v0.2.0-beta.1 —
+> acceptance basis in [FINAL_ACCEPTANCE_0.2.0-beta.1](https://github.com/TalhaAksoy/TuxMaid/blob/main/docs/FINAL_ACCEPTANCE_0.2.0-beta.1.md).
 
-**Proposed title:** TuxMaid 0.2.0-beta.1 — native scanning engine
+**Title:** TuxMaid 0.2.0-beta.1 — native scanning engine
 
-**Proposed tag (not created):** `v0.2.0-beta.1`, marked as a pre-release, on the exact commit the
+**Tag:** `v0.2.0-beta.1`, marked as a pre-release, on the exact commit the
 release artifacts were built from: the `commit=` in their `BUILD-INFO`, recorded with the
 artifacts' checksums in the candidate report. `v0.1.0-beta.2` stays where it is.
 

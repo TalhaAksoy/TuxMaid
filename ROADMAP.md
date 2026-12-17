@@ -67,7 +67,7 @@ reuse plan, Stacer feature surface.
 - [ ] A person completes the [manual acceptance checklist](docs/MANUAL_ACCEPTANCE_CHECKLIST.md) —
       the only remaining condition for BETA READY
 
-## Phase 6 — Native scanning engine and 0.2.0-beta.1 (candidate; manual acceptance outstanding)
+## Phase 6 — Native scanning engine and 0.2.0-beta.1 ✅ (released as a beta prerelease)
 
 - [x] Engine: anchored parallel walk, process-wide worker and descriptor budget, bounded memory per
       directory, final-only Treemap rows ([scan-engine reports](docs/scan-engine/))
@@ -76,12 +76,12 @@ reuse plan, Stacer feature surface.
 - [x] Real-window responsiveness gate on the host and in GNOME (Wayland, X11), Fedora and Plasma VMs
 - [x] Duplicate Finder: identity-checked, non-blocking reads; bounded memory; virtualized result list
 - [x] Version 0.2.0-beta.1, packages and checksums ([candidate report](docs/CANDIDATE_0.2.0-beta.1.md))
-- [ ] A person completes the acceptance guide for 0.2.0-beta.1 ([KABUL_REHBERI](docs/KABUL_REHBERI.md))
+- [x] Final acceptance: the owner's own inspection plus agent-driven objective verification
+      ([FINAL_ACCEPTANCE_0.2.0-beta.1](docs/FINAL_ACCEPTANCE_0.2.0-beta.1.md)); the manual checklist is not signed
 - [x] Owner approves the engineering merge — PR #1 merged into `main` at `5b7f443` (2026-12-10)
 - [x] Agent-driven acceptance on GNOME and KDE and an actual beta.2 upgrade
       ([AGENT_ACCEPTANCE_0.2.0-beta.1](docs/AGENT_ACCEPTANCE_0.2.0-beta.1.md)); not human acceptance
-- [ ] Owner approves the tag `v0.2.0-beta.1` on `b69c1e6` and the release (verdict stays BETA
-      CANDIDATE until the acceptance guide is completed)
+- [x] Tag `v0.2.0-beta.1` on `b69c1e6`, GitHub prerelease published 2026-12-17 (BETA RELEASED)
 
 ## Deferred until after the beta
 
