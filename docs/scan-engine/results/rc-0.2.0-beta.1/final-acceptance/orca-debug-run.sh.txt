@@ -1,0 +1,6 @@
+#!/bin/sh
+# Start Orca for 90 s with a debug log (what Orca speaks is logged), in the VM session.
+orca --help 2>&1 | grep -i debug | sed 's/^/TUXMAID-VM ORCAHELP /' > /dev/ttyS0
+rm -f /tmp/orca.log
+timeout 90 orca --replace --debug-file=/tmp/orca.log >/tmp/orca.out 2>&1 &
+echo "TUXMAID-VM ORCA started" > /dev/ttyS0

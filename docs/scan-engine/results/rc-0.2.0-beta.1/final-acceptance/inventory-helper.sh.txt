@@ -1,0 +1,8 @@
+# acc.sh: sourced in the VM terminal. inv TAG: sha256/size/mode/mtime of every fixture-area file.
+# dif A B: changes between two inventories. st TAG: system state.
+R="Documents Pictures Projects Downloads .config/chromium .config/autostart .cache/chromium .cache/pip .cache/thumbnails .cache/tuxmaid-accept-cache .local/share/Trash"
+say() { sed "s/^/TUXMAID-VM $1 /" > /dev/ttyS0; }
+inv() { (cd ~ && find $R -xdev \( -type f -o -type l \) 2>/dev/null | LC_ALL=C sort | while IFS= read -r f; do printf '%s %s %s\n' "$(sha256sum < "$f" | cut -c1-64)" "$(stat -c '%s %a %Y' "$f")" "$f"; done) > /tmp/inv-$1.txt; echo "$1 $(wc -l < /tmp/inv-$1.txt) files $(sha256sum < /tmp/inv-$1.txt | cut -c1-16)" | say INV; }
+dif() { { diff /tmp/inv-$1.txt /tmp/inv-$2.txt | grep '^[<>]' || echo "no change"; } | say "DIFF $1>$2"; }
+st() { { echo "hosts $(sha256sum /etc/hosts | cut -c1-16) lines=$(wc -l < /etc/hosts)"; echo "backups $(ls /var/lib/tuxmaid/backups 2>/dev/null | tr '\n' ' ')"; echo "fixture $(systemctl is-active tuxmaid-fixture.service) $(systemctl is-enabled tuxmaid-fixture.service)"; echo "tree $(pacman -Q tree 2>&1)"; echo "pkgcache $(ls /var/cache/pacman/pkg | wc -l) $(ls /var/cache/pacman/pkg | sha256sum | cut -c1-16)"; echo "autostart $(ls ~/.config/autostart 2>/dev/null | tr '\n' ' ')"; } | say "ST $1"; }
+echo loaded | say ACC

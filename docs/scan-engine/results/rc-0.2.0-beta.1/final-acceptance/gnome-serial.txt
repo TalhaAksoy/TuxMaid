@@ -1,0 +1,110 @@
+TUXMAID-VM BUILD commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid_0.2.0-beta.1_amd64.deb sha256=48a0a09a37072b8f7b46d33f3484d6ad937540ea3b14dfaca80f2c5e27fe2372
+TUXMAID-VM PACKAGE installed root:root 755 policy=root:root 644
+TUXMAID-VM PREPARED session=wayland
+tuxmaid-vm login: TUXMAID-VM ACCEPT fixtures created
+TUXMAID-VM A11Y b true
+TUXMAID-VM ORCA started
+TUXMAID-VM ORCARUN 0
+TUXMAID-VM SP 19:24:51.442024 - SPEECH OUTPUT: 'Screen reader on.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+TUXMAID-VM SP 19:24:51.510061 - SPEECH OUTPUT: 'tester@tuxmaid-vm: ~ frame.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+TUXMAID-VM SP 19:24:51.557271 - SPEECH OUTPUT: 'tester@tuxmaid-vm:~$ 
+TUXMAID-VM SP 19:24:51.558450 - SPEECH OUTPUT: 'tester@tuxmaid-vm: ~' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+TUXMAID-VM SP 19:24:57.209082 - SPEECH OUTPUT: 'frame.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+TUXMAID-VM SP 19:25:00.228853 - SPEECH OUTPUT: 'Hide module names push button.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+TUXMAID-VM SP 19:25:02.507988 - SPEECH OUTPUT: 'Dashboard toggle button pressed.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+TUXMAID-VM SP 19:25:04.780696 - SPEECH OUTPUT: 'System Monitor toggle button not pressed.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+TUXMAID-VM SP 19:25:07.051038 - SPEECH OUTPUT: 'Processes toggle button not pressed.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+TUXMAID-VM SP 19:25:09.328979 - SPEECH OUTPUT: 'Hardware & Health toggle button not pressed.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+TUXMAID-VM SP 19:25:11.609019 - SPEECH OUTPUT: 'Smart Clean toggle button not pressed.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+TUXMAID-VM SP 19:26:21.209249 - SPEECH OUTPUT: 'Screen reader off.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+TUXMAID-VM ORCALOG 7325
+TUXMAID-VM ORCA started
+TUXMAID-VM SQ 19:27:54.799589 - SPEECH OUTPUT: 'Screen reader on.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect'
+TUXMAID-VM SQ 19:27:54.860592 - SPEECH OUTPUT: 'tester@tuxmaid-vm: ~ frame.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None,
+TUXMAID-VM SQ 19:27:54.916193 - SPEECH OUTPUT: 'tester@tuxmaid-vm:~$ 
+TUXMAID-VM SQ 19:27:54.917418 - SPEECH OUTPUT: 'tester@tuxmaid-vm: ~' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'diale
+TUXMAID-VM SQ 19:28:00.004281 - SPEECH OUTPUT: 'frame.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'va
+TUXMAID-VM SQ 19:28:00.081246 - SPEECH OUTPUT: 'Smart Clean toggle button not pressed.' {'established': False, 'family': {'name': None, 'gender': None, 'l
+TUXMAID-VM SQ 19:28:02.172042 - SPEECH OUTPUT: 'pressed' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'v
+TUXMAID-VM SQ 19:28:14.492406 - SPEECH OUTPUT: 'frame.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'va
+TUXMAID-VM SQ 19:28:14.748934 - SPEECH OUTPUT: 'dialog Safety Review Token active · 300s Smart Clean Review the proposed cleanup before authorizing chang
+TUXMAID-VM SQ 19:28:14.754073 - SPEECH OUTPUT: 'Cancel push button.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialec
+TUXMAID-VM SQ 19:28:18.614027 - SPEECH OUTPUT: 'Authorize & Execute push button.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': 
+TUXMAID-VM SQ 19:28:22.569572 - SPEECH OUTPUT: 'frame.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'va
+TUXMAID-VM SQ 19:29:56.004070 - SPEECH OUTPUT: 'Screen reader off.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect
+TUXMAID-VM GV rc=0 removed=0 mustnot=0
+AT APP tuxmaid children 1
+AT label: Local Processing
+AT push button: Hide module names
+AT label: TuxMaid
+AT label: /
+AT label: Dashboard
+AT label: TuxMaid
+AT label: Local system utility
+AT label: OVERVIEW
+AT toggle button: Dashboard
+AT toggle button: System Monitor
+AT toggle button: Processes
+AT toggle button: Hardware & Health
+AT label: CLEANUP
+AT toggle button: Smart Clean
+AT toggle button: Project Purge
+AT toggle button: Developer Storage
+AT label: STORAGE
+AT toggle button: Storage Treemap
+AT toggle button: Duplicate Finder
+AT toggle button: Large & Old Files
+AT toggle button: Smart Downloads
+AT toggle button: Browser Privacy
+AT toggle button: Snapshots
+AT label: SYSTEM
+AT toggle button: Services
+AT toggle button: Startup Apps
+AT toggle button: Packages
+AT toggle button: Hosts
+AT toggle button: History & Recovery
+AT toggle button: Settings
+AT label: Home Storage
+AT label: 35%
+AT label: 7.8 GB used
+AT label: 22.2 GB
+AT push button: Light
+AT push button: Open System Monitor
+AT label: Dashboard
+AT label: A live overview of this system. Values the hardware does not report are shown as unavailable.
+AT label: Ubuntu 24.04.5 LTS · Linux 6.8.0-155-generic · ubuntu:GNOME (wayland) · tuxmaid-vm · up 3m
+AT label: Processor
+AT label: 1%
+AT label: Temperature unavailable
+AT label: Load 1.12 · 0.32 · 0.11
+AT label: Memory
+AT label: 1.1 GB / 5.8 GB
+AT label: Available 4.7 GB
+AT label: No swap configured
+AT label: Graphics
+AT label: Other · bochs-drm
+AT label: Metrics unavailable: no metrics provider for driver bochs-drm
+AT label: Storage
+AT label: /
+AT label: 7.8 GB / 22.2 GB
+AT label: /boot
+AT label: 194.2 MB / 880.4 MB
+AT label: /boot/efi
+AT label: 6.1 MB / 104.3 MB
+AT label: /run/tuxmaid-seed
+AT label: 7.7 MB / 159.8 MB
+AT label: Network
+AT label: 0 B/s
+AT label: Download
+AT label: Upload 0 B/s
+AT label: ens3
+AT label: Battery
+AT label: —
+AT label: No system battery
+AT label: Reclaimable storage
+AT label: —
+AT label: Not scanned yet. Scanning only reads; nothing is deleted.
+AT push button: Scan with Smart Clean
+AT label: Health
+AT label: No warnings from the available sensors
+AT label: Disk SMART details are in Hardware & Health.

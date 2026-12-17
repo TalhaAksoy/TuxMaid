@@ -1,0 +1,323 @@
+TUXMAID-VM BUILD commit=b69c1e6ec44063ee389f03da57b7557f118ad72b version=0.2.0-beta.1 package=tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst sha256=24a63e635b0b03498f845389949bf4bc622d135d0404e37e5bdbd3bcdbd25f97
+TUXMAID-VM PACKAGE installed root:root 755 policy=root:root 644
+TUXMAID-VM PREPARED session=wayland
+tuxmaid-vm login: TUXMAID-VM ACCEPT fixtures created
+TUXMAID-VM ACC loaded
+TUXMAID-VM MD5 d747edcfcacc54acfbb4382046186625  /run/tuxmaid-seed/acc.sh
+TUXMAID-VM INV s0 25 files 2f01e41b453dcb53
+TUXMAID-VM ST s0 hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST s0 backups 
+TUXMAID-VM ST s0 fixture active enabled
+TUXMAID-VM ST s0 tree tree 2.3.2-1
+TUXMAID-VM ST s0 pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST s0 autostart 
+TUXMAID-VM INV b1c 25 files 2f01e41b453dcb53
+TUXMAID-VM DIFF s0>b1c no change
+TUXMAID-VM ST b1c hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST b1c backups 
+TUXMAID-VM ST b1c fixture active enabled
+TUXMAID-VM ST b1c tree tree 2.3.2-1
+TUXMAID-VM ST b1c pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST b1c autostart 
+TUXMAID-VM INV b1 22 files b0d717dc7efb740e
+TUXMAID-VM DIFF b1c>b1 < 082cb7d2ae6565b3be31deaf1fd7e4aa8f1babab2cf32daea0df2283333c4cbb 524288 644 1797532701 .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM DIFF b1c>b1 < e3c235637474d78e8de8cccc30e4d4a019bb6219aca8eba994d5158e40843544 524288 644 1797532701 .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM DIFF b1c>b1 < 75f95cc136e68d7cb114c111c506bd4c0704e7764b11ec095f714380e4c81fcb 524288 644 1797532701 .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM ST b1 hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST b1 backups 
+TUXMAID-VM ST b1 fixture active enabled
+TUXMAID-VM ST b1 tree tree 2.3.2-1
+TUXMAID-VM ST b1 pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST b1 autostart 
+TUXMAID-VM INV b1bpre 23 files 1734be6eb8b1e30f
+TUXMAID-VM INV b1b 19 files ee9e3f7216e8b8a2
+TUXMAID-VM DIFF b1bpre>b1b < f9d593dfc17aa196d550e39612b501ba48c8915ed308b46c9d10e306c462e38b 65536 644 1797532701 .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM DIFF b1bpre>b1b < 75f90fb568aeefa73c72dc43b0595721b74417804e0f64865b095dc31a647169 65536 644 1797532701 .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM DIFF b1bpre>b1b < 8c988c4be39766cf616fef6ad807424c88fdcd71a07c67d9da8ae1a4af91bbe1 65536 644 1797532701 .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM DIFF b1bpre>b1b < 166c499205e27f3b4b8200ec686fb0f8d961c2fc1856a3ee4a96bd7575bdd2fa 65536 644 1797532701 .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM ST b1b hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST b1b backups 
+TUXMAID-VM ST b1b fixture active enabled
+TUXMAID-VM ST b1b tree tree 2.3.2-1
+TUXMAID-VM ST b1b pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST b1b autostart 
+TUXMAID-VM INV b2c 19 files ee9e3f7216e8b8a2
+TUXMAID-VM DIFF b1b>b2c no change
+TUXMAID-VM ST b2c hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST b2c backups 
+TUXMAID-VM ST b2c fixture active enabled
+TUXMAID-VM ST b2c tree tree 2.3.2-1
+TUXMAID-VM ST b2c pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST b2c autostart 
+TUXMAID-VM INV b2 20 files 8b00143e1f485966
+TUXMAID-VM DIFF b2c>b2 > bab8139b41c0cc452079155936b885582953fe664bad04d26de5b873b9dc8cdc 20971520 644 1797532702 .local/share/Trash/files/target/debug/demo
+TUXMAID-VM DIFF b2c>b2 > 01cf4c10a1c7f3f9f36370c1a3ec55480009402272f06cccb974e5dd82c464d7 90 600 1797532983 .local/share/Trash/info/target.trashinfo
+TUXMAID-VM DIFF b2c>b2 < bab8139b41c0cc452079155936b885582953fe664bad04d26de5b873b9dc8cdc 20971520 644 1797532702 Projects/demo-rust/target/debug/demo
+TUXMAID-VM ST b2 hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST b2 backups 
+TUXMAID-VM ST b2 fixture active enabled
+TUXMAID-VM ST b2 tree tree 2.3.2-1
+TUXMAID-VM ST b2 pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST b2 autostart 
+TUXMAID-VM INV b3c 20 files 8b00143e1f485966
+TUXMAID-VM DIFF b2>b3c no change
+TUXMAID-VM ST b3c hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST b3c backups 
+TUXMAID-VM ST b3c fixture active enabled
+TUXMAID-VM ST b3c tree tree 2.3.2-1
+TUXMAID-VM ST b3c pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST b3c autostart 
+TUXMAID-VM INV b3 21 files 9cdc2d8f1648e676
+TUXMAID-VM DIFF b3c>b3 > 1c3a85e7011a3b9ded62888a2210c58ee1c249bb8a951ec37c87e33abd424f4e 2097152 644 1797532702 .local/share/Trash/files/duplicate-copy.bin
+TUXMAID-VM DIFF b3c>b3 > 698a273e4882adf1dc942293d08236449af191a140957593b462e912204b8bc2 100 600 1797533043 .local/share/Trash/info/duplicate-copy.bin.trashinfo
+TUXMAID-VM DIFF b3c>b3 < 1c3a85e7011a3b9ded62888a2210c58ee1c249bb8a951ec37c87e33abd424f4e 2097152 644 1797532702 Documents/accept/duplicate-copy.bin
+TUXMAID-VM ST b3 hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST b3 backups 
+TUXMAID-VM ST b3 fixture active enabled
+TUXMAID-VM ST b3 tree tree 2.3.2-1
+TUXMAID-VM ST b3 pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST b3 autostart 
+TUXMAID-VM INV b4c 21 files 9cdc2d8f1648e676
+TUXMAID-VM DIFF b3>b4c no change
+TUXMAID-VM ST b4c hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST b4c backups 
+TUXMAID-VM ST b4c fixture active enabled
+TUXMAID-VM ST b4c tree tree 2.3.2-1
+TUXMAID-VM ST b4c pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST b4c autostart 
+TUXMAID-VM INV b4 22 files 615d2d0d5603806b
+TUXMAID-VM DIFF b4c>b4 > abf51ad954b246009dfe5a50ecd582fd5b8f1b8b27f30393853c3ef721e7fa6e 545259520 644 1762972702 .local/share/Trash/files/large-old.bin
+TUXMAID-VM DIFF b4c>b4 > 295e3aaec1ae637ae2d14e701d88c4c9034375a39e314c99168d0d8b773ce845 95 600 1797533101 .local/share/Trash/info/large-old.bin.trashinfo
+TUXMAID-VM DIFF b4c>b4 < abf51ad954b246009dfe5a50ecd582fd5b8f1b8b27f30393853c3ef721e7fa6e 545259520 644 1762972702 Documents/accept/large-old.bin
+TUXMAID-VM ST b4 hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST b4 backups 
+TUXMAID-VM ST b4 fixture active enabled
+TUXMAID-VM ST b4 tree tree 2.3.2-1
+TUXMAID-VM ST b4 pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST b4 autostart 
+TUXMAID-VM INV b5c 22 files 615d2d0d5603806b
+TUXMAID-VM DIFF b4>b5c no change
+TUXMAID-VM ST b5c hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST b5c backups 
+TUXMAID-VM ST b5c fixture active enabled
+TUXMAID-VM ST b5c tree tree 2.3.2-1
+TUXMAID-VM ST b5c pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST b5c autostart 
+TUXMAID-VM INV b5 23 files bbba97bd99bf065b
+TUXMAID-VM DIFF b5c>b5 > b9b51c11a25f74d1ad37345add0632dc12c690496842d6d88a6669ec082b134f 1048576 644 1792348702 .local/share/Trash/files/accept-installer.deb
+TUXMAID-VM DIFF b5c>b5 > 6b5549f900d11761553c62f0e2b635a31823ca5b2357f9399ec055bb03515cec 95 600 1797533153 .local/share/Trash/info/accept-installer.deb.trashinfo
+TUXMAID-VM DIFF b5c>b5 < b9b51c11a25f74d1ad37345add0632dc12c690496842d6d88a6669ec082b134f 1048576 644 1792348702 Downloads/accept-installer.deb
+TUXMAID-VM ST b5 hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST b5 backups 
+TUXMAID-VM ST b5 fixture active enabled
+TUXMAID-VM ST b5 tree tree 2.3.2-1
+TUXMAID-VM ST b5 pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST b5 autostart 
+TUXMAID-VM INV b6c 23 files bbba97bd99bf065b
+TUXMAID-VM DIFF b5>b6c no change
+TUXMAID-VM ST b6c hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST b6c backups 
+TUXMAID-VM ST b6c fixture active enabled
+TUXMAID-VM ST b6c tree tree 2.3.2-1
+TUXMAID-VM ST b6c pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST b6c autostart 
+TUXMAID-VM INV b6 20 files f4bde63ccd05a3d4
+TUXMAID-VM DIFF b6c>b6 < 77f47c97b8e82a605afce81c5f4340cad6a583d835cfdf55915f177d6f5f48a4 262144 644 1797532702 .cache/pip/http-v2/accept/1/body
+TUXMAID-VM DIFF b6c>b6 < 12fdf0981cb0c55519da53be7e1d622ee7b8dee4f026c88dfe70653fd9139243 262144 644 1797532702 .cache/pip/http-v2/accept/2/body
+TUXMAID-VM DIFF b6c>b6 < 738a1a5add01bcb5761d427c3b4f92b09a1fdded86fd0be6bd6583a98dc0bb16 262144 644 1797532702 .cache/pip/http-v2/accept/3/body
+TUXMAID-VM ST b6 hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST b6 backups 
+TUXMAID-VM ST b6 fixture active enabled
+TUXMAID-VM ST b6 tree tree 2.3.2-1
+TUXMAID-VM ST b6 pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST b6 autostart 
+TUXMAID-VM INV b7c 20 files f4bde63ccd05a3d4
+TUXMAID-VM DIFF b6>b7c no change
+TUXMAID-VM ST b7c hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST b7c backups 
+TUXMAID-VM ST b7c fixture active enabled
+TUXMAID-VM ST b7c tree tree 2.3.2-1
+TUXMAID-VM ST b7c pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST b7c autostart 
+TUXMAID-VM INV b7 18 files 605693201866fc99
+TUXMAID-VM DIFF b7c>b7 < 391bc02074402778f4c02baf4f86120d882b5045e624c29d0698615bed64f044 1048576 644 1797532702 .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM DIFF b7c>b7 < 9db93438d6ba1c96eb2d802ce6124d53c24bd32379fdc3a44c0e27501b14fbc7 1048576 644 1797532702 .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM ST b7 hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST b7 backups 
+TUXMAID-VM ST b7 fixture active enabled
+TUXMAID-VM ST b7 tree tree 2.3.2-1
+TUXMAID-VM ST b7 pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST b7 autostart 
+TUXMAID-VM INV b8pre 19 files 7d3c93d436810d06
+TUXMAID-VM INV b8blk 19 files 7d3c93d436810d06
+TUXMAID-VM DIFF b8pre>b8blk no change
+TUXMAID-VM ST b8blk hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST b8blk backups 
+TUXMAID-VM ST b8blk fixture active enabled
+TUXMAID-VM ST b8blk tree tree 2.3.2-1
+TUXMAID-VM ST b8blk pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST b8blk autostart 
+TUXMAID-VM INV b8rm 18 files 605693201866fc99
+TUXMAID-VM INV b8 14 files 7583bbcc19ad8299
+TUXMAID-VM DIFF b8rm>b8 < b9b51c11a25f74d1ad37345add0632dc12c690496842d6d88a6669ec082b134f 1048576 644 1792348702 .local/share/Trash/files/accept-installer.deb
+TUXMAID-VM DIFF b8rm>b8 < 1c3a85e7011a3b9ded62888a2210c58ee1c249bb8a951ec37c87e33abd424f4e 2097152 644 1797532702 .local/share/Trash/files/duplicate-copy.bin
+TUXMAID-VM DIFF b8rm>b8 < abf51ad954b246009dfe5a50ecd582fd5b8f1b8b27f30393853c3ef721e7fa6e 545259520 644 1762972702 .local/share/Trash/files/large-old.bin
+TUXMAID-VM DIFF b8rm>b8 < bab8139b41c0cc452079155936b885582953fe664bad04d26de5b873b9dc8cdc 20971520 644 1797532702 .local/share/Trash/files/target/debug/demo
+TUXMAID-VM DIFF b8rm>b8 < 6b5549f900d11761553c62f0e2b635a31823ca5b2357f9399ec055bb03515cec 95 600 1797533153 .local/share/Trash/info/accept-installer.deb.trashinfo
+TUXMAID-VM DIFF b8rm>b8 < 698a273e4882adf1dc942293d08236449af191a140957593b462e912204b8bc2 100 600 1797533043 .local/share/Trash/info/duplicate-copy.bin.trashinfo
+TUXMAID-VM DIFF b8rm>b8 < 295e3aaec1ae637ae2d14e701d88c4c9034375a39e314c99168d0d8b773ce845 95 600 1797533101 .local/share/Trash/info/large-old.bin.trashinfo
+TUXMAID-VM DIFF b8rm>b8 < 01cf4c10a1c7f3f9f36370c1a3ec55480009402272f06cccb974e5dd82c464d7 90 600 1797532983 .local/share/Trash/info/target.trashinfo
+TUXMAID-VM DIFF b8rm>b8 > 1c3a85e7011a3b9ded62888a2210c58ee1c249bb8a951ec37c87e33abd424f4e 2097152 644 1797532702 Documents/accept/duplicate-copy.bin
+TUXMAID-VM DIFF b8rm>b8 > abf51ad954b246009dfe5a50ecd582fd5b8f1b8b27f30393853c3ef721e7fa6e 545259520 644 1762972702 Documents/accept/large-old.bin
+TUXMAID-VM DIFF b8rm>b8 > b9b51c11a25f74d1ad37345add0632dc12c690496842d6d88a6669ec082b134f 1048576 644 1792348702 Downloads/accept-installer.deb
+TUXMAID-VM DIFF b8rm>b8 > bab8139b41c0cc452079155936b885582953fe664bad04d26de5b873b9dc8cdc 20971520 644 1797532702 Projects/demo-rust/target/debug/demo
+TUXMAID-VM ST b8 hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST b8 backups 
+TUXMAID-VM ST b8 fixture active enabled
+TUXMAID-VM ST b8 tree tree 2.3.2-1
+TUXMAID-VM ST b8 pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST b8 autostart 
+TUXMAID-VM DIFF s0>b8 < 391bc02074402778f4c02baf4f86120d882b5045e624c29d0698615bed64f044 1048576 644 1797532702 .cache/chromium/Default/Cache/Cache_Data/f_000001
+TUXMAID-VM DIFF s0>b8 < 9db93438d6ba1c96eb2d802ce6124d53c24bd32379fdc3a44c0e27501b14fbc7 1048576 644 1797532702 .cache/chromium/Default/Cache/Cache_Data/f_000002
+TUXMAID-VM DIFF s0>b8 < 77f47c97b8e82a605afce81c5f4340cad6a583d835cfdf55915f177d6f5f48a4 262144 644 1797532702 .cache/pip/http-v2/accept/1/body
+TUXMAID-VM DIFF s0>b8 < 12fdf0981cb0c55519da53be7e1d622ee7b8dee4f026c88dfe70653fd9139243 262144 644 1797532702 .cache/pip/http-v2/accept/2/body
+TUXMAID-VM DIFF s0>b8 < 738a1a5add01bcb5761d427c3b4f92b09a1fdded86fd0be6bd6583a98dc0bb16 262144 644 1797532702 .cache/pip/http-v2/accept/3/body
+TUXMAID-VM DIFF s0>b8 < f9d593dfc17aa196d550e39612b501ba48c8915ed308b46c9d10e306c462e38b 65536 644 1797532701 .cache/thumbnails/normal/accept-1.png
+TUXMAID-VM DIFF s0>b8 < 75f90fb568aeefa73c72dc43b0595721b74417804e0f64865b095dc31a647169 65536 644 1797532701 .cache/thumbnails/normal/accept-2.png
+TUXMAID-VM DIFF s0>b8 < 8c988c4be39766cf616fef6ad807424c88fdcd71a07c67d9da8ae1a4af91bbe1 65536 644 1797532701 .cache/thumbnails/normal/accept-3.png
+TUXMAID-VM DIFF s0>b8 < 166c499205e27f3b4b8200ec686fb0f8d961c2fc1856a3ee4a96bd7575bdd2fa 65536 644 1797532701 .cache/thumbnails/normal/accept-4.png
+TUXMAID-VM DIFF s0>b8 < 082cb7d2ae6565b3be31deaf1fd7e4aa8f1babab2cf32daea0df2283333c4cbb 524288 644 1797532701 .cache/tuxmaid-accept-cache/part1/data.bin
+TUXMAID-VM DIFF s0>b8 < e3c235637474d78e8de8cccc30e4d4a019bb6219aca8eba994d5158e40843544 524288 644 1797532701 .cache/tuxmaid-accept-cache/part2/data.bin
+TUXMAID-VM DIFF s0>b8 < 75f95cc136e68d7cb114c111c506bd4c0704e7764b11ec095f714380e4c81fcb 524288 644 1797532701 .cache/tuxmaid-accept-cache/part3/data.bin
+TUXMAID-VM DIFF s0>b8 > f152945b358aa26a9e72e25381deff94e254c547089bd690dccd218e9414d148 5 644 1797532922 .cache/thumbnails/normal/late.png
+TUXMAID-VM VRC rc=0
+TUXMAID-VM MUSTNOT 0
+TUXMAID-VM DUPT 9c3bf71c37a458ee08dc38272bca4e1411f2df60fce9a1aba94f5b3ffb501438  /home/tester/Documents/dupt/x1.bin
+TUXMAID-VM DUPT 9c3bf71c37a458ee08dc38272bca4e1411f2df60fce9a1aba94f5b3ffb501438  /home/tester/Documents/dupt/x2.bin
+TUXMAID-VM DUPT2 9c3bf71c37a458ee08dc38272bca4e1411f2df60fce9a1aba94f5b3ffb501438  /home/tester/Documents/dupt/x1.bin
+TUXMAID-VM DUPT2 9c3bf71c37a458ee08dc38272bca4e1411f2df60fce9a1aba94f5b3ffb501438  /home/tester/Documents/dupt/x2.bin
+TUXMAID-VM TRASHN 0
+TUXMAID-VM INV c1 16 files 589f94aafba83adc
+TUXMAID-VM DIFF b8>c1 > 9c3bf71c37a458ee08dc38272bca4e1411f2df60fce9a1aba94f5b3ffb501438 1572864 644 1797533483 Documents/dupt/x1.bin
+TUXMAID-VM DIFF b8>c1 > 9c3bf71c37a458ee08dc38272bca4e1411f2df60fce9a1aba94f5b3ffb501438 1572864 644 1797533483 Documents/dupt/x2.bin
+TUXMAID-VM ST c1 hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST c1 backups 
+TUXMAID-VM ST c1 fixture active enabled
+TUXMAID-VM ST c1 tree tree 2.3.2-1
+TUXMAID-VM ST c1 pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST c1 autostart 
+TUXMAID-VM INV c2 16 files 589f94aafba83adc
+TUXMAID-VM DIFF c1>c2 no change
+TUXMAID-VM ST c2 hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST c2 backups 
+TUXMAID-VM ST c2 fixture active enabled
+TUXMAID-VM ST c2 tree tree 2.3.2-1
+TUXMAID-VM ST c2 pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST c2 autostart 
+TUXMAID-VM INV c1 16 files 589f94aafba83adc
+TUXMAID-VM DIFF b8>c1 > 9c3bf71c37a458ee08dc38272bca4e1411f2df60fce9a1aba94f5b3ffb501438 1572864 644 1797533483 Documents/dupt/x1.bin
+TUXMAID-VM DIFF b8>c1 > 9c3bf71c37a458ee08dc38272bca4e1411f2df60fce9a1aba94f5b3ffb501438 1572864 644 1797533483 Documents/dupt/x2.bin
+TUXMAID-VM ST c1 hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST c1 backups 
+TUXMAID-VM ST c1 fixture active enabled
+TUXMAID-VM ST c1 tree tree 2.3.2-1
+TUXMAID-VM ST c1 pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST c1 autostart 
+TUXMAID-VM INV c2 16 files 589f94aafba83adc
+TUXMAID-VM DIFF c1>c2 no change
+TUXMAID-VM ST c2 hosts 10189cc7cf9dd189 lines=4
+TUXMAID-VM ST c2 backups 
+TUXMAID-VM ST c2 fixture active enabled
+TUXMAID-VM ST c2 tree tree 2.3.2-1
+TUXMAID-VM ST c2 pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST c2 autostart 
+TUXMAID-VM INV c3 16 files 589f94aafba83adc
+TUXMAID-VM DIFF c2>c3 no change
+TUXMAID-VM ST c3 hosts 28b8b1f6c9b2f3fa lines=5
+TUXMAID-VM ST c3 backups hosts-1797533753.bak 
+TUXMAID-VM ST c3 fixture active enabled
+TUXMAID-VM ST c3 tree tree 2.3.2-1
+TUXMAID-VM ST c3 pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST c3 autostart 
+TUXMAID-VM HOSTLINE 5:10.99.99.99	tuxmaid-accept.test
+TUXMAID-VM BAK 10189cc7cf9dd189
+TUXMAID-VM INV c4c 16 files 589f94aafba83adc
+TUXMAID-VM DIFF c3>c4c no change
+TUXMAID-VM ST c4c hosts 28b8b1f6c9b2f3fa lines=5
+TUXMAID-VM ST c4c backups hosts-1797533753.bak 
+TUXMAID-VM ST c4c fixture active enabled
+TUXMAID-VM ST c4c tree tree 2.3.2-1
+TUXMAID-VM ST c4c pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST c4c autostart 
+TUXMAID-VM INV c4s 16 files 589f94aafba83adc
+TUXMAID-VM DIFF c4c>c4s no change
+TUXMAID-VM ST c4s hosts 28b8b1f6c9b2f3fa lines=5
+TUXMAID-VM ST c4s backups hosts-1797533753.bak 
+TUXMAID-VM ST c4s fixture inactive enabled
+TUXMAID-VM ST c4s tree tree 2.3.2-1
+TUXMAID-VM ST c4s pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST c4s autostart 
+TUXMAID-VM INV c4r 16 files 589f94aafba83adc
+TUXMAID-VM DIFF c4s>c4r no change
+TUXMAID-VM ST c4r hosts 28b8b1f6c9b2f3fa lines=5
+TUXMAID-VM ST c4r backups hosts-1797533753.bak 
+TUXMAID-VM ST c4r fixture active enabled
+TUXMAID-VM ST c4r tree tree 2.3.2-1
+TUXMAID-VM ST c4r pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST c4r autostart 
+TUXMAID-VM AS1 [Desktop Entry]
+TUXMAID-VM AS1 Type=Application
+TUXMAID-VM AS1 Name=Accept Test
+TUXMAID-VM AS1 Exec=/usr/bin/true
+TUXMAID-VM AS1 X-GNOME-Autostart-enabled=true
+TUXMAID-VM AS1 Comment=Added with TuxMaid
+TUXMAID-VM DIS tuxmaid-accept-test.desktop
+TUXMAID-VM DIS Hidden=true
+TUXMAID-VM EN tuxmaid-accept-test.desktop
+TUXMAID-VM EN Hidden=false
+TUXMAID-VM RM tuxmaid-accept-test.desktop
+TUXMAID-VM INV c6c 18 files 7d5043e3cc5e1044
+TUXMAID-VM DIFF c4r>c6c > 30fb7a367ba2b8f16fb42859ff735d78ed5180490529684201d72673adce5cbd 140 644 1797533983 .local/share/Trash/files/tuxmaid-accept-test.desktop
+TUXMAID-VM DIFF c4r>c6c > efe388377ff2eb096dee5cc8ce87f85774469ec22bd00380d611b97c0157442b 110 600 1797534014 .local/share/Trash/info/tuxmaid-accept-test.desktop.trashinfo
+TUXMAID-VM ST c6c hosts 28b8b1f6c9b2f3fa lines=5
+TUXMAID-VM ST c6c backups hosts-1797533753.bak 
+TUXMAID-VM ST c6c fixture active enabled
+TUXMAID-VM ST c6c tree tree 2.3.2-1
+TUXMAID-VM ST c6c pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST c6c autostart 
+TUXMAID-VM INV c6 18 files 7d5043e3cc5e1044
+TUXMAID-VM DIFF c6c>c6 no change
+TUXMAID-VM ST c6 hosts 28b8b1f6c9b2f3fa lines=5
+TUXMAID-VM ST c6 backups hosts-1797533753.bak 
+TUXMAID-VM ST c6 fixture active enabled
+TUXMAID-VM ST c6 tree error: package 'tree' was not found
+TUXMAID-VM ST c6 pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST c6 autostart 
+TUXMAID-VM INV c9 18 files 7d5043e3cc5e1044
+TUXMAID-VM DIFF c6>c9 no change
+TUXMAID-VM ST c9 hosts 28b8b1f6c9b2f3fa lines=5
+TUXMAID-VM ST c9 backups hosts-1797533753.bak 
+TUXMAID-VM ST c9 fixture active enabled
+TUXMAID-VM ST c9 tree error: package 'tree' was not found
+TUXMAID-VM ST c9 pkgcache 857 5306bd31a1a3b5d5
+TUXMAID-VM ST c9 autostart 
+TUXMAID-VM ST c7 hosts 28b8b1f6c9b2f3fa lines=5
+TUXMAID-VM ST c7 backups hosts-1797533753.bak 
+TUXMAID-VM ST c7 fixture active enabled
+TUXMAID-VM ST c7 tree error: package 'tree' was not found
+TUXMAID-VM ST c7 pkgcache 855 98bf2cb5c1584701
+TUXMAID-VM ST c7 autostart 
+TUXMAID-VM TREECACHE 0
+TUXMAID-VM E5 tuxmaid-accept-test.desktop
+TUXMAID-VM E5 0
+TUXMAID-VM MANY 500000
+TUXMAID-VM DROP1 ok
+TUXMAID-VM DROP2 ok
+TUXMAID-VM ESC0 -rw-r--r-- 1 tester tester    20480 Dec 17 18:54 event-sound-cache.tdb.cf6d49563237436da385b31a2f262c88.x86_64-pc-linux-gnu
+TUXMAID-VM E1F -rw-r--r-- 1 tester tester  20480 Dec 17 18:54 event-sound-cache.tdb.cf6d49563237436da385b31a2f262c88.x86_64-pc-linux-gnu
+TUXMAID-VM E1F ls: cannot access '/home/tester/.cache/tuxmaid-accept-cache': No such file or directory
+TUXMAID-VM PYGI Traceback (most recent call last):
+TUXMAID-VM PYGI   File "<string>", line 1, in <module>
+TUXMAID-VM PYGI     import gi; gi.require_version("Atspi","2.0"); from gi.repository import Atspi; print("atspi-ok")
+TUXMAID-VM PYGI                ^^^^^^^^^^^^^^^^^^
+TUXMAID-VM PYGI AttributeError: module 'gi' has no attribute 'require_version'

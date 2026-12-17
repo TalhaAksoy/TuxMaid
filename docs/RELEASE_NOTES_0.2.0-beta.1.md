@@ -78,7 +78,7 @@ a moment later.
 | File | For |
 |---|---|
 | `tuxmaid_0.2.0-beta.1_amd64.deb` | Ubuntu 22.04+, Debian 12 |
-| `tuxmaid-0.2.0~beta.1-1.fc45.x86_64.rpm` (GitHub shows it as `tuxmaid-0.2.0.beta.1-1.fc45.x86_64.rpm`) | Fedora |
+| `tuxmaid-0.2.0.beta.1-1.fc45.x86_64.rpm` (built as `tuxmaid-0.2.0~beta.1-1.fc45.x86_64.rpm`; GitHub does not allow `~` in asset names, the content is identical) | Fedora |
 | `tuxmaid-0.2.0beta1-1-x86_64.pkg.tar.zst` | Arch Linux and derivatives |
 | `TuxMaid-0.2.0-beta.1-x86_64.AppImage` | other distributions (needs FUSE) |
 | `tuxmaid-0.2.0-beta.1-x86_64.tar.gz` | binary archive with `install.sh` |
@@ -86,6 +86,13 @@ a moment later.
 | `SHA256SUMS`, `BUILD-INFO` | checksums; the commit the files were built from |
 
 Check the download with `sha256sum -c SHA256SUMS`.
+
+## How this beta was accepted
+
+The project owner inspected installation, startup, the interface and general operation.
+Cleanup, restoration, data integrity, privileged actions and the upgrade from 0.1.0-beta.2 were
+verified by an agent driving the real window in disposable virtual machines, with checksums of
+every affected file. This is a beta: please report anything unexpected.
 
 ## Feedback
 

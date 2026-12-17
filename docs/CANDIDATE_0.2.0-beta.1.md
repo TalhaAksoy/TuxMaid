@@ -1,9 +1,12 @@
 # TuxMaid 0.2.0-beta.1 — release candidate report
 
-**Verdict: BETA CANDIDATE.** Automated and agent-driven verification is complete. The owner's
-human acceptance (KABUL_REHBERI, sections F and G, plus the existing checklist) has **not** been
-performed; nothing here replaces it. Merged into `main` (engineering merge, owner-authorized);
-not tagged, not published.
+**Final acceptance decision (2026-12-17): accepted for publication as a beta prerelease.** The
+owner personally inspected installation, application startup, visual interface and general
+operation and reported them satisfactory; detailed destructive-operation and data-integrity
+verification was performed by the agent, which the owner authorized as part of the beta
+acceptance decision ([FINAL_ACCEPTANCE_0.2.0-beta.1](FINAL_ACCEPTANCE_0.2.0-beta.1.md)). The
+manual checklist is not signed and complete human acceptance of every item is not claimed.
+Merged into `main` (`5b7f443`); the release tag goes on `b69c1e6`.
 
 | | |
 |---|---|
@@ -92,7 +95,10 @@ replace the owner's checklist.
 
 ## Owner actions
 
-1. Perform the acceptance guide (KABUL_REHBERI: F and G are new) on the packages above.
+1. ~~Perform the acceptance guide~~ — replaced for this beta by the owner's own inspection plus
+   agent-driven verification ([FINAL_ACCEPTANCE_0.2.0-beta.1](FINAL_ACCEPTANCE_0.2.0-beta.1.md));
+   the checklist itself remains unsigned.
 2. ~~Decide on the merge of PR #1~~ — done: merged with a merge commit (`5b7f443`), so `b69c1e6`
    stays in `main`'s history and the tag can name the exact source of the packages.
-3. Approve the tag `v0.2.0-beta.1` on `b69c1e6` and the prerelease with the files above.
+3. ~~Approve the tag `v0.2.0-beta.1` on `b69c1e6` and the prerelease~~ — approved by the owner on
+   2026-12-17, conditional on the final gates.
